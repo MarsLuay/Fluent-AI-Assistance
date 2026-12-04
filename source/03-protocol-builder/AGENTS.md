@@ -32,7 +32,7 @@ This file is large. Do **not** read it top-to-bottom.
    - MCP: `fluent_bootstrap_status` → follow `next_step`
    - or CLI: `python -m fluent_pipeline.cli bootstrap-status`
    - then `fluent_agent_brief(intent=...)` / `fluent_resolve_brief_mode(intent=...)`
-     (or `--mode` / `cargo run --manifest-path scripts/rust/Cargo.toml -- agent-brief --intent ...`)
+     (or `--mode` / the platform `scripts/rust/run-helper` wrapper with `agent-brief --intent ...`)
 2. Treat the brief as the checklist. Follow its STEPS.
 3. Open **only** the `##` sections in this file that the brief names under
    `NEED MORE` / `CONTRACT` (exact heading match). Do not skim unrelated
@@ -330,9 +330,11 @@ spec auto-upgrade and media seeding.
 
 - For code changes, run from the repository root:
 
-  ```sh
-  cargo run --manifest-path scripts/rust/Cargo.toml -- test --suite fast
+  ```powershell
+  PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 test --suite fast
   ```
+
+  On macOS/Linux, use `./scripts/rust/run-helper.sh test --suite fast`.
 
   Use `--suite mcp` for MCP changes, `--suite simulator` for simulator-gated
   changes, and `--suite all` for the full sweep.

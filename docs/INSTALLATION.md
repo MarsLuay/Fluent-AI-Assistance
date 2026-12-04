@@ -17,8 +17,7 @@ into the client; the CLI and Python API come with the same checkout.
 
 ## What the Rust installer does
 
-Run `cargo run --manifest-path scripts/rust/Cargo.toml -- install` from the
-repository root. The Rust helper:
+From the repository root, run `PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 install` on Windows or `./scripts/rust/run-helper.sh install` on macOS/Linux. The wrapper uses shared RustBuild orchestration when the ObsidianNotes checkout is available and preserves a Cargo fallback for standalone clones. The Rust helper:
 
 1. Creates a repository-local `.venv` with Python 3.11 or newer when missing.
 2. Invokes the current Python bootstrap to install the protocol-builder package
@@ -38,10 +37,15 @@ It does not install Tecan drivers, modify FluentControl, write into
 
 ## Manual installation
 
-```sh
+```text
 git clone https://github.com/MarsLuay/Fluent-AI-Assistance.git Fluent-AI-Assistance
 cd Fluent-AI-Assistance
-cargo run --manifest-path scripts/rust/Cargo.toml -- install
+
+# Windows PowerShell
+PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 install
+
+# macOS/Linux
+./scripts/rust/run-helper.sh install
 ```
 
 Merge the generated `.mcp/server-config.json` entry into the MCP configuration

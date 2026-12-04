@@ -79,9 +79,9 @@ Command registry (before new string heuristics):
 
 ## Quick pointers
 
-- Token-cheap start (hard gate) → MCP `fluent_bootstrap_status` or CLI `python -m fluent_pipeline.cli bootstrap-status`; then `fluent_agent_brief` / `cargo run --manifest-path scripts/rust/Cargo.toml -- agent-brief` ([docs/AGENT_BRIEF.md](docs/AGENT_BRIEF.md), [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md), `.cursor/rules/hard-start-gate.mdc`)
+- Token-cheap start (hard gate) → MCP `fluent_bootstrap_status` or CLI `python -m fluent_pipeline.cli bootstrap-status`; then `fluent_agent_brief` / `PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 agent-brief` (Windows) or `./scripts/rust/run-helper.sh agent-brief` (POSIX) ([docs/AGENT_BRIEF.md](docs/AGENT_BRIEF.md), [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md), `.cursor/rules/hard-start-gate.mdc`)
 - Protocol CLI / generate / ready gates → `source/03-protocol-builder/AGENTS.md`
-- Install / MCP → root `README.md`, `cargo run --manifest-path scripts/rust/Cargo.toml -- install`, `.mcp/`
+- Install / MCP → root `README.md`, platform wrapper with `install` argument, `.mcp/`
 - Method-source incorporation map (instrument dump) → under a bundle's
   `temp_files/tecan_method_source/INCORPORATION_MAP.md` when that collect exists
 - Current-code structure and implementation detail belong in Serena; durable project knowledge belongs in `docs/project-memory/`.

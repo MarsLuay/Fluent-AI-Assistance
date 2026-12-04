@@ -25,8 +25,9 @@ Install Fluent AI-Assistance from https://github.com/MarsLuay/Fluent-AI-Assistan
 ```
 
 **Manual:** install Rust/Cargo and Python 3.11 or newer, then run
-`cargo run --manifest-path scripts/rust/Cargo.toml -- install` from the repo
-root and wire MCP from `.mcp/server-config.json`. Details:
+`PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 install`
+on Windows or `./scripts/rust/run-helper.sh install` on macOS/Linux from the
+repo root. Wire MCP from `.mcp/server-config.json`. Details:
 [Installation](docs/INSTALLATION.md).
 
 ## Use

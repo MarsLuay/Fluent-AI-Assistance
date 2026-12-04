@@ -26,10 +26,16 @@ python -m fluent_pipeline.cli bootstrap-status --inspected
 
 Checklist / intent map from the repository root:
 
-```bash
-cargo run --manifest-path scripts/rust/Cargo.toml -- agent-brief --intent "Script won't open; check diagnosis.md"
-cargo run --manifest-path scripts/rust/Cargo.toml -- agent-brief --intent "use this ZEIA" --resolve-only
-cargo run --manifest-path scripts/rust/Cargo.toml -- agent-brief --mode new-script
+```powershell
+PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 agent-brief --intent "Script won't open; check diagnosis.md"
+PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 agent-brief --intent "use this ZEIA" --resolve-only
+PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 agent-brief --mode new-script
+```
+
+```sh
+./scripts/rust/run-helper.sh agent-brief --intent "Script won't open; check diagnosis.md"
+./scripts/rust/run-helper.sh agent-brief --intent "use this ZEIA" --resolve-only
+./scripts/rust/run-helper.sh agent-brief --mode new-script
 ```
 
 Follow `next_step.tool` (MCP) or `next_step.cli` (shell). Open
@@ -43,9 +49,11 @@ or `labware_catalog.json` into the chat.
 
 ## CLI fallback
 
-From the repository root, run
-`cargo run --manifest-path scripts/rust/Cargo.toml -- agent-brief --mode <MODE>`
-and follow that output. Only open AGENTS.md sections the brief points to.
+From the repository root, run the platform wrapper with
+`agent-brief --mode <MODE>` and follow that output:
+
+- Windows: `PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 agent-brief --mode <MODE>`
+- macOS/Linux: `./scripts/rust/run-helper.sh agent-brief --mode <MODE>`
 
 | Mode | When |
 |------|------|
@@ -55,16 +63,10 @@ and follow that output. Only open AGENTS.md sections the brief points to.
 | `repair` | FluentControl dialog / runtime failure |
 | `simulator` | Simulator UI/assets |
 
-Examples:
-
-```bash
-cargo run --manifest-path scripts/rust/Cargo.toml -- agent-brief --mode status
-cargo run --manifest-path scripts/rust/Cargo.toml -- agent-brief --mode new-script
-cargo run --manifest-path scripts/rust/Cargo.toml -- agent-brief --mode repair
-```
-
-The standalone helper is implemented in Rust under `scripts/rust/`. MCP brief
-resources continue to use the shared `fluent_pipeline.agent_brief` API.
+The standalone helper is implemented in Rust under `scripts/rust/`. The wrapper
+uses shared RustBuild build/cache orchestration when available; standalone
+clones retain a Cargo fallback. MCP brief resources continue to use the shared
+`fluent_pipeline.agent_brief` API.
 
 The brief is a checklist. Deep rules stay in `AGENTS.md` /
 `source/03-protocol-builder/AGENTS.md` and are read on demand.

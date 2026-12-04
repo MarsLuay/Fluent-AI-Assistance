@@ -2,12 +2,24 @@
 
 ## Development
 
+Windows (from the repository root):
+
+```powershell
+PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 install
+PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 test --suite fast
+PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 test --suite mcp
+PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 test --suite simulator
+PowerShell -NoProfile -ExecutionPolicy Bypass -File scripts/rust/run-helper.ps1 test --suite all
+```
+
+macOS/Linux:
+
 ```sh
-cargo run --manifest-path scripts/rust/Cargo.toml -- install
-cargo run --manifest-path scripts/rust/Cargo.toml -- test --suite fast      # reader/worklist + protocol-builder + fluentcoder
-cargo run --manifest-path scripts/rust/Cargo.toml -- test --suite mcp       # MCP gateway, self-test, smoke
-cargo run --manifest-path scripts/rust/Cargo.toml -- test --suite simulator # FluentControl-gated simulator suite
-cargo run --manifest-path scripts/rust/Cargo.toml -- test --suite all       # everything above
+./scripts/rust/run-helper.sh install
+./scripts/rust/run-helper.sh test --suite fast
+./scripts/rust/run-helper.sh test --suite mcp
+./scripts/rust/run-helper.sh test --suite simulator
+./scripts/rust/run-helper.sh test --suite all
 ```
 
 Run `test-fast` before opening a pull request. Use the MCP, simulator, or all
