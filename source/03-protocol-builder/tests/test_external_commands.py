@@ -6,15 +6,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fluent_pipeline import external_commands as external_commands_module
-from tecan_common import native_acceleration
 from fluent_pipeline import xml_compat as ET
 from fluent_pipeline.external_commands import (
+    DriverCommandContractAmbiguityError,
     build_driver_usage_contracts,
     fingerprint_driver_usage_contract,
     inspect_external_command,
     select_driver_usage_contract,
-    DriverCommandContractAmbiguityError,
 )
+from tecan_common import native_acceleration
 
 
 class ExternalCommandContractTests(unittest.TestCase):
@@ -22,14 +22,16 @@ class ExternalCommandContractTests(unittest.TestCase):
         tag = "{urn:example}LegacyDriverMacro"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = external_commands_module._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 external_commands_module,
                 "_native_xml_local_name",
                 wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = external_commands_module._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            actual = external_commands_module._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "LegacyDriverMacro")
 
@@ -55,16 +57,18 @@ class ExternalCommandContractTests(unittest.TestCase):
             expected = external_commands_module._elements_by_local_names(
                 root, ("LegacyDriverMacro", "ApplicationDriverMacro")
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 external_commands_module,
                 "_native_xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
-            ) as elements_call:
-                actual = external_commands_module._elements_by_local_names(
-                    root, ("LegacyDriverMacro", "ApplicationDriverMacro")
-                )
-                self.assertEqual(elements_call.call_count, 1)
+            ) as elements_call,
+        ):
+            actual = external_commands_module._elements_by_local_names(
+                root, ("LegacyDriverMacro", "ApplicationDriverMacro")
+            )
+            self.assertEqual(elements_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [root[0], root[1]])
 
@@ -73,14 +77,16 @@ class ExternalCommandContractTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_text = external_commands_module._child_text(direct_root, "Name")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 external_commands_module,
                 "_native_xml_first_direct_child_by_name",
                 wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as direct_call:
-                actual_text = external_commands_module._child_text(direct_root, "Name")
-                self.assertEqual(direct_call.call_count, 1)
+            ) as direct_call,
+        ):
+            actual_text = external_commands_module._child_text(direct_root, "Name")
+            self.assertEqual(direct_call.call_count, 1)
         self.assertEqual(actual_text, expected_text)
         self.assertEqual(actual_text, " ")
 

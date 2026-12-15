@@ -5,9 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from . import xml_compat as ET
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common import native_acceleration
 from tecan_common.performance import (
@@ -16,6 +16,7 @@ from tecan_common.performance import (
     start_performance_marker,
 )
 
+from . import xml_compat as ET
 
 GEOMETRY_SCHEMA_VERSION = "tecan.worktable_geometry.v1"
 ZERO_GUID = "00000000-0000-0000-0000-000000000000"
@@ -56,7 +57,7 @@ def build_worktable_geometry(
                 connector = parse_connector(path, max_xml_bytes=max_xml_bytes)
                 connector.update(_source_fields(item))
                 connectors[connector["guid"]] = connector
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # malformed geometry inputs are reported per source
             errors.append({"path": str(path), "error": str(exc)})
     finish_performance_marker(
         component_stage,
@@ -84,7 +85,7 @@ def build_worktable_geometry(
             )
             workspace.update(_source_fields(item))
             workspaces.append(workspace)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # malformed geometry inputs are reported per source
             errors.append({"path": str(path), "error": str(exc)})
     finish_performance_marker(
         workspace_stage,
@@ -398,7 +399,7 @@ def _workspace_tree(
             continue
         for arrangement in list(arrangements):
             if isinstance(arrangement.tag, str) and _local_name(arrangement.tag) == "Arrangement":
-                walk_sites(_find(arrangement, "Sites"), tuple())
+                walk_sites(_find(arrangement, "Sites"), ())
     return [_clean(item) for item in placements], [_clean(item) for item in available]
 
 
@@ -966,7 +967,7 @@ def _component_custom_attributes(template: ET.Element | None) -> dict[str, str]:
             inner = ET.fromstring(string_content)
             txt = _text(inner)
             out[key] = txt if txt is not None else string_content
-        except Exception:
+        except Exception:  # noqa: BLE001  # unsupported optional metadata keeps its source value
             out[key] = string_content
     return out
 

@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import copy
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable
+from typing import Any
 
-from tecan_common import native_acceleration
-from fluentcoder.ir.driver_recovery import driver_recovery_from_mapping
 from fluentcoder.expressions import (
     canonical_expression_key,
-    expression_to_mapping,
     expression_from_mapping,
+    expression_to_mapping,
     loop_count_expression_error,
     parse_expression,
     parse_or_preserve_source_expression,
@@ -22,6 +21,8 @@ from fluentcoder.expressions import (
     render_expression,
     walk_expression_values,
 )
+from fluentcoder.ir.driver_recovery import driver_recovery_from_mapping
+from tecan_common import native_acceleration
 
 PROTOCOL_IR_V1_VERSION = "tecan.protocol_ir.v1"
 PROTOCOL_IR_V1_BUNDLE_VERSION = "tecan.protocol_ir.bundle.v1"
@@ -429,7 +430,7 @@ def validate_protocol_ir_document(
     if normalize:
         try:
             payload = migrate_protocol_ir(payload, validate=False)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # migration and semantic failures become validation issues
             return [ProtocolIRIssue("$", str(exc))]
     return validate_protocol_ir(payload, strict=strict)
 
@@ -444,7 +445,7 @@ def validate_protocol_ir_bundle_document(
     if normalize:
         try:
             payload = migrate_protocol_ir_bundle(payload, validate=False)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # migration and semantic failures become validation issues
             return [ProtocolIRIssue("$", str(exc))]
     return validate_protocol_ir_bundle(payload, strict=strict)
 
@@ -466,8 +467,9 @@ def migrate_protocol_ir(
         version = PROTOCOL_IR_V1_VERSION
     if version in {PROTOCOL_IR_V1_BUNDLE_VERSION, CURRENT_PROTOCOL_IR_BUNDLE_VERSION}:
         raise ValueError("Expected a single protocol IR, got a protocol IR bundle")
+    # Malformed protocol IR payloads retain the documented ValueError contract.
     if not isinstance(version, str):
-        raise ValueError("Protocol IR is missing ir_version and does not look like a v1 payload")
+        raise ValueError("Protocol IR is missing ir_version and does not look like a v1 payload")  # noqa: TRY004
 
     if version == PROTOCOL_IR_V1_VERSION:
         migrated = _normalize_v1(payload)
@@ -782,7 +784,7 @@ def _validate_loop_count_expression(
         return
     try:
         expression = expression_from_mapping(value)
-    except Exception:
+    except Exception:  # noqa: BLE001  # invalid optional expressions fall back to absent or non-equivalent
         return
     if error := loop_count_expression_error(expression):
         issues.append(ProtocolIRIssue(path, error))
@@ -1074,8 +1076,11 @@ def _validate_cross_container_expression_projection(
 ) -> None:
     primary_expression = primary.get(expression_key)
     secondary_expression = secondary.get(expression_key)
-    if isinstance(primary_expression, dict) and isinstance(secondary_expression, dict):
-        if not _expression_mappings_equivalent(primary_expression, secondary_expression):
+    if (
+        isinstance(primary_expression, dict)
+        and isinstance(secondary_expression, dict)
+        and not _expression_mappings_equivalent(primary_expression, secondary_expression)
+    ):
             issues.append(
                 ProtocolIRIssue(
                     f"{path}.{expression_key}",
@@ -1133,9 +1138,12 @@ def _legacy_projection_expression(
         return _literal_expression_for_type(value, "number")
     if kind == "boolean_literal":
         return _literal_expression_for_type(value, "boolean")
-    if kind == "source_preserved_expression" and isinstance(value, str):
-        if value.strip() == str(authoritative_expression.get("source") or "").strip():
-            return dict(authoritative_expression)
+    if (
+        kind == "source_preserved_expression"
+        and isinstance(value, str)
+        and value.strip() == str(authoritative_expression.get("source") or "").strip()
+    ):
+        return dict(authoritative_expression)
     return fallback_factory(value)
 
 
@@ -1144,7 +1152,7 @@ def _expression_mappings_equivalent(left: dict[str, Any], right: dict[str, Any])
         return render_expression(expression_from_mapping(left)) == render_expression(
             expression_from_mapping(right)
         )
-    except Exception:
+    except Exception:  # noqa: BLE001  # invalid optional expressions fall back to absent or non-equivalent
         return False
 
 
@@ -1228,8 +1236,9 @@ def _run_registered_migrations(
     from_version: Any,
     to_version: str,
 ) -> dict[str, Any]:
+    # Migration input validation retains the protocol IR ValueError contract.
     if not isinstance(from_version, str):
-        raise ValueError("Protocol IR is missing ir_version and does not look like a v1 payload")
+        raise ValueError("Protocol IR is missing ir_version and does not look like a v1 payload")  # noqa: TRY004
     current = from_version
     migrated = copy.deepcopy(payload)
     seen = set()
@@ -1530,7 +1539,7 @@ def _expression_legacy_value(expression: dict[str, Any], *, expression_text: boo
 
 def _remove_expression_fields(container: dict[str, Any]) -> None:
     for key in tuple(container):
-        if key.endswith("_expression") or key.endswith("_expressions"):
+        if key.endswith(("_expression", "_expressions")):
             container.pop(key, None)
 
 
@@ -1806,8 +1815,10 @@ def _validate_motion_parameters(
         return
     if not isinstance(parameters, dict):
         return
-    if operation == Operation.MOVE_AXIS_COMMAND.value:
-        if not _has_value(parameters.get("position_expression")):
+    if (
+        operation == Operation.MOVE_AXIS_COMMAND.value
+        and not _has_value(parameters.get("position_expression"))
+    ):
             issues.append(
                 ProtocolIRIssue(
                     f"{path}.parameters.position_expression",
@@ -1982,7 +1993,7 @@ def _assignment_expression(
 def _source_expression(value: Any) -> dict[str, Any]:
     if _is_expression_mapping(value):
         return copy.deepcopy(value)
-    if isinstance(value, bool) or isinstance(value, (int, float)):
+    if isinstance(value, (bool, int, float)):
         return _literal_expression(value)
     text = str(value if value is not None else "").strip()
     if not text:
@@ -1996,7 +2007,7 @@ def _try_parse_expression_mapping(text: str) -> dict[str, Any] | None:
         return None
     try:
         return expression_to_mapping(parse_expression(text))
-    except Exception:
+    except Exception:  # noqa: BLE001  # invalid optional expressions fall back to absent or non-equivalent
         return None
 
 
@@ -2112,7 +2123,10 @@ def _validate_expression_reference_list(
 
 
 def _expression_semantic_context_for_ir(payload: dict[str, Any]) -> tuple[Any, dict[str, str]]:
-    from fluentcoder.expressions import normalize_fluent_type_name, semantic_context_from_variables
+    from fluentcoder.expressions import (
+        normalize_fluent_type_name,
+        semantic_context_from_variables,
+    )
 
     variable_types: dict[str, str] = {}
     for variable in payload.get("variables") or []:
@@ -2153,7 +2167,10 @@ def _validate_expression_with_semantics(
     if len(issues) != before:
         return
     try:
-        from fluentcoder.expressions import check_expression_semantics, expression_from_mapping
+        from fluentcoder.expressions import (
+            check_expression_semantics,
+            expression_from_mapping,
+        )
 
         expression = expression_from_mapping(value)
         result = check_expression_semantics(
@@ -2162,7 +2179,7 @@ def _validate_expression_with_semantics(
             expected_type=expected_type,
             assignment_target=assignment_target,
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # migration and semantic failures become validation issues
         issues.append(ProtocolIRIssue(path, f"could not semantically validate expression: {exc}"))
         return
     for issue in result.issues:

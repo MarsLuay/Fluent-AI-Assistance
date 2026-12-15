@@ -2,17 +2,18 @@
 
 
 from __future__ import annotations
-from fluentcoder.simulator.options import SimulationOptions
-
 
 import importlib.util
 import sys
 from collections import Counter
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any
 
 from tecan_common import native_acceleration
+
+from fluentcoder.simulator.options import SimulationOptions
 
 from ..ir.schema import GenericStep
 from .codegen import emit_python
@@ -96,7 +97,7 @@ def run_decompiled_corpus(
             wt.simulate(SimulationOptions(strict=strict,
                 fail_on_opaque=fail_on_opaque,
                 subroutine_registry=registry,))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # corpus parse or simulation failures are aggregated in report
             simulation_report = getattr(wt, "simulation_report", None)
             failure = (
                 simulation_report.failure.to_dict()
@@ -234,7 +235,7 @@ def count_generic_step_types(
         xscr_path = Path(raw_path)
         try:
             proto = parse_xscr(xscr_path)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # corpus parse or simulation failures are aggregated in report
             totals[f"_parse_error:{exc}"] += 1
             protocols_by_type.setdefault(f"_parse_error:{xscr_path.name}", set()).add(xscr_path.stem)
             continue

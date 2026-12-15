@@ -5,7 +5,6 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 
 from fluent_pipeline.subroutine_dependencies import norm_subroutine_key
 from fluent_pipeline.subroutine_variable_mappings import (

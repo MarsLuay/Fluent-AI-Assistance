@@ -61,7 +61,7 @@ def rewrite_checksum_in_place(path) -> bool:
         return False
     try:
         payload = core.rewrite_checksum(path, in_place=True)
-    except Exception:
+    except Exception:  # noqa: BLE001  # optional install metadata failures return unavailable
         return False
     return bool(payload.get("is_valid"))
 
@@ -72,7 +72,7 @@ def normalize_finding_payload(finding):
         return dict(finding) if isinstance(finding, dict) else None
     try:
         return core.normalize_finding(finding)
-    except Exception:
+    except Exception:  # noqa: BLE001  # optional install metadata failures return unavailable
         return dict(finding) if isinstance(finding, dict) else None
 
 

@@ -10,7 +10,6 @@ from typing import Any
 
 from .fluent_log_parser import diagnose_fluent_log_text
 
-
 DUMP_ERROR_RULES: tuple[dict[str, str], ...] = (
     {
         "id": "fluent_log.if_else_branches_mismatched",

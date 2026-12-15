@@ -4,12 +4,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.prompt_media as prompt_media_module
-from tecan_common import native_acceleration
 from fluent_pipeline.prompt_media import (
     ensure_compiled_prompt_media_references,
     prompt_media_step_records,
 )
 from fluent_pipeline.validation import _gate_xscr_ir_roundtrip
+from tecan_common import native_acceleration
 
 
 class PromptMediaReferenceTests(unittest.TestCase):
@@ -30,9 +30,8 @@ class PromptMediaReferenceTests(unittest.TestCase):
             native_call.assert_any_call("Wörktable")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                prompt_media_module, "_native_ascii_lower", return_value=None
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            prompt_media_module, "_native_ascii_lower", return_value=None
             ):
                 forced_fallback = [
                     prompt_media_module._lower_text(value) for value in values

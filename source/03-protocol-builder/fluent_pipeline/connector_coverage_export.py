@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_profile_slug as _native_ascii_profile_slug,
 )
 
@@ -194,8 +197,7 @@ def _component_guids_matching_names(
     matched: list[str] = []
     for guid, name in component_names.items():
         text = (name or "").casefold()
-        if text and any(pattern.casefold() in text for pattern in patterns):
-            if guid not in matched:
+        if text and any(pattern.casefold() in text for pattern in patterns) and guid not in matched:
                 matched.append(guid)
     matched.sort()
     return matched

@@ -8,8 +8,7 @@ import re
 from pathlib import Path
 from unittest.mock import patch
 
-import fluent_pipeline.bundle_media as bundle_media
-from tecan_common import native_acceleration
+from fluent_pipeline import bundle_media
 from fluent_pipeline.bundle_media import (
     assign_step_label_media_to_final_prompts,
     organize_bundle_touchtools_media,
@@ -17,8 +16,13 @@ from fluent_pipeline.bundle_media import (
     resolve_prompt_media,
     stage_generation_media_originals,
 )
-from fluent_pipeline.media_convert import is_placeholder_image_slot, is_placeholder_video_gif, write_placeholder_video_slot
+from fluent_pipeline.media_convert import (
+    is_placeholder_image_slot,
+    is_placeholder_video_gif,
+    write_placeholder_video_slot,
+)
 from fluent_pipeline.protocol_ir import write_placeholder_image_slot
+from tecan_common import native_acceleration
 
 
 def test_media_kind_normalization_uses_native_ascii_with_python_fallback() -> None:
@@ -34,22 +38,26 @@ def test_media_kind_normalization_uses_native_ascii_with_python_fallback() -> No
         fallback = [bundle_media._media_kind_from_slot_match(match) for match in matches]
     assert fallback == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(
             bundle_media,
             "_native_ascii_casefold_trim",
             wraps=native_acceleration.ascii_casefold_trim,
-        ) as native_call:
-            actual = [bundle_media._media_kind_from_slot_match(match) for match in matches]
-            assert native_call.call_count == len(values)
+        ) as native_call,
+    ):
+        actual = [bundle_media._media_kind_from_slot_match(match) for match in matches]
+        assert native_call.call_count == len(values)
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(
             bundle_media,
             "_native_ascii_casefold_trim",
             return_value=None,
-        ):
+        ),
+    ):
             unsupported_fallback = [
                 bundle_media._media_kind_from_slot_match(match) for match in matches
             ]
@@ -86,11 +94,13 @@ def test_deployable_media_name_and_suffix_use_native_lower_fallback(tmp_path: Pa
         native_call.assert_any_call(".İ")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = [
-                bundle_media._is_deployable_prompt_media(path) for path in paths
-            ]
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = [
+            bundle_media._is_deployable_prompt_media(path) for path in paths
+        ]
     assert forced_fallback == expected
 
 
@@ -129,9 +139,11 @@ def test_media_inventory_name_and_suffix_use_native_lower_fallback(
         native_call.assert_any_call(".PNG")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = collect()
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = collect()
     assert forced_fallback == expected
 
 
@@ -153,11 +165,13 @@ def test_workflow_slot_base_uses_native_lower_with_unicode_fallback() -> None:
         native_call.assert_any_call("ſtep123")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = [
-                bundle_media._workflow_slot_base(value) for value in values
-            ]
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = [
+            bundle_media._workflow_slot_base(value) for value in values
+        ]
     assert forced_fallback == expected
 
 
@@ -191,9 +205,11 @@ def test_visible_prompt_media_kind_mapping_uses_native_lower_fallback() -> None:
         native_call.assert_any_call("VIDÉO")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = bundle_media._visible_prompt_media_by_number(ir)
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = bundle_media._visible_prompt_media_by_number(ir)
     assert forced_fallback == expected
 
 
@@ -238,9 +254,11 @@ def test_resolve_prompt_media_sorts_image_kind_with_native_lower(
         native_call.assert_any_call("VIDEO")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = resolve()
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = resolve()
     assert forced_fallback == expected
 
 
@@ -272,9 +290,11 @@ def test_unresolved_policy_uses_native_lower_with_unicode_fallback(tmp_path: Pat
         native_call.assert_any_call("FälL_Gate")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = resolved_modes()
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = resolved_modes()
     assert forced_fallback == expected
 
 
@@ -298,17 +318,21 @@ def test_stage_generation_media_originals_copies_dropped_video(tmp_path: Path) -
 
     with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
         expected_dir = stage_originals()
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(
             bundle_media,
             "_native_ascii_lower",
             wraps=native_acceleration.ascii_lower,
-        ) as native_call:
-            originals_dir = stage_originals()
-            native_call.assert_any_call("VIDEO")
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback_dir = stage_originals()
+        ) as native_call,
+    ):
+        originals_dir = stage_originals()
+        native_call.assert_any_call("VIDEO")
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback_dir = stage_originals()
 
     assert originals_dir == expected_dir == forced_fallback_dir
     assert (originals_dir / "step_001_video.mp4").is_file()
@@ -401,9 +425,11 @@ def test_bundle_media_organizing_uses_native_suffix_lower_fallback(
         native_call.assert_any_call("missing.GIF")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = organize("fallback")
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = organize("fallback")
     assert forced_fallback == expected
 
 
@@ -633,9 +659,11 @@ def test_media_assignment_sort_uses_native_lower_with_unicode_fallback() -> None
         native_call.assert_any_call("ſtep2.MOV")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = assign()
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = assign()
     assert forced_fallback == expected
 
 
@@ -713,9 +741,11 @@ def test_assignment_suffix_and_worktable_kind_use_native_lower_fallback() -> Non
         native_call.assert_any_call(".MOV")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = assign()
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = assign()
     assert forced_fallback == expected
 
 
@@ -825,9 +855,11 @@ def test_raw_video_capture_uses_native_lower_with_fallback(tmp_path: Path) -> No
         native_call.assert_any_call(".MOV")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = stage_captures()
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = stage_captures()
     assert forced_fallback == expected
 
 
@@ -866,9 +898,11 @@ def test_visual_source_kind_uses_native_lower_with_fallback(tmp_path: Path) -> N
         native_call.assert_any_call(".MP4")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = resolve_source()
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = resolve_source()
     assert forced_fallback == expected
 
 
@@ -910,9 +944,11 @@ def test_visual_deployment_uses_native_suffix_lower_with_fallback(
         native_call.assert_any_call(".GIF")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = deploy()
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = deploy()
     assert forced_fallback == expected
 
 
@@ -1109,9 +1145,11 @@ def test_audio_suffix_normalization_uses_native_lower_with_fallback(
         native_call.assert_any_call(".txt")
     assert actual == expected
 
-    with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(bundle_media, "_native_ascii_lower", return_value=None):
-            forced_fallback = normalize()
+    with (
+        patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+        patch.object(bundle_media, "_native_ascii_lower", return_value=None),
+    ):
+        forced_fallback = normalize()
     assert forced_fallback == expected
 
 

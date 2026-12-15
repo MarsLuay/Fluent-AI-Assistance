@@ -7,15 +7,13 @@ from pathlib import Path
 
 import tecan_reader
 from fluent_pipeline.project_context import PROJECT_MANIFEST_SCHEMA_VERSION
-from tecan_reader.project_index import SCHEMA_VERSION as INDEX_SCHEMA_VERSION
-
 from full_export_e2e.harness import (
     live_cli_commands,
     live_mcp_tools,
     live_reader_commands,
     live_worklist_commands,
 )
-
+from tecan_reader.project_index import SCHEMA_VERSION as INDEX_SCHEMA_VERSION
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 INVENTORY_PATH = REPO_ROOT / "compatibility-inventory.json"

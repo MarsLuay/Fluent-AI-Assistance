@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from contextlib import redirect_stderr
 import json
 import os
-from io import StringIO
-from pathlib import Path
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stderr
+from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
 
 from tecan_common.performance import performance_marker
@@ -23,17 +23,22 @@ class PerformanceMarkerTests(unittest.TestCase):
 
     def test_markers_are_silent_when_not_opted_in(self) -> None:
         stderr = StringIO()
-        with patch.dict(os.environ, {}, clear=True), redirect_stderr(stderr):
-            with performance_marker("test.logic_stage") as metrics:
-                metrics["item_count"] = 2
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            redirect_stderr(stderr),
+            performance_marker("test.logic_stage") as metrics,
+        ):
+            metrics["item_count"] = 2
         self.assertEqual(stderr.getvalue(), "")
 
     def test_marker_emits_structured_stage_timing_only_when_enabled(self) -> None:
         stderr = StringIO()
-        with patch.dict(os.environ, {"TECAN_PERFORMANCE_MARKERS": "1"}, clear=False):
-            with redirect_stderr(stderr):
-                with performance_marker("test.logic_stage", input_count=3) as metrics:
-                    metrics["output_count"] = 2
+        with (
+            patch.dict(os.environ, {"TECAN_PERFORMANCE_MARKERS": "1"}, clear=False),
+            redirect_stderr(stderr),
+            performance_marker("test.logic_stage", input_count=3) as metrics,
+        ):
+                metrics["output_count"] = 2
 
         records = self._records(stderr.getvalue())
         self.assertEqual(len(records), 1)
@@ -50,10 +55,12 @@ class PerformanceMarkerTests(unittest.TestCase):
         stderr = StringIO()
         with patch.dict(os.environ, {"TECAN_PERFORMANCE_MARKERS": "1"}, clear=False):
             try:
-                with redirect_stderr(stderr):
-                    with performance_marker("test.failure_stage", description="secret") as metrics:
-                        metrics["value"] = "private input"
-                        raise RuntimeError("private exception detail")
+                with (
+                    redirect_stderr(stderr),
+                    performance_marker("test.failure_stage", description="secret") as metrics,
+                ):
+                    metrics["value"] = "private input"
+                    raise RuntimeError("private exception detail")
             except RuntimeError:
                 pass
 
@@ -74,9 +81,11 @@ class PerformanceMarkerTests(unittest.TestCase):
             / "synthetic_transfer.xscr"
         )
         stderr = StringIO()
-        with patch.dict(os.environ, {"TECAN_PERFORMANCE_MARKERS": "yes"}, clear=False):
-            with redirect_stderr(stderr):
-                parse_xscr(fixture)
+        with (
+            patch.dict(os.environ, {"TECAN_PERFORMANCE_MARKERS": "yes"}, clear=False),
+            redirect_stderr(stderr),
+        ):
+            parse_xscr(fixture)
 
         records = self._records(stderr.getvalue())
         self.assertEqual(
@@ -109,10 +118,9 @@ class PerformanceMarkerTests(unittest.TestCase):
                 bundle.writestr("DataStore/nodedescription.xml", "<root />")
             with patch.dict(
                 os.environ, {"TECAN_PERFORMANCE_MARKERS": "1"}, clear=False
-            ):
-                with redirect_stderr(stderr):
-                    build_project_index([archive], database, force=True)
-                    mine_script_patterns(database)
+            ), redirect_stderr(stderr):
+                build_project_index([archive], database, force=True)
+                mine_script_patterns(database)
 
         names = {record["name"] for record in self._records(stderr.getvalue())}
         self.assertTrue(
@@ -150,9 +158,8 @@ class PerformanceMarkerTests(unittest.TestCase):
             database = Path(raw) / "catalog.sqlite"
             with patch.dict(
                 os.environ, {"TECAN_PERFORMANCE_MARKERS": "1"}, clear=False
-            ):
-                with redirect_stderr(stderr):
-                    build_index(install_path=install, db_path=database)
+            ), redirect_stderr(stderr):
+                build_index(install_path=install, db_path=database)
 
         names = {record["name"] for record in self._records(stderr.getvalue())}
         self.assertTrue(
@@ -175,9 +182,11 @@ class PerformanceMarkerTests(unittest.TestCase):
         from fluent_pipeline.worktable_geometry import build_worktable_geometry
 
         stderr = StringIO()
-        with patch.dict(os.environ, {"TECAN_PERFORMANCE_MARKERS": "on"}, clear=False):
-            with redirect_stderr(stderr):
-                result = build_worktable_geometry({"objects": []})
+        with (
+            patch.dict(os.environ, {"TECAN_PERFORMANCE_MARKERS": "on"}, clear=False),
+            redirect_stderr(stderr),
+        ):
+            result = build_worktable_geometry({"objects": []})
 
         self.assertEqual(result["component_count"], 0)
         self.assertEqual(

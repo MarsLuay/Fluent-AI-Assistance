@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import Any
-import re
 
 from tecan_common import native_acceleration
 from tecan_common.xml_compat import ET

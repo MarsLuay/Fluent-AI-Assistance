@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any, Iterable, Mapping
 import dataclasses
 import hashlib
 import json
-import re
 import sqlite3
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 from tecan_common import native_acceleration
+from tecan_common.performance import performance_marker
+
 from .common import (
     _connect,
     _connection_arg,
@@ -21,7 +22,6 @@ from .common import (
     fast_json_dumps,
     to_jsonable,
 )
-from tecan_common.performance import performance_marker
 from .project_model import CanonicalProjectModel
 from .zeia_adapters import ingest_zeia
 
@@ -485,7 +485,7 @@ def _index_archive(
             archive_path,
             zeia_path.name,
             _sha256(zeia_path),
-            datetime.now(timezone.utc).isoformat(),
+            datetime.now(UTC).isoformat(),
             int(view.get("entry_count") or 0),
             int(view.get("script_count_total") or 0),
             int(view.get("script_count_summarized") or 0),
@@ -807,7 +807,7 @@ def _index_command_sequences(
     for window_size in (2, 3, 4, 5):
         if len(commands) < window_size:
             continue
-        for start in range(0, len(commands) - window_size + 1):
+        for start in range(len(commands) - window_size + 1):
             window = commands[start : start + window_size]
             command_names = " > ".join(command.get("type") or "" for command in window)
             command_families = " > ".join(command.get("family") or "" for command in window)

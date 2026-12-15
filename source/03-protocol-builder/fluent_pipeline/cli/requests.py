@@ -19,6 +19,8 @@ from ..application_services import (
     RequestSpecCreateRequest,
     RequestSpecValidationRequest,
 )
+from ..application_services import ProjectImportRequest as ImportedProjectRequest
+from ..application_services import import_project as import_project_service
 from ..config import READY_TO_IMPORT_DIR, TEMP_FILES_DIRNAME, resolve_user_path
 from ..generation_options import GenerationOptions, generation_options_from_cli_args
 from ..generation_workflow import GenerationRequest
@@ -30,12 +32,13 @@ from ..project_context import (
     resolve_context_path,
     resolve_context_script,
 )
-from ..request_factory import build_generation_request, build_request_spec_create_request
+from ..request_factory import (
+    build_generation_request,
+    build_request_spec_create_request,
+)
 from ..request_spec import load_request_spec, request_spec_generation_defaults
 from ..request_spec_resolver import resolve_request_spec_path
 from ..runner import PipelineError
-from ..application_services import import_project as import_project_service
-from ..application_services import ProjectImportRequest as ImportedProjectRequest
 from .runtime import (
     _command_context,
     _default_generation_dir,

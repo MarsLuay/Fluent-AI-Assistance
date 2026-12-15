@@ -13,13 +13,18 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Mapping
 from pathlib import Path, PureWindowsPath
-from typing import Any, Mapping
+from typing import Any
 
-from .exports import _script_file_references
-from .subroutine_dependencies import clean_subroutine_reference, resolve_subroutine_dependencies
 from tecan_common.native_acceleration import (
     windows_drive_path_prefix as _native_windows_drive_path_prefix,
+)
+
+from .exports import _script_file_references
+from .subroutine_dependencies import (
+    clean_subroutine_reference,
+    resolve_subroutine_dependencies,
 )
 
 _FILE_TAG_RE = re.compile(r"<File>(.*?)</File>", re.DOTALL | re.IGNORECASE)
@@ -362,10 +367,10 @@ def render_external_file_dependencies_markdown(report: Mapping[str, Any]) -> str
     lines = [
         "# External file dependencies",
         "",
-        "Generated scripts and called subroutines reference files outside the ZEIA "
+        ("Generated scripts and called subroutines reference files outside the ZEIA "
         "(executables, VB helpers, images, TubeEye client, etc.). FluentControl may "
         "block import or show a **missing referenced files** dialog when these paths "
-        "do not exist on the instrument PC.",
+        "do not exist on the instrument PC."),
         "",
         f"- Required paths scanned: `{report.get('entry_count', 0)}`",
         f"- Missing at script-declared path: `{report.get('declared_path_missing_count', report.get('missing_count', 0))}`",
@@ -507,7 +512,7 @@ def write_external_file_install_bat(
         expected_parent = _expected_parent(expected)
         lines.extend(
             [
-                f"echo.",
+                "echo.",
                 f"echo {expected}",
                 f"if not exist \"{expected_parent}\" mkdir \"{expected_parent}\"",
                 f"copy /Y \"{source_expr}\" \"{expected}\"",

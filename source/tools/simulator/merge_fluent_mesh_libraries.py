@@ -533,10 +533,7 @@ def apply_merge(
             continue
 
         target = sim_dir / f"{action.guid}.glb"
-        if force_host_overlap and not action.preserve:
-            entry = convert_host_mesh_to_glb(action.host.xmsh_path, target)
-            action.manifest_entry = annotate_manifest_entry(entry, action)
-        elif not target.exists():
+        if force_host_overlap and not action.preserve or not target.exists():
             entry = convert_host_mesh_to_glb(action.host.xmsh_path, target)
             action.manifest_entry = annotate_manifest_entry(entry, action)
 
@@ -614,14 +611,14 @@ def build_merged_manifest(actions: list[MergeAction], sim_dir: Path, host_instal
 
     return {
         "source": f"merged:sim+host:{host_install}",
-        "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "generatedAt": dt.datetime.now(dt.UTC).isoformat(),
         "nativeFormat": "Tecan VisionX Worktable MeshArchive BinaryFormatter",
         "productAuthority": False,
         "localRebuildOnly": True,
         "assetBasePath": FLUENT_MESH_ASSET_PREFIX,
         "merge": {
             "schemaVersion": MERGE_SCHEMA_VERSION,
-            "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "generatedAt": dt.datetime.now(dt.UTC).isoformat(),
             "simDir": str(sim_dir),
             "hostInstall": str(host_install),
             "simCount": sum(1 for action in actions if action.sim),
@@ -659,7 +656,7 @@ def build_merge_report(
     return {
         "schemaVersion": MERGE_SCHEMA_VERSION,
         "kind": "fluent-mesh-merge-report",
-        "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "generatedAt": dt.datetime.now(dt.UTC).isoformat(),
         "applied": applied,
         "summary": {
             "simCount": len(sim_library),

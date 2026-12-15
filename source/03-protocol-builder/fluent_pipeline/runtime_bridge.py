@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-
 FLUENT_CONTEXT_CHECK_VERSION = "tecan.fluent_context_check.v1"
 
 

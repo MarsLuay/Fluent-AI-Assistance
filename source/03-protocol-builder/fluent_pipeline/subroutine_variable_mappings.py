@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
-from . import xml_compat as ET
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
+from . import xml_compat as ET
 from .subroutine_dependencies import clean_subroutine_reference, norm_subroutine_key
 
 

@@ -8,13 +8,12 @@ import zipfile
 from pathlib import Path
 
 import pytest
-
+from fluent_pipeline.exports import verify_generated_project_archive
 from fluent_pipeline.expression_provenance import (
     bind_protocol_ir_expression_provenance,
     build_expression_provenance_ledger,
     write_expression_provenance_ledger,
 )
-from fluent_pipeline.exports import verify_generated_project_archive
 
 
 def _xscr(

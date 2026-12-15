@@ -2,16 +2,16 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from unittest import mock
 
 from fluent_pipeline.delivery_bundle import validate_v2_delivery_bundle
 from fluent_pipeline.runner import PipelineError
 from tools.full_export_command_corpus import (
-    CommandSample,
     READY_BUNDLE_NAME,
+    CommandSample,
     build_synthetic_xscr,
     collect_workspace_data,
     default_project_root,
@@ -277,13 +277,18 @@ class FullExportCommandCorpusTests(unittest.TestCase):
                     "warnings": ["BROKEN IMPORT ARTIFACT: invalid expression"],
                 }
 
-            with mock.patch("tools.full_export_command_corpus._write_generated_project_archive", side_effect=fake_archive):
-                with self.assertRaises(PipelineError):
-                    publish_ready_to_import_bundle(
-                        report,
-                        "<VxData />",
-                        ready_root=ready_root,
-                    )
+            with (
+                mock.patch(
+                    "tools.full_export_command_corpus._write_generated_project_archive",
+                    side_effect=fake_archive,
+                ),
+                self.assertRaises(PipelineError),
+            ):
+                publish_ready_to_import_bundle(
+                    report,
+                    "<VxData />",
+                    ready_root=ready_root,
+                )
 
             self.assertFalse((ready_root / READY_BUNDLE_NAME).exists())
             self.assertFalse((ready_root / f"{READY_BUNDLE_NAME}_v1").exists())

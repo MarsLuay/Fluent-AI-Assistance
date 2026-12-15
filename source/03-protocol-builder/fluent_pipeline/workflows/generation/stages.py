@@ -9,7 +9,6 @@ from typing import ClassVar
 from ...project_context import ProjectLike
 from .state import GenerationState
 
-
 ContextLoader = Callable[[str | None], ProjectLike | None]
 ContextSummary = Callable[[ProjectLike | None], str]
 

@@ -13,15 +13,15 @@ Subcommands:
 """
 
 from __future__ import annotations
-from fluentcoder.simulator.options import SimulationOptions
-
 
 import argparse
 import importlib.util
 import json
 import sys
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
+
+from fluentcoder.simulator.options import SimulationOptions
 
 # Repo root: .../libs/fluentcoder/fluentcoder/cli.py → parents[5]
 _REPO_ROOT = Path(__file__).resolve().parents[5]
@@ -206,7 +206,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     argv = list(argv if argv is not None else sys.argv[1:])
     if len(argv) >= 2 and argv[0] == "decompile" and argv[1] != "corpus-report":
         argv.insert(1, "file")
@@ -325,7 +325,7 @@ def _simulate_worktable(wt, args) -> int:
         if record_snapshots is not None:
             simulate_kwargs["record_snapshots"] = record_snapshots
         wt.simulate(SimulationOptions(**simulate_kwargs))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # CLI converts simulation failures to a report
         report = getattr(wt, "simulation_report", None)
         if args.as_json and report is not None:
             print(json.dumps(report.to_dict(), indent=2))
@@ -534,7 +534,7 @@ def _cmd_catalog_refresh(args) -> int:
 
 
 def _cmd_catalog_info(args) -> int:
-    from .catalog.catalog import install_info, category_counts, index_exists
+    from .catalog.catalog import category_counts, index_exists, install_info
 
     if not index_exists():
         print("Catalog index is empty. Run `fluentcoder catalog refresh`.")

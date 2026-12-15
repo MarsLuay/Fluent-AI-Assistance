@@ -4,7 +4,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.api_v2_stepped_inventory as stepped_inventory
-from tecan_common import native_acceleration
 from fluent_pipeline.api_v2_stepped_runner import (
     RecordingExecutionChannel,
     RegistryValidationExecutionChannel,
@@ -13,7 +12,7 @@ from fluent_pipeline.api_v2_stepped_runner import (
     map_ir_steps_to_commands,
     resolve_commands,
 )
-
+from tecan_common import native_acceleration
 
 _SAMPLE_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <VxData>
@@ -62,36 +61,37 @@ class ApiV2SteppedRunnerTests(unittest.TestCase):
             )
             expected_direct_child = stepped_inventory._direct_child(root, "Object")
             expected_direct_children = stepped_inventory._direct_children(root, "Object")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                stepped_inventory,
-                "_native_xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as elements_call, patch.object(
-                stepped_inventory,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as first_element_call, patch.object(
-                stepped_inventory,
-                "_native_xml_first_direct_child_by_name",
-                wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as first_direct_call, patch.object(
-                stepped_inventory,
-                "_native_xml_direct_elements_by_name",
-                wraps=native_acceleration.xml_direct_elements_by_name,
-            ) as direct_call:
-                actual_objects = list(stepped_inventory._iter_local(root, "Object"))
-                actual_statements = stepped_inventory._first_descendant(
-                    actual_objects[0], "Statements"
-                )
-                actual_direct_child = stepped_inventory._direct_child(root, "Object")
-                actual_direct_children = stepped_inventory._direct_children(
-                    root, "Object"
-                )
-                self.assertEqual(elements_call.call_count, 1)
-                self.assertEqual(first_element_call.call_count, 1)
-                self.assertEqual(first_direct_call.call_count, 1)
-                self.assertEqual(direct_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            stepped_inventory,
+            "_native_xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as elements_call, patch.object(
+            stepped_inventory,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as first_element_call, patch.object(
+            stepped_inventory,
+            "_native_xml_first_direct_child_by_name",
+            wraps=native_acceleration.xml_first_direct_child_by_name,
+        ) as first_direct_call, patch.object(
+            stepped_inventory,
+            "_native_xml_direct_elements_by_name",
+            wraps=native_acceleration.xml_direct_elements_by_name,
+        ) as direct_call:
+            actual_objects = list(stepped_inventory._iter_local(root, "Object"))
+            actual_statements = stepped_inventory._first_descendant(
+                actual_objects[0], "Statements"
+            )
+            actual_direct_child = stepped_inventory._direct_child(root, "Object")
+            actual_direct_children = stepped_inventory._direct_children(
+                root, "Object"
+            )
+            self.assertEqual(elements_call.call_count, 1)
+            self.assertEqual(first_element_call.call_count, 1)
+            self.assertEqual(first_direct_call.call_count, 1)
+            self.assertEqual(direct_call.call_count, 1)
         self.assertEqual(actual_objects, expected_objects)
         self.assertEqual(actual_objects, [root[0], root[0][1], root[1]])
         self.assertIs(actual_statements, expected_statements)
@@ -162,14 +162,15 @@ class ApiV2SteppedRunnerTests(unittest.TestCase):
         tag = "{urn:example}Statement"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = stepped_inventory._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                stepped_inventory,
-                "_native_xml_local_name",
-                wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = stepped_inventory._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            stepped_inventory,
+            "_native_xml_local_name",
+            wraps=native_acceleration.xml_local_name,
+        ) as native_call:
+            actual = stepped_inventory._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "Statement")
 
@@ -193,14 +194,15 @@ class ApiV2SteppedRunnerTests(unittest.TestCase):
         stepped_inventory.ET.SubElement(command, "Ignored")
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = stepped_inventory._command_type_name(command)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                stepped_inventory,
-                "_native_xml_direct_child_local_names",
-                wraps=native_acceleration.xml_direct_child_local_names,
-            ) as native_call:
-                actual = stepped_inventory._command_type_name(command)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            stepped_inventory,
+            "_native_xml_direct_child_local_names",
+            wraps=native_acceleration.xml_direct_child_local_names,
+        ) as native_call:
+            actual = stepped_inventory._command_type_name(command)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "Command")
 

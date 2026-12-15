@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-from io import BytesIO
 import os
 import re
 import unittest
 import zipfile
+from io import BytesIO
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
-import tecan_common.zeia_limits as zeia_limits
-
+from tecan_common import native_acceleration, zeia_limits
 
 _DRIVE_QUALIFIER_PATTERN = re.compile(r"^[A-Za-z]:($|/)")
 
@@ -65,14 +63,13 @@ class ZeiaMemberPathTests(unittest.TestCase):
         )
         with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [inventory_outcome(names) for names in cases]
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                zeia_limits,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                actual = [inventory_outcome(names) for names in cases]
-                self.assertEqual(native_call.call_count, 5)
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            zeia_limits,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            actual = [inventory_outcome(names) for names in cases]
+            self.assertEqual(native_call.call_count, 5)
         self.assertEqual(actual, expected)
         self.assertEqual(actual[0][0:2], ("error", "duplicate_member"))
         self.assertEqual(actual[1][0:2], ("error", "duplicate_member"))
@@ -80,11 +77,10 @@ class ZeiaMemberPathTests(unittest.TestCase):
             actual[2], ("ok", (" leading.xscr", "leading.xscr"))
         )
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                zeia_limits, "_native_ascii_casefold_trim", return_value=None
-            ):
-                fallback = [inventory_outcome(names) for names in cases]
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            zeia_limits, "_native_ascii_casefold_trim", return_value=None
+        ):
+            fallback = [inventory_outcome(names) for names in cases]
         self.assertEqual(fallback, expected)
 
     def test_member_normalization_preserves_python_fallback_and_rejections(self) -> None:
@@ -124,13 +120,12 @@ class ZeiaMemberPathTests(unittest.TestCase):
             calls.append(value)
             return native_check(value)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                zeia_limits,
-                "_native_windows_drive_path_is_qualified",
-                side_effect=track_check,
-            ):
-                actual = outcomes()
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            zeia_limits,
+            "_native_windows_drive_path_is_qualified",
+            side_effect=track_check,
+        ):
+            actual = outcomes()
         self.assertEqual(actual, expected)
         self.assertTrue(calls)
         self.assertIn("C:/folder/file.xscr", calls)
@@ -139,13 +134,12 @@ class ZeiaMemberPathTests(unittest.TestCase):
             "relative/path.xscr",
         )
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                zeia_limits,
-                "_native_windows_drive_path_is_qualified",
-                return_value=None,
-            ):
-                self.assertEqual(outcomes(), expected)
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            zeia_limits,
+            "_native_windows_drive_path_is_qualified",
+            return_value=None,
+        ):
+            self.assertEqual(outcomes(), expected)
 
 
 if __name__ == "__main__":

@@ -7,14 +7,14 @@ import difflib
 import hashlib
 import json
 import re
-from . import xml_compat as ET
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from tecan_common.native_acceleration import xml_local_name as _native_xml_local_name
 
+from . import xml_compat as ET
 
 MINIMAL_EDIT_REPORT_VERSION = "tecan.minimal_edit_diff.v1"
 _IGNORED_METADATA_TAGS = {
@@ -85,7 +85,7 @@ def compare_xscr_minimal_edit(
     status = "passed" if not unapproved else "failed"
     return {
         "schema_version": MINIMAL_EDIT_REPORT_VERSION,
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "status": status,
         "ready_for_minimal_edit_packaging": status == "passed",
         "original": {

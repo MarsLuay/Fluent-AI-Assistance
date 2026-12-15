@@ -5,12 +5,11 @@ This module defines Pydantic models that represent protocol steps
 in a structured, validated format before rendering to XML.
 """
 
-from typing import Any, Optional, Literal, Union
-from pydantic import BaseModel, ConfigDict, Field, field_validator
 from enum import Enum
+from typing import Any, Literal
 
-from .subroutine_semantics import classify_subroutine_target
-from .driver_recovery import DriverRecoveryPolicy, driver_recovery_from_mapping
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
 from ..expressions import (
     Expression,
     IndexExpression,
@@ -20,6 +19,8 @@ from ..expressions import (
     loop_count_expression_error,
     parse_expression,
 )
+from .driver_recovery import DriverRecoveryPolicy, driver_recovery_from_mapping
+from .subroutine_semantics import classify_subroutine_target
 
 
 class StepType(str, Enum):
@@ -92,7 +93,7 @@ class StepType(str, Enum):
 class BaseStep(BaseModel):
     """Base class for all protocol steps."""
     step_type: StepType
-    line_number: Optional[int] = None  # Auto-assigned if not provided
+    line_number: int | None = None  # Auto-assigned if not provided
     disabled: bool = False
     breakpoint: bool = False
 
@@ -156,7 +157,7 @@ class SetVariableStep(BaseStep):
             if text:
                 try:
                     parsed = parse_expression(text)
-                except Exception:
+                except Exception:  # noqa: BLE001  # expression coercion falls back to literal behavior
                     parsed = None
                 if isinstance(parsed, IndexExpression):
                     return parsed
@@ -216,17 +217,17 @@ class GetHeadAdapterStep(BaseStep):
     """Step to retrieve the head adapter."""
     step_type: Literal[StepType.GET_HEAD_ADAPTER] = StepType.GET_HEAD_ADAPTER
     labware_name: str = Field(..., description="Labware containing the head adapter")
-    device_alias: Optional[str] = None  # ZEIA/recipe; empty → RenderError when template needs it
-    available_id: Optional[str] = None
+    device_alias: str | None = None  # ZEIA/recipe; empty → RenderError when template needs it
+    available_id: str | None = None
     blowout_airgap: int = Field(default=0, ge=0, description="Air gap during blowout")
 
 
 class DropHeadAdapterStep(BaseStep):
     """Step to drop the head adapter."""
     step_type: Literal[StepType.DROP_HEAD_ADAPTER] = StepType.DROP_HEAD_ADAPTER
-    labware_name: Optional[str] = Field(default=None, description="Adapter to drop (defaults to mounted adapter)")
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    labware_name: str | None = Field(default=None, description="Adapter to drop (defaults to mounted adapter)")
+    device_alias: str | None = None
+    available_id: str | None = None
     blowout_airgap: int = Field(default=0, ge=0)
     back_position: str = Field(default="BackToSource", description="Back position mode")
     adapter_after_drop: bool = Field(default=False)
@@ -242,8 +243,8 @@ class PickUpTipsStep(BaseStep):
     """
     step_type: Literal[StepType.PICK_UP_TIPS] = StepType.PICK_UP_TIPS
     labware_name: str = Field(..., description="Labware containing tips")
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    device_alias: str | None = None
+    available_id: str | None = None
     blowout_airgap: int = Field(default=0, ge=0)
     partial_columns: int = Field(default=24, ge=1, le=24, description="Number of columns")
     partial_rows: int = Field(default=16, ge=1, le=16, description="Number of rows")
@@ -255,8 +256,8 @@ class PickUpTipsStep(BaseStep):
     compartment: int = Field(default=1, ge=0)
     first_tip_x_position: Expression = Field(default_factory=lambda: NumberLiteral(1))
     first_tip_y_position: Expression = Field(default_factory=lambda: NumberLiteral(1))
-    last_tip_x_position: Optional[Expression] = None
-    last_tip_y_position: Optional[Expression] = None
+    last_tip_x_position: Expression | None = None
+    last_tip_y_position: Expression | None = None
     column: Expression = Field(default_factory=lambda: NumberLiteral(0))
     row: Expression = Field(default_factory=lambda: NumberLiteral(0))
     row_offset: Expression = Field(default_factory=lambda: NumberLiteral(0))
@@ -266,17 +267,17 @@ class PickUpTipsStep(BaseStep):
     orientation_theta: Expression = Field(default_factory=lambda: NumberLiteral(0))
     remove_rack: bool = False
     subsequent_pipetting_direction_is_row: bool = False
-    tip_columns: Optional[list[int]] = Field(
+    tip_columns: list[int] | None = Field(
         default=None,
         description="1-based column numbers to pick (MCA partial pickup)",
     )
-    tip_count: Optional[int] = Field(
+    tip_count: int | None = Field(
         default=None,
         ge=1,
         description="Pick the first N available tips in column-major order",
     )
     head_position: str = Field(default="Left", description="Head position (Left/Right)")
-    raw_xml: Optional[str] = Field(
+    raw_xml: str | None = Field(
         default=None,
         description="Original Object XML for unsupported/additive pickup fields",
     )
@@ -304,7 +305,7 @@ class PickUpTipsStep(BaseStep):
 
     @field_validator("last_tip_x_position", "last_tip_y_position", mode="before")
     @classmethod
-    def _coerce_optional_pickup_expression(cls, value: Any) -> Optional[Expression]:
+    def _coerce_optional_pickup_expression(cls, value: Any) -> Expression | None:
         if value is None:
             return None
         return _coerce_expression_field(value)
@@ -313,9 +314,9 @@ class PickUpTipsStep(BaseStep):
 class SetTipsBackStep(BaseStep):
     """Step to return tips."""
     step_type: Literal[StepType.SET_TIPS_BACK] = StepType.SET_TIPS_BACK
-    labware_name: Optional[str] = Field(default=None, description="Labware to return tips to (defaults to pickup source)")
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    labware_name: str | None = Field(default=None, description="Labware to return tips to (defaults to pickup source)")
+    device_alias: str | None = None
+    available_id: str | None = None
     back_position: str = Field(default="BackToPosition")
     partial_columns: int = Field(default=24, ge=1, le=24, description="Number of columns")
     partial_rows: int = Field(default=16, ge=1, le=16, description="Number of rows")
@@ -327,9 +328,9 @@ class AspirateStep(BaseStep):
     step_type: Literal[StepType.ASPIRATE] = StepType.ASPIRATE
     labware_name: str = Field(..., description="Source labware")
     volume: Expression = Field(..., description="Typed FluentControl volume expression")
-    liquid_class: Optional[str] = None  # Uses default if not specified
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    liquid_class: str | None = None  # Uses default if not specified
+    device_alias: str | None = None
+    available_id: str | None = None
 
     @field_validator("volume", mode="before")
     @classmethod
@@ -342,9 +343,9 @@ class DispenseStep(BaseStep):
     step_type: Literal[StepType.DISPENSE] = StepType.DISPENSE
     labware_name: str = Field(..., description="Destination labware")
     volume: Expression = Field(..., description="Typed FluentControl volume expression")
-    liquid_class: Optional[str] = None
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    liquid_class: str | None = None
+    device_alias: str | None = None
+    available_id: str | None = None
 
     @field_validator("volume", mode="before")
     @classmethod
@@ -361,12 +362,12 @@ class RgaTransferLabwareStep(BaseStep):
     fixed_site: bool = Field(default=True, description="Use fixed site positioning")
     move_to_base: bool = Field(default=False, description="Move to base position after transfer")
     module_name: str = Field(default="", description="RGA module name from ZEIA/recipe (never invent 'RGA 1')")
-    available_id: Optional[str] = None
+    available_id: str | None = None
     # Derived source-backed evidence. These fields are report metadata only;
     # compiler/renderers must not turn them into FluentControl command fields.
-    rga_route_assessment: Optional[dict[str, Any]] = None
-    rga_topology_transition: Optional[dict[str, Any]] = None
-    rga_logical_occupancy: Optional[dict[str, Any]] = None
+    rga_route_assessment: dict[str, Any] | None = None
+    rga_topology_transition: dict[str, Any] | None = None
+    rga_logical_occupancy: dict[str, Any] | None = None
     rga_physical_limitations: list[dict[str, Any]] = Field(default_factory=list)
 
     @field_validator("destination_site", mode="before")
@@ -378,17 +379,17 @@ class RgaTransferLabwareStep(BaseStep):
 class CgaGetFingersStep(BaseStep):
     """Step to get gripper fingers from a labware position."""
     step_type: Literal[StepType.CGA_GET_FINGERS] = StepType.CGA_GET_FINGERS
-    labware_name: Optional[str] = Field(default=None, description="Labware/adapter to grip fingers from")
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    labware_name: str | None = Field(default=None, description="Labware/adapter to grip fingers from")
+    device_alias: str | None = None
+    available_id: str | None = None
 
 
 class CgaDropFingersStep(BaseStep):
     """Step to drop gripper fingers/release labware."""
     step_type: Literal[StepType.CGA_DROP_FINGERS] = StepType.CGA_DROP_FINGERS
-    labware_name: Optional[str] = Field(default=None, description="Labware/adapter to drop fingers to")
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    labware_name: str | None = Field(default=None, description="Labware/adapter to drop fingers to")
+    device_alias: str | None = None
+    available_id: str | None = None
     use_source_as_back_position: str = Field(default="BackToPosition", description="Back position mode")
 
 
@@ -398,9 +399,9 @@ class Mca384MixStep(BaseStep):
     labware_name: str = Field(..., description="Labware containing liquid to mix")
     volume: Expression = Field(..., description="Typed FluentControl mix volume expression")
     cycles: Expression = Field(default=10, description="Typed FluentControl mix cycle-count expression")
-    liquid_class: Optional[str] = None
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    liquid_class: str | None = None
+    device_alias: str | None = None
+    available_id: str | None = None
 
     @field_validator("volume", "cycles", mode="before")
     @classmethod
@@ -413,9 +414,9 @@ class Mca384EmptyTipsStep(BaseStep):
     step_type: Literal[StepType.MCA384_EMPTY_TIPS] = StepType.MCA384_EMPTY_TIPS
     labware_name: str = Field(..., description="Destination labware (usually Waste)")
     volume: Expression = Field(..., description="Typed FluentControl empty-tip volume expression")
-    liquid_class: Optional[str] = Field(default=None, description="Liquid class for emptying (ZEIA/recipe; never invent)")
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    liquid_class: str | None = Field(default=None, description="Liquid class for emptying (ZEIA/recipe; never invent)")
+    device_alias: str | None = None
+    available_id: str | None = None
 
     @field_validator("volume", mode="before")
     @classmethod
@@ -428,26 +429,26 @@ class LihaAspirateStep(BaseStep):
     step_type: Literal[StepType.LIHA_ASPIRATE] = StepType.LIHA_ASPIRATE
     labware_name: str = Field(..., description="Source labware")
     volume: Expression = Field(..., description="Typed FluentControl volume expression")
-    well_offset: Optional[Expression] = Field(
+    well_offset: Expression | None = Field(
         default=None,
         description="Optional well offset expression for LiHa selection"
     )
-    selection: Optional[str] = Field(
+    selection: str | None = Field(
         default=None,
         description="Deprecated; selection is auto-derived. Use well_offset inside loops."
     )
-    liquid_class: Optional[str] = None
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
-    volumes: Optional[list[Expression]] = Field(
+    liquid_class: str | None = None
+    device_alias: str | None = None
+    available_id: str | None = None
+    volumes: list[Expression] | None = Field(
         default=None,
         description="Per-channel volumes when LiHa uses multi-channel pipetting",
     )
-    tip_channels: Optional[list[int]] = Field(
+    tip_channels: list[int] | None = Field(
         default=None,
         description="Selected LiHa tip channel indices (0-7)",
     )
-    raw_xml: Optional[str] = Field(default=None, description="Original Object inner XML for round-trip")
+    raw_xml: str | None = Field(default=None, description="Original Object inner XML for round-trip")
 
     @field_validator("volume", mode="before")
     @classmethod
@@ -470,26 +471,26 @@ class LihaDispenseStep(BaseStep):
     step_type: Literal[StepType.LIHA_DISPENSE] = StepType.LIHA_DISPENSE
     labware_name: str = Field(..., description="Destination labware")
     volume: Expression = Field(..., description="Typed FluentControl volume expression")
-    well_offset: Optional[Expression] = Field(
+    well_offset: Expression | None = Field(
         default=None,
         description="Optional well offset expression for LiHa selection"
     )
-    selection: Optional[str] = Field(
+    selection: str | None = Field(
         default=None,
         description="Deprecated; selection is auto-derived. Use well_offset inside loops."
     )
-    liquid_class: Optional[str] = None
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
-    volumes: Optional[list[Expression]] = Field(
+    liquid_class: str | None = None
+    device_alias: str | None = None
+    available_id: str | None = None
+    volumes: list[Expression] | None = Field(
         default=None,
         description="Per-channel volumes when LiHa uses multi-channel pipetting",
     )
-    tip_channels: Optional[list[int]] = Field(
+    tip_channels: list[int] | None = Field(
         default=None,
         description="Selected LiHa tip channel indices (0-7)",
     )
-    raw_xml: Optional[str] = Field(default=None, description="Original Object inner XML for round-trip")
+    raw_xml: str | None = Field(default=None, description="Original Object inner XML for round-trip")
 
     @field_validator("volume", mode="before")
     @classmethod
@@ -513,26 +514,26 @@ class LihaMixStep(BaseStep):
     labware_name: str = Field(..., description="Labware containing liquid to mix")
     volume: Expression = Field(..., description="Typed FluentControl mix volume expression")
     cycles: Expression = Field(default=10, description="Typed FluentControl mix cycle-count expression")
-    well_offset: Optional[Expression] = Field(
+    well_offset: Expression | None = Field(
         default=None,
         description="Optional well offset expression for LiHa selection"
     )
-    selection: Optional[str] = Field(
+    selection: str | None = Field(
         default=None,
         description="Deprecated; selection is auto-derived. Use well_offset inside loops."
     )
-    liquid_class: Optional[str] = None
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
-    volumes: Optional[list[Expression]] = Field(
+    liquid_class: str | None = None
+    device_alias: str | None = None
+    available_id: str | None = None
+    volumes: list[Expression] | None = Field(
         default=None,
         description="Per-channel volumes when LiHa uses multi-channel pipetting",
     )
-    tip_channels: Optional[list[int]] = Field(
+    tip_channels: list[int] | None = Field(
         default=None,
         description="Selected LiHa tip channel indices (0-7)",
     )
-    raw_xml: Optional[str] = Field(default=None, description="Original Object inner XML for round-trip")
+    raw_xml: str | None = Field(default=None, description="Original Object inner XML for round-trip")
 
     @field_validator("volume", "cycles", mode="before")
     @classmethod
@@ -553,14 +554,14 @@ class LihaMixStep(BaseStep):
 class LihaGetTipsStep(BaseStep):
     """Step to get tips using LiHa."""
     step_type: Literal[StepType.LIHA_GET_TIPS] = StepType.LIHA_GET_TIPS
-    labware_name: Optional[str] = Field(default=None, description="Labware containing tips")
-    tip_index: Optional[int] = Field(default=None, description="Single tip channel index (0-7)")
-    tip_channels: Optional[list[int]] = Field(
+    labware_name: str | None = Field(default=None, description="Labware containing tips")
+    tip_index: int | None = Field(default=None, description="Single tip channel index (0-7)")
+    tip_channels: list[int] | None = Field(
         default=None,
         description="Selected tip channel indices (0-7); mounts only these channels",
     )
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    device_alias: str | None = None
+    available_id: str | None = None
 
 
 class LihaDropTipsStep(BaseStep):
@@ -572,8 +573,8 @@ class LihaDropTipsStep(BaseStep):
     all-applicable/default behavior; an explicit list is never broadened.
     """
     step_type: Literal[StepType.LIHA_DROP_TIPS] = StepType.LIHA_DROP_TIPS
-    labware_name: Optional[str] = Field(default=None, description="Location to drop tips")
-    tip_channels: Optional[list[int]] = Field(
+    labware_name: str | None = Field(default=None, description="Location to drop tips")
+    tip_channels: list[int] | None = Field(
         default=None,
         description="Selected zero-based LiHa tip channels (0-7); None means source/default all",
     )
@@ -581,19 +582,19 @@ class LihaDropTipsStep(BaseStep):
         default=False,
         description="Preserved FluentControl SkipIfNothingMounted behavior",
     )
-    tip_mask: Optional[str] = Field(
+    tip_mask: str | None = Field(
         default=None,
         description="Source-backed FluentControl tip mask when present",
     )
-    tip_offset: Optional[int] = Field(default=None, description="Source-backed tip offset")
-    tip_spacing: Optional[float] = Field(default=None, description="Source-backed tip spacing")
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
-    raw_xml: Optional[str] = Field(default=None, description="Original Object XML when execution fields are unmodeled")
+    tip_offset: int | None = Field(default=None, description="Source-backed tip offset")
+    tip_spacing: float | None = Field(default=None, description="Source-backed tip spacing")
+    device_alias: str | None = None
+    available_id: str | None = None
+    raw_xml: str | None = Field(default=None, description="Original Object XML when execution fields are unmodeled")
 
     @field_validator("tip_channels")
     @classmethod
-    def _validate_tip_channels(cls, value: Optional[list[int]]) -> Optional[list[int]]:
+    def _validate_tip_channels(cls, value: list[int] | None) -> list[int] | None:
         if value is None:
             return None
         if not value:
@@ -610,33 +611,33 @@ class LihaDropTipsStep(BaseStep):
 class Mca384GetTipsStep(BaseStep):
     """Step to get mounted MCA384 tips."""
     step_type: Literal[StepType.MCA384_GET_TIPS] = StepType.MCA384_GET_TIPS
-    labware_name: Optional[str] = Field(default=None, description="Labware containing tips")
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    labware_name: str | None = Field(default=None, description="Labware containing tips")
+    device_alias: str | None = None
+    available_id: str | None = None
 
 
 class Mca384DropTipsStep(BaseStep):
     """Step to drop mounted MCA384 tips."""
     step_type: Literal[StepType.MCA384_DROP_TIPS] = StepType.MCA384_DROP_TIPS
-    labware_name: Optional[str] = Field(default=None, description="Labware to receive tips")
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    labware_name: str | None = Field(default=None, description="Labware to receive tips")
+    device_alias: str | None = None
+    available_id: str | None = None
 
 
 class Mca384MoveArmStep(BaseStep):
     """Step to move the MCA384 arm."""
     step_type: Literal[StepType.MCA384_MOVE_ARM] = StepType.MCA384_MOVE_ARM
     movement_type: str = Field(default="GlobalZTravel", description="MCA384 arm movement type")
-    labware_name: Optional[str] = Field(default=None, description="Reference labware")
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    labware_name: str | None = Field(default=None, description="Reference labware")
+    device_alias: str | None = None
+    available_id: str | None = None
 
 
 class WaitStep(BaseStep):
     """Step to wait/incubate for a specified duration."""
     step_type: Literal[StepType.WAIT] = StepType.WAIT
     duration_seconds: Expression = Field(..., description="Typed FluentControl wait duration expression")
-    comment: Optional[str] = Field(default=None, description="Optional comment describing the wait")
+    comment: str | None = Field(default=None, description="Optional comment describing the wait")
 
     @field_validator("duration_seconds", mode="before")
     @classmethod
@@ -664,11 +665,11 @@ class UserPromptStep(BaseStep):
     step_type: Literal[StepType.USER_PROMPT] = StepType.USER_PROMPT
     prompt: str = Field(..., description="Prompt message shown to operator")
     timeout: int = Field(default=0, ge=0, description="Auto-close timeout in seconds (0 = wait for user)")
-    auto_close: Optional[bool] = Field(
+    auto_close: bool | None = Field(
         default=None,
         description="Explicit FluentControl AutoClose/RUPAutoClose value; defaults from timeout when omitted.",
     )
-    image_path: Optional[str] = Field(
+    image_path: str | None = Field(
         default=None,
         description=(
             "Optional image path. When set, the prompt compiles to an "
@@ -678,7 +679,7 @@ class UserPromptStep(BaseStep):
             "is graceful."
         ),
     )
-    is_image_used: Optional[bool] = Field(
+    is_image_used: bool | None = Field(
         default=None,
         description=(
             "Whether the prompt image is in use. Defaults to True when "
@@ -687,26 +688,26 @@ class UserPromptStep(BaseStep):
             "non-empty."
         ),
     )
-    screen_title: Optional[str] = Field(
+    screen_title: str | None = Field(
         default=None,
         description="Optional RUP screen title for image prompts (RUPScreenTitle).",
     )
-    rup_kind: Optional[Literal["standard", "worktable"]] = Field(
+    rup_kind: Literal["standard", "worktable"] | None = Field(
         default=None,
         description=(
             "TouchTools prompt variant. Image prompts default to worktable "
             "(RUPWorktableStatement); set standard for RUPStandardStatement."
         ),
     )
-    selected_labware_name: Optional[str] = Field(default=None, description="RUP worktable SelectedLabware label")
-    selected_labware_type: Optional[str] = Field(default=None, description="RUP worktable LabwareTypeName")
-    grid: Optional[int] = Field(default=None, description="RUP worktable grid index")
-    site: Optional[int] = Field(default=None, description="RUP worktable site index")
-    sound_path: Optional[str] = Field(
+    selected_labware_name: str | None = Field(default=None, description="RUP worktable SelectedLabware label")
+    selected_labware_type: str | None = Field(default=None, description="RUP worktable LabwareTypeName")
+    grid: int | None = Field(default=None, description="RUP worktable grid index")
+    site: int | None = Field(default=None, description="RUP worktable site index")
+    sound_path: str | None = Field(
         default=None,
         description="Optional sound file path (SoundFile / SelectedSoundPath).",
     )
-    raw_xml: Optional[str] = Field(default=None, description="Original XML for RUP worktable round-trip")
+    raw_xml: str | None = Field(default=None, description="Original XML for RUP worktable round-trip")
 
 
 class ExecuteVbScriptStep(BaseStep):
@@ -714,7 +715,7 @@ class ExecuteVbScriptStep(BaseStep):
     step_type: Literal[StepType.EXECUTE_VB_SCRIPT] = StepType.EXECUTE_VB_SCRIPT
     vb_script: str = Field(..., description="Path to the .vb script")
     execution_mode: str = Field(default="Synchronous", description="Synchronous or Asynchronous")
-    raw_xml: Optional[str] = None
+    raw_xml: str | None = None
 
 
 class TeGioSetPwmOutputStep(BaseStep):
@@ -723,7 +724,7 @@ class TeGioSetPwmOutputStep(BaseStep):
     pin_number: str = Field(default="", description="GIO pin identifier")
     duty_cycle: Expression = Field(default=0, description="Typed FluentControl PWM duty cycle expression")
     duration: Expression = Field(default=0, description="Typed FluentControl PWM duration expression")
-    raw_xml: Optional[str] = None
+    raw_xml: str | None = None
 
     @field_validator("duty_cycle", "duration", mode="before")
     @classmethod
@@ -734,7 +735,7 @@ class TeGioSetPwmOutputStep(BaseStep):
 class LeaveStep(BaseStep):
     """Exit the innermost FluentControl loop or group."""
     step_type: Literal[StepType.LEAVE] = StepType.LEAVE
-    raw_xml: Optional[str] = None
+    raw_xml: str | None = None
 
 
 class StartTimerStep(BaseStep):
@@ -760,9 +761,9 @@ class LihaEmptyTipsStep(BaseStep):
     step_type: Literal[StepType.LIHA_EMPTY_TIPS] = StepType.LIHA_EMPTY_TIPS
     labware_name: str = Field(..., description="Destination labware (usually waste)")
     volume: Expression = Field(default=0, description="Typed FluentControl empty-tip volume expression")
-    liquid_class: Optional[str] = Field(default=None, description="Liquid class for emptying (ZEIA/recipe; never invent)")
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
+    liquid_class: str | None = Field(default=None, description="Liquid class for emptying (ZEIA/recipe; never invent)")
+    device_alias: str | None = None
+    available_id: str | None = None
 
     @field_validator("volume", mode="before")
     @classmethod
@@ -774,10 +775,10 @@ class LihaDetectLiquidStep(BaseStep):
     """LiHa liquid-detection command (hardware side effect; twin no-op)."""
     step_type: Literal[StepType.LIHA_DETECT_LIQUID] = StepType.LIHA_DETECT_LIQUID
     labware_name: str = Field(default="", description="Target labware")
-    sensitivity: Optional[float] = Field(default=None, description="Detection sensitivity")
-    detection_speed: Optional[float] = Field(default=None, description="Detection speed")
-    tip_channels: Optional[list[int]] = Field(default=None, description="Selected tip channels")
-    raw_xml: Optional[str] = Field(default=None, description="Original Object inner XML for round-trip")
+    sensitivity: float | None = Field(default=None, description="Detection sensitivity")
+    detection_speed: float | None = Field(default=None, description="Detection speed")
+    tip_channels: list[int] | None = Field(default=None, description="Selected tip channels")
+    raw_xml: str | None = Field(default=None, description="Original Object inner XML for round-trip")
 
 
 class GenerateReportStep(BaseStep):
@@ -787,7 +788,7 @@ class GenerateReportStep(BaseStep):
     write_csv: bool = Field(default=False, description="Whether CSV export is enabled")
     print_report: bool = Field(default=False, description="Whether report is printed")
     all_labware_selected: bool = Field(default=True, description="All-labware report scope flag")
-    raw_xml: Optional[str] = Field(default=None, description="Original Object inner XML for round-trip")
+    raw_xml: str | None = Field(default=None, description="Original Object inner XML for round-trip")
 
 
 class ExportVariableStep(BaseStep):
@@ -825,8 +826,8 @@ class QueryVariableStep(BaseStep):
 class InitializeDeviceStep(BaseStep):
     """Initialize, home, reset, or prime an instrument device."""
     step_type: Literal[StepType.INITIALIZE_DEVICE] = StepType.INITIALIZE_DEVICE
-    device_alias: Optional[str] = Field(default=None, description="FluentControl device alias")
-    available_id: Optional[str] = Field(default=None, description="Device AvailableID when distinct from alias")
+    device_alias: str | None = Field(default=None, description="FluentControl device alias")
+    available_id: str | None = Field(default=None, description="Device AvailableID when distinct from alias")
     init_type: str = Field(default="Initialize", description="Initialization mode (Initialize, Home, Reset, Prime, ...)")
 
 
@@ -895,14 +896,14 @@ class SubRoutineStep(BaseStep):
 class MoveAxisCommandStep(BaseStep):
     """Low-level axis move queued before StartMove (hardware driver passthrough)."""
     step_type: Literal[StepType.MOVE_AXIS_COMMAND] = StepType.MOVE_AXIS_COMMAND
-    available_id: Optional[str] = Field(default=None, description="Drive AvailableID")
-    id_label: Optional[str] = Field(default=None, description="IdLabel field from XML")
+    available_id: str | None = Field(default=None, description="Drive AvailableID")
+    id_label: str | None = Field(default=None, description="IdLabel field from XML")
     position: Expression = Field(default=0, description="Typed FluentControl axis target position expression")
-    charge_condition: Optional[Expression] = Field(default=None, description="Typed ChargeCondition expression")
-    max_speed: Optional[str] = None
-    acceleration: Optional[str] = None
-    deceleration: Optional[str] = None
-    raw_xml: Optional[str] = Field(default=None, description="Original Object inner XML for round-trip")
+    charge_condition: Expression | None = Field(default=None, description="Typed ChargeCondition expression")
+    max_speed: str | None = None
+    acceleration: str | None = None
+    deceleration: str | None = None
+    raw_xml: str | None = Field(default=None, description="Original Object inner XML for round-trip")
 
     @field_validator("position", mode="before")
     @classmethod
@@ -918,22 +919,22 @@ class MoveAxisCommandStep(BaseStep):
 class StartMoveCommandStep(BaseStep):
     """Start queued hardware driver axis moves."""
     step_type: Literal[StepType.START_MOVE_COMMAND] = StepType.START_MOVE_COMMAND
-    available_id: Optional[str] = Field(default=None, description="TeControl AvailableID")
-    id_label: Optional[str] = Field(default=None, description="IdLabel field from XML")
-    raw_xml: Optional[str] = Field(default=None, description="Original Object inner XML for round-trip")
+    available_id: str | None = Field(default=None, description="TeControl AvailableID")
+    id_label: str | None = Field(default=None, description="IdLabel field from XML")
+    raw_xml: str | None = Field(default=None, description="Original Object inner XML for round-trip")
 
 
 class WaitForAsyncResponseStep(BaseStep):
     """Wait for asynchronous hardware driver response."""
     step_type: Literal[StepType.WAIT_FOR_ASYNC_RESPONSE] = StepType.WAIT_FOR_ASYNC_RESPONSE
-    raw_xml: Optional[str] = Field(default=None, description="Original Object inner XML for round-trip")
+    raw_xml: str | None = Field(default=None, description="Original Object inner XML for round-trip")
 
 
 class EndScriptStep(BaseStep):
     """Early script termination with a return code."""
     step_type: Literal[StepType.END_SCRIPT] = StepType.END_SCRIPT
     return_code: str = Field(default="Success", description="ScriptExecutionResult value")
-    raw_xml: Optional[str] = Field(default=None, description="Original Object inner XML for round-trip")
+    raw_xml: str | None = Field(default=None, description="Original Object inner XML for round-trip")
 
 
 class ApplicationDriverMacroStep(BaseStep):
@@ -945,7 +946,7 @@ class ApplicationDriverMacroStep(BaseStep):
     step_type: Literal[StepType.APPLICATION_DRIVER_MACRO] = StepType.APPLICATION_DRIVER_MACRO
     macro_name: str = Field(..., description="Macro Name attribute, e.g. RGA1_TransferLabware")
     module_name: str = Field(default="", description="ModuleName attribute from ZEIA/recipe (never invent 'RGA 1')")
-    available_id: Optional[str] = Field(
+    available_id: str | None = Field(
         default=None,
         description="Optional device AvailableID when present in the macro XML",
     )
@@ -961,7 +962,7 @@ class ApplicationDriverMacroStep(BaseStep):
         default=None,
         description="Source-backed driver error/recovery policy, when present",
     )
-    raw_xml: Optional[str] = Field(
+    raw_xml: str | None = Field(
         default=None,
         description="Full <Object> XML preserved for byte-exact round-trip when set",
     )
@@ -980,7 +981,7 @@ class GenericStep(BaseModel):
     dedicated Pydantic classes yet.
     """
     step_type: str = Field(..., description="Step type from reference")
-    line_number: Optional[int] = None
+    line_number: int | None = None
     disabled: bool = False
     breakpoint: bool = False
     # All other parameters stored as dict
@@ -1015,8 +1016,8 @@ class LoopStep(BaseStep):
     step_type: Literal[StepType.LOOP] = StepType.LOOP
     name: str = Field(default="Loop", description="Name of the loop")
     iterations: int = Field(default=2, ge=1, description="Number of times to repeat")
-    loop_variable: Optional[str] = Field(default=None, description="Optional loop variable name")
-    number_of_loops: Optional[Expression] = Field(
+    loop_variable: str | None = Field(default=None, description="Optional loop variable name")
+    number_of_loops: Expression | None = Field(
         default=None,
         description="Typed FluentControl loop count expression. Defaults to iterations when omitted."
     )
@@ -1039,7 +1040,7 @@ class ConditionalStep(BaseStep):
     """A typed if/else conditional block."""
     step_type: Literal[StepType.CONDITIONAL] = StepType.CONDITIONAL
     name: str = Field(default="If", description="Name of the conditional branch")
-    condition: Optional[Expression] = Field(default=None, description="Typed FluentControl condition expression")
+    condition: Expression | None = Field(default=None, description="Typed FluentControl condition expression")
     left_variable: str = Field(..., description="Declared variable name on the left-hand side")
     operator: str = Field(..., description="Comparator operator")
     right_value: Expression = Field(..., description="Typed right-hand operand expression")
@@ -1063,72 +1064,72 @@ class ConditionalStep(BaseStep):
                 return coerce_source_expression(text)
             try:
                 return parse_expression(text) if _looks_like_source_expression(text) else coerce_literal_expression(text)
-            except Exception:
+            except Exception:  # noqa: BLE001  # expression coercion falls back to literal behavior
                 return coerce_literal_expression(text)
         return coerce_source_expression(value)
 
 
 # Union type for all step variants - includes GenericStep for dynamic types
-Step = Union[
-    AddLabwareStep,
-    RemoveLabwareStep,
-    GetHeadAdapterStep,
-    DropHeadAdapterStep,
-    PickUpTipsStep,
-    SetTipsBackStep,
-    AspirateStep,
-    DispenseStep,
-    RgaTransferLabwareStep,
-    CgaGetFingersStep,
-    CgaDropFingersStep,
-    Mca384MixStep,
-    Mca384EmptyTipsStep,
-    Mca384GetTipsStep,
-    Mca384DropTipsStep,
-    Mca384MoveArmStep,
-    LihaAspirateStep,
-    LihaDispenseStep,
-    LihaMixStep,
-    LihaGetTipsStep,
-    LihaDropTipsStep,
-    LihaEmptyTipsStep,
-    LihaDetectLiquidStep,
-    GenerateReportStep,
-    WaitStep,
-    SetVariableStep,
-    CalculateVariableStep,
-    CommentStep,
-    UserPromptStep,
-    ExecuteVbScriptStep,
-    TeGioSetPwmOutputStep,
-    LeaveStep,
-    StartTimerStep,
-    WaitForTimerStep,
-    ExportVariableStep,
-    ImportVariableStep,
-    QueryVariableStep,
-    InitializeDeviceStep,
-    ExecuteApplicationStep,
-    DelayStep,
-    SetLocationStep,
-    SubRoutineStep,
-    ApplicationDriverMacroStep,
-    MoveAxisCommandStep,
-    StartMoveCommandStep,
-    WaitForAsyncResponseStep,
-    EndScriptStep,
-    ScriptGroupStep,
-    LoopStep,
-    ConditionalStep,
-    GenericStep
-]
+Step = (
+    AddLabwareStep
+    | RemoveLabwareStep
+    | GetHeadAdapterStep
+    | DropHeadAdapterStep
+    | PickUpTipsStep
+    | SetTipsBackStep
+    | AspirateStep
+    | DispenseStep
+    | RgaTransferLabwareStep
+    | CgaGetFingersStep
+    | CgaDropFingersStep
+    | Mca384MixStep
+    | Mca384EmptyTipsStep
+    | Mca384GetTipsStep
+    | Mca384DropTipsStep
+    | Mca384MoveArmStep
+    | LihaAspirateStep
+    | LihaDispenseStep
+    | LihaMixStep
+    | LihaGetTipsStep
+    | LihaDropTipsStep
+    | LihaEmptyTipsStep
+    | LihaDetectLiquidStep
+    | GenerateReportStep
+    | WaitStep
+    | SetVariableStep
+    | CalculateVariableStep
+    | CommentStep
+    | UserPromptStep
+    | ExecuteVbScriptStep
+    | TeGioSetPwmOutputStep
+    | LeaveStep
+    | StartTimerStep
+    | WaitForTimerStep
+    | ExportVariableStep
+    | ImportVariableStep
+    | QueryVariableStep
+    | InitializeDeviceStep
+    | ExecuteApplicationStep
+    | DelayStep
+    | SetLocationStep
+    | SubRoutineStep
+    | ApplicationDriverMacroStep
+    | MoveAxisCommandStep
+    | StartMoveCommandStep
+    | WaitForAsyncResponseStep
+    | EndScriptStep
+    | ScriptGroupStep
+    | LoopStep
+    | ConditionalStep
+    | GenericStep
+)
 
 
 class Group(BaseModel):
     """A group of related steps in the protocol."""
     name: str = Field(..., description="Group name (e.g., 'Worktable Setup', 'Pipetting')")
     steps: list[Step] = Field(default_factory=list, description="Steps in this group")
-    line_number: Optional[int] = None  # Auto-assigned
+    line_number: int | None = None  # Auto-assigned
 
 
 class Protocol(BaseModel):
@@ -1162,12 +1163,12 @@ class Protocol(BaseModel):
         return {str(name): coerce_literal_expression(default) for name, default in value.items()}
 
     # Optional overrides for config defaults
-    worktable_guid: Optional[str] = None
-    worktable_name: Optional[str] = None
-    liquid_class: Optional[str] = None
-    device_alias: Optional[str] = None
-    available_id: Optional[str] = None
-    rga_module_name: Optional[str] = None
+    worktable_guid: str | None = None
+    worktable_name: str | None = None
+    liquid_class: str | None = None
+    device_alias: str | None = None
+    available_id: str | None = None
+    rga_module_name: str | None = None
 
     def total_steps(self) -> int:
         """Count total steps across all groups."""
@@ -1177,9 +1178,7 @@ class Protocol(BaseModel):
         count = 0
         for step in steps:
             count += 1
-            if isinstance(step, LoopStep):
-                count += self._count_steps(step.steps)
-            elif isinstance(step, ScriptGroupStep):
+            if isinstance(step, (LoopStep, ScriptGroupStep)):
                 count += self._count_steps(step.steps)
             elif isinstance(step, ConditionalStep):
                 count += self._count_steps(step.then_steps)
@@ -1198,9 +1197,7 @@ class Protocol(BaseModel):
         for step in steps:
             step.line_number = self._current_line
             self._current_line += 1
-            if isinstance(step, LoopStep):
-                self._assign_steps_line_numbers(step.steps)
-            elif isinstance(step, ScriptGroupStep):
+            if isinstance(step, (LoopStep, ScriptGroupStep)):
                 self._assign_steps_line_numbers(step.steps)
             elif isinstance(step, ConditionalStep):
                 self._assign_steps_line_numbers(step.then_steps)

@@ -13,8 +13,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from tests._module_loader import load_module  # noqa: E402
-
+from tests._module_loader import load_module
 
 pytestmark = pytest.mark.usefixtures("synthetic_catalog")
 
@@ -88,7 +87,7 @@ def test_loop_conditional_dispatches_correctly() -> None:
     assert waste_a1.volume_ul == pytest.approx(45.0)
 
     # The IR contains a single LoopStep with a nested ConditionalStep.
-    from fluentcoder.ir.schema import LoopStep, ConditionalStep
+    from fluentcoder.ir.schema import ConditionalStep, LoopStep
     proto = wt.to_protocol()
     pipetting = next(g for g in proto.groups if g.name == "Wash")
     loop_step = next(s for s in pipetting.steps if isinstance(s, LoopStep))
@@ -123,7 +122,7 @@ def test_normalize_to_target() -> None:
     # — confirms per-well state survives auto-parallel pipetting.
     final_src = wt.snapshots[-1].labware("Source")
     src_volumes = {w_addr: w.volume_ul for w_addr, w in final_src.wells.items()}
-    assert len(set(round(v, 2) for v in src_volumes.values())) > 50, (
+    assert len({round(v, 2) for v in src_volumes.values()}) > 50, (
         "expected source plate to retain per-well state divergence"
     )
 

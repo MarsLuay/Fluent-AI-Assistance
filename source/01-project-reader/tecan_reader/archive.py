@@ -15,7 +15,6 @@ from tecan_common.zeia_limits import (
 from .project_model import InspectionReport
 from .zeia_adapters import ingest_zeia
 
-
 # Kept public for callers that used the legacy inspection constants.
 XML_OBJECT_EXTS = {".xcmp", ".xwsp", ".xlqc", ".xlcp", ".xsit", ".xcon", ".xml"}
 ASSET_EXTS = {".bmp", ".gif", ".jpeg", ".jpg", ".png", ".tif", ".tiff"}

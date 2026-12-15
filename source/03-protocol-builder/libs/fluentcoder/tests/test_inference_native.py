@@ -5,8 +5,8 @@ import re
 import unittest
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
 from fluentcoder.catalog import inference
+from tecan_common import native_acceleration
 
 
 class TaxonomyTokenNativeTests(unittest.TestCase):
@@ -36,25 +36,23 @@ class TaxonomyTokenNativeTests(unittest.TestCase):
             fallback = [inference._normalize_taxonomy_token(value) for value in values]
         self.assertEqual(fallback, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                inference,
-                "_native_ascii_profile_slug",
-                wraps=native_acceleration.ascii_profile_slug,
-            ) as native_call:
-                actual = [inference._normalize_taxonomy_token(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            inference,
+            "_native_ascii_profile_slug",
+            wraps=native_acceleration.ascii_profile_slug,
+        ) as native_call:
+            actual = [inference._normalize_taxonomy_token(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                inference,
-                "_native_ascii_profile_slug",
-                return_value=None,
-            ):
-                unsupported_fallback = [
-                    inference._normalize_taxonomy_token(value) for value in values
-                ]
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            inference,
+            "_native_ascii_profile_slug",
+            return_value=None,
+        ):
+            unsupported_fallback = [
+                inference._normalize_taxonomy_token(value) for value in values
+            ]
         self.assertEqual(unsupported_fallback, expected)
 
     def test_ascii_trimmed_lower_matches_python_for_override_and_taxonomy(self) -> None:
@@ -87,22 +85,20 @@ class TaxonomyTokenNativeTests(unittest.TestCase):
         with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             check_results()
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                inference,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                check_results()
-                self.assertEqual(native_call.call_count, 4)
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            inference,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            check_results()
+            self.assertEqual(native_call.call_count, 4)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                inference,
-                "_native_ascii_casefold_trim",
-                return_value=None,
-            ):
-                check_results()
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            inference,
+            "_native_ascii_casefold_trim",
+            return_value=None,
+        ):
+            check_results()
 
 
 if __name__ == "__main__":

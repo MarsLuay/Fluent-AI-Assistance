@@ -1,13 +1,18 @@
 """Simulator — walks the protocol IR and reconstructs a snapshotted twin."""
 
 from .invariants import (
+    CannotAspirateError,
+    InsufficientVolumeError,
+    InvalidSlotError,
+    MissingAdapterError,
+    MissingSimValueError,
+    MissingTipsError,
+    OccupiedSlotError,
+    OverdrawError,
     SimulationError,
-    MissingTipsError, InsufficientVolumeError, OverdrawError,
-    OccupiedSlotError, CannotAspirateError, MissingAdapterError,
-    MissingSimValueError, InvalidSlotError,
 )
-from .snapshots import Snapshot
 from .report import EffectKind, SimulationFailure, SimulationReport, StepCoverage
+from .snapshots import Snapshot
 from .subroutine_lifecycle import (
     LifecycleFinding,
     SubroutineLifecycleReport,
@@ -16,10 +21,22 @@ from .subroutine_lifecycle import (
 from .walk import Simulator
 
 __all__ = [
-    "Simulator", "Snapshot", "SimulationReport", "SimulationFailure", "StepCoverage", "EffectKind",
+    "CannotAspirateError",
+    "EffectKind",
+    "InsufficientVolumeError",
+    "InvalidSlotError",
+    "LifecycleFinding",
+    "MissingAdapterError",
+    "MissingSimValueError",
+    "MissingTipsError",
+    "OccupiedSlotError",
+    "OverdrawError",
     "SimulationError",
-    "MissingTipsError", "InsufficientVolumeError", "OverdrawError",
-    "OccupiedSlotError", "CannotAspirateError", "MissingAdapterError",
-    "MissingSimValueError", "InvalidSlotError",
-    "LifecycleFinding", "SubroutineLifecycleReport", "analyze_subroutine_lifecycle",
+    "SimulationFailure",
+    "SimulationReport",
+    "Simulator",
+    "Snapshot",
+    "StepCoverage",
+    "SubroutineLifecycleReport",
+    "analyze_subroutine_lifecycle",
 ]

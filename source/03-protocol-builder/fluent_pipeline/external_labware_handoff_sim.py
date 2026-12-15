@@ -7,8 +7,9 @@ Physical readiness stays with the hardware-verification owner.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from .external_labware_handoff import build_external_labware_handoff
 from .external_labware_reconcile import reconcile_external_labware_outcome

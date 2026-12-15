@@ -7,8 +7,11 @@ import re
 from pathlib import Path
 from typing import Any
 
-
-from .host_environment import expand_inventory_path, load_state_inventory, programdata_tecan_root
+from .host_environment import (
+    expand_inventory_path,
+    load_state_inventory,
+    programdata_tecan_root,
+)
 
 
 def _inventory_instrument_config_dir() -> Path:

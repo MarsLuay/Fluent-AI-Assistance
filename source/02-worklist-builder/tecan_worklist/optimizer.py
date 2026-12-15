@@ -9,8 +9,8 @@ may be reordered.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable
 
 from tecan_common import native_acceleration
 
@@ -535,7 +535,7 @@ def analyze_worklist(
                 )
             unit = TransferUnit(
                 unit_index=len(units),
-                record_indices=tuple((*pending_comments, index, index + 1)),
+                record_indices=(*pending_comments, index, index + 1),
                 line_numbers=tuple(item + 1 for item in (*pending_comments, index, index + 1)),
                 aspirate=record,
                 dispense=dispense,

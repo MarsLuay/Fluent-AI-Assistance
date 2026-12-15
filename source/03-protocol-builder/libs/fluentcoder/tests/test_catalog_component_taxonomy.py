@@ -3,7 +3,11 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from fluentcoder.catalog.catalog import find_components_by_metadata, open_index, resolve_by_name
+from fluentcoder.catalog.catalog import (
+    find_components_by_metadata,
+    open_index,
+    resolve_by_name,
+)
 from fluentcoder.catalog.indexer import build_index
 from fluentcoder.catalog.inference import component_taxonomy, infer_category
 from fluentcoder.catalog.xcmp import XcmpArrangement, XcmpComponent, XcmpPipettable

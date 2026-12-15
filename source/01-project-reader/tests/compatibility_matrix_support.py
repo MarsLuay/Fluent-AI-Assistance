@@ -3,11 +3,10 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-from pathlib import Path, PurePosixPath
 import re
 import zipfile
+from pathlib import Path, PurePosixPath
 from typing import Any
-
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RECIPE_SCHEMA_VERSION = "tecan.compatibility_recipe.v1"

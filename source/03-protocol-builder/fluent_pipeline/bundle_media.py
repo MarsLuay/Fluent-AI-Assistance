@@ -6,12 +6,14 @@ import json
 import os
 import re
 import shutil
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from pathlib import Path, PureWindowsPath
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_lower as _native_ascii_lower,
 )
 
@@ -672,9 +674,7 @@ def _inventory_preferred_source(
         return True
     if candidate_real and not incumbent_real:
         return True
-    if candidate_real and incumbent_real and candidate_priority > incumbent_priority:
-        return True
-    return False
+    return bool(candidate_real and incumbent_real and candidate_priority > incumbent_priority)
 
 
 def _convert_still_to_gif(source: Path, destination: Path) -> None:
@@ -715,8 +715,11 @@ def _deploy_visual_source_to_slot(
     if src_suffix == dest_suffix:
         shutil.copy2(source, destination)
         return "copied"
-    if slot_kind == "image" and dest_suffix == ".png":
-        if src_suffix in IMAGE_CAPTURE_SUFFIXES:
+    if (
+        slot_kind == "image"
+        and dest_suffix == ".png"
+        and src_suffix in IMAGE_CAPTURE_SUFFIXES
+    ):
             from .media_convert import convert_image_to_png
 
             convert_image_to_png(source, destination, overwrite=True)
@@ -726,7 +729,10 @@ def _deploy_visual_source_to_slot(
             _convert_still_to_gif(source, destination)
             return "converted_still_to_gif"
         if src_suffix in VIDEO_CAPTURE_SUFFIXES:
-            from .media_convert import convert_video_to_gif, convert_video_to_worktable_gif
+            from .media_convert import (
+                convert_video_to_gif,
+                convert_video_to_worktable_gif,
+            )
 
             if worktable_video:
                 convert_video_to_worktable_gif(source, destination, overwrite=True)
@@ -872,8 +878,11 @@ def _resolve_audio_for_ir(
             if target_step is not None:
                 match_method = "media_slot"
 
-        if target_step is None and policy.get("allow_prompt_number_remap", True):
-            if 1 <= prompt_number <= len(prompt_steps):
+        if (
+            target_step is None
+            and policy.get("allow_prompt_number_remap", True)
+            and 1 <= prompt_number <= len(prompt_steps)
+        ):
                 candidate = prompt_steps[prompt_number - 1]
                 target_step = candidate
                 step_id = str(candidate.get("id") or f"step_{prompt_number:03d}")
@@ -1069,7 +1078,6 @@ def _stage_raw_video_captures(
     source_dirs: Collection[Path],
 ) -> list[dict[str, str]]:
     """Copy raw video captures beside GIF slots so dropped-video conversion can run."""
-    from .media_convert import VIDEO_SOURCE_EXTENSIONS
 
     media_dir.mkdir(parents=True, exist_ok=True)
     slot_names = {
@@ -1355,19 +1363,7 @@ def _referenced_prompt_media_filenames(source_dir: Path) -> set[str]:
 
 
 def render_bundle_media_readme() -> str:
-    return "\n".join(
-        [
-            "# TouchTools media",
-            "",
-            "- `processed/` — deploy-ready files copied by `run_tecan_bundle_setup.bat`.",
-            "- `unprocessed/` — exact original operator captures copied from `source/media-originals/`.",
-            "- `media_manifest.json` — processed/unprocessed mapping and counts.",
-            "",
-            "During `generate`, raw captures and normalization backups are staged under `source/media-originals/`.",
-            "Packaging moves deploy files into `processed/` and copies raw operator captures into `unprocessed/`.",
-            "",
-        ]
-    )
+    return "# TouchTools media\n\n- `processed/` — deploy-ready files copied by `run_tecan_bundle_setup.bat`.\n- `unprocessed/` — exact original operator captures copied from `source/media-originals/`.\n- `media_manifest.json` — processed/unprocessed mapping and counts.\n\nDuring `generate`, raw captures and normalization backups are staged under `source/media-originals/`.\nPackaging moves deploy files into `processed/` and copies raw operator captures into `unprocessed/`.\n"
 
 
 def assign_step_label_media_to_final_prompts(

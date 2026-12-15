@@ -10,9 +10,10 @@ The TipType field is reserved in this format and is emitted as empty.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Literal, Protocol
+from typing import Literal, Protocol
 
 from . import native_acceleration
 
@@ -435,7 +436,7 @@ def parse_gwl_line(raw_line: str, *, line_no: int | None = None, permissive: boo
     raise ValueError(f"{prefix}unsupported record type {op!r}.")
 
 
-def _format_volume(value: float | int | str) -> str:
+def _format_volume(value: float | str) -> str:
     native = native_acceleration.worklist_format_volume_required(value)
     if native is not None:
         return native
@@ -453,6 +454,7 @@ def _format_volume(value: float | int | str) -> str:
 
 
 __all__ = [
+    "SUPPORTED_SIMPLE_TIP_CHANNELS",
     "Break",
     "Comment",
     "Flush",
@@ -461,13 +463,12 @@ __all__ = [
     "Record",
     "SetDiTiType",
     "TipSelection",
-    "Worklist",
     "Wash",
-    "SUPPORTED_SIMPLE_TIP_CHANNELS",
-    "parse_tip_selection",
+    "Worklist",
     "parse_gwl",
     "parse_gwl_line",
     "parse_gwl_lines",
     "parse_gwl_text",
+    "parse_tip_selection",
     "serialize_gwl",
 ]

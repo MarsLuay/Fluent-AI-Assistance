@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import ast
+import itertools
 import json
 import sqlite3
-from . import xml_compat as ET
-from dataclasses import dataclass, field, replace as dataclass_replace
-from datetime import datetime, timezone
+from dataclasses import dataclass, field
+from dataclasses import replace as dataclass_replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from . import xml_compat as ET
 from .aliases import ALIAS_KINDS, load_alias_maps
 from .command_registry import registry_command_support_status
 from .config import fluentcoder_root
@@ -27,7 +29,7 @@ class RepairAction:
     old: str | None = None
     new: str | None = None
     command_id: str | None = None
-    edits: list["RepairEdit"] = field(default_factory=list)
+    edits: list[RepairEdit] = field(default_factory=list)
     details: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -195,7 +197,7 @@ def _apply_structured_edits(source: str, edits: list[RepairEdit]) -> str:
         spans.append((start, end, edit))
 
     spans_sorted = sorted(spans, key=lambda item: (item[0], item[1]))
-    for left, right in zip(spans_sorted, spans_sorted[1:]):
+    for left, right in itertools.pairwise(spans_sorted):
         if right[0] < left[1]:
             raise RepairApplicationError(
                 f"repairs {left[2].repair_id or '<pending>'} and {right[2].repair_id or '<pending>'} overlap"
@@ -232,10 +234,10 @@ def _node_span(node: ast.AST) -> tuple[int, int, int, int]:
             f"AST node {type(node).__name__} is missing span information"
         )
     return (
-        int(getattr(node, "lineno")),
-        int(getattr(node, "col_offset")) + 1,
-        int(getattr(node, "end_lineno")),
-        int(getattr(node, "end_col_offset")) + 1,
+        int(node.lineno),
+        int(node.col_offset) + 1,
+        int(node.end_lineno),
+        int(node.end_col_offset) + 1,
     )
 
 
@@ -660,7 +662,7 @@ def apply_repair_plan(
 
 def render_repair_markdown(plan: RepairPlan) -> str:
     data = plan.to_dict()
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     lines = [
         "# Fluent Repair Plan",
         "",
@@ -1160,11 +1162,11 @@ def _catalog_name_exists(name: str) -> bool:
         return True
     try:
         from fluentcoder.catalog.catalog import resolve_by_name
-    except Exception:
+    except Exception:  # noqa: BLE001  # optional catalog lookup failure means no repair suggestion
         return False
     try:
         return resolve_by_name(name) is not None
-    except Exception:
+    except Exception:  # noqa: BLE001  # optional catalog lookup failure means no repair suggestion
         return False
 
 

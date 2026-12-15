@@ -2,15 +2,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import fluent_pipeline.generation_workflow as generation_facade
 import pytest
-
 from fluent_pipeline.progress import GENERATION_PROGRESS_STAGES, ProgressEmitter
 from fluent_pipeline.runner import PipelineError
-import fluent_pipeline.generation_workflow as generation_facade
 from fluent_pipeline.workflows.generation import (
     GenerationStageRunner,
     GenerationState,
     LoadContextStage,
+)
+from fluent_pipeline.workflows.generation import (
     run_generation_workflow as canonical_run_generation_workflow,
 )
 

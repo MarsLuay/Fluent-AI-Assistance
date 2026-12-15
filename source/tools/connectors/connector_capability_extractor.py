@@ -20,7 +20,6 @@ from typing import Any
 
 from tecan_common.command_registry import source_command_registry_path
 
-
 SOURCE_ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = SOURCE_ROOT.parent if SOURCE_ROOT.name == "source" else SOURCE_ROOT
 _SHARED_BUILD = REPO_ROOT / "ready-to-import" / "_shared" / "temp_files" / "build"
@@ -132,7 +131,7 @@ class RegistryLookup:
             raise ValueError(f"Unsupported command registry version: {payload.get('schema_version')!r}")
         commands = payload.get("commands")
         if not isinstance(commands, dict):
-            raise ValueError("command_registry.json must contain a commands object")
+            raise TypeError("command_registry.json must contain a commands object")
         self.path = registry_path
         self.payload = payload
         self.index: dict[str, RegistryHit] = {}
@@ -534,7 +533,7 @@ def classify_capability(capability: Capability) -> dict[str, Any]:
     name = capability.identifier
     norm = normalize_key(name)
     feature_norm = normalize_key(capability.feature)
-    text = normalize_key(" ".join([name, capability.display_name, capability.description]))
+    text = normalize_key(f"{name} {capability.display_name} {capability.description}")
 
     if capability.kind == "property":
         return passthrough("approved_non_command", property_pattern(name, feature_norm), property_family(feature_norm), "SiLA property, not a script command.")
@@ -921,7 +920,7 @@ def is_ambiguous_connector_alias(capability: Capability, existing_hits: list[dic
 
 
 def is_risky_execution_capability(capability: Capability, pattern_type: str) -> bool:
-    norm = normalize_key(" ".join([capability.identifier, capability.display_name, capability.description]))
+    norm = normalize_key(f"{capability.identifier} {capability.display_name} {capability.description}")
     risky_tokens = (
         "abort",
         "cancel",

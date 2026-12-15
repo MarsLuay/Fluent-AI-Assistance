@@ -1,5 +1,4 @@
 import pytest
-
 from fluentcoder import MCA100Box, Worktable
 from fluentcoder.heads.mca_pickup_address import validate_mca_pickup
 from fluentcoder.ir.schema import PickUpTipsStep

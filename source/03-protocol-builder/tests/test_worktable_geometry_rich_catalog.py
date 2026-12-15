@@ -8,12 +8,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
-
 from fluent_pipeline import worktable_geometry
 from fluent_pipeline.labware_catalog_export import build_labware_catalog_from_geometry
 from fluent_pipeline.worktable_geometry import parse_component
-
+from tecan_common import native_acceleration
 
 RICH_XCMP = """<?xml version="1.0" encoding="utf-8"?>
 <VxData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
@@ -136,14 +134,16 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [worktable_geometry._int_text(element(text)) for text, _ in cases]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "parse_i64_text",
                 wraps=native_acceleration.parse_i64_text,
-            ) as native_call:
-                actual = [worktable_geometry._int_text(element(text)) for text, _ in cases]
-                self.assertEqual(native_call.call_count, len(cases))
+            ) as native_call,
+        ):
+            actual = [worktable_geometry._int_text(element(text)) for text, _ in cases]
+            self.assertEqual(native_call.call_count, len(cases))
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [expected_value for _, expected_value in cases])
 
@@ -163,14 +163,16 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [parse(xml) for xml in xml_values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "parse_i64_text",
                 wraps=native_acceleration.parse_i64_text,
-            ) as native_call:
-                actual = [parse(xml) for xml in xml_values]
-                self.assertEqual(native_call.call_count, 3)
+            ) as native_call,
+        ):
+            actual = [parse(xml) for xml in xml_values]
+            self.assertEqual(native_call.call_count, 3)
 
         self.assertEqual(actual, expected)
         self.assertEqual(actual[0]["order"], 12)
@@ -275,14 +277,16 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [worktable_geometry._site_index_sort_key(value) for value in values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "site_index_sort_key",
                 wraps=native_acceleration.site_index_sort_key,
-            ) as native_call:
-                actual = [worktable_geometry._site_index_sort_key(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+            ) as native_call,
+        ):
+            actual = [worktable_geometry._site_index_sort_key(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(actual[0], (0, "000000000000"))
         self.assertEqual(actual[1], (0, "-00000000001"))
@@ -660,38 +664,40 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
             expected = [
                 worktable_geometry.classify_site_kind(*parts) for parts, _ in cases
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "ascii_case_insensitive_substring_match_groups",
                 wraps=native_acceleration.ascii_case_insensitive_substring_match_groups,
-            ) as native_call:
-                with patch.object(
-                    native_acceleration,
-                    "ascii_word_boundary_contains",
-                    wraps=native_acceleration.ascii_word_boundary_contains,
-                ) as native_word_call:
-                    with patch.object(
-                        native_acceleration,
-                        "ascii_lower_alnum_compact",
-                        wraps=native_acceleration.ascii_lower_alnum_compact,
-                    ) as native_compact_call:
-                        with patch.object(
-                            native_acceleration,
-                            "ascii_case_insensitive_substring_match_values",
-                            wraps=native_acceleration.ascii_case_insensitive_substring_match_values,
-                        ) as native_pin_call:
-                            actual = [
-                                worktable_geometry.classify_site_kind(*parts)
-                                for parts, _ in cases
-                            ]
-                            self.assertEqual(
-                                native_call.call_count,
-                                sum(expected_value != "pin" for _, expected_value in cases),
-                            )
-                            self.assertEqual(native_word_call.call_count, 7)
-                            self.assertEqual(native_compact_call.call_count, len(cases))
-                            self.assertEqual(native_pin_call.call_count, len(cases))
+            ) as native_call,
+            patch.object(
+                native_acceleration,
+                "ascii_word_boundary_contains",
+                wraps=native_acceleration.ascii_word_boundary_contains,
+            ) as native_word_call,
+            patch.object(
+                native_acceleration,
+                "ascii_lower_alnum_compact",
+                wraps=native_acceleration.ascii_lower_alnum_compact,
+            ) as native_compact_call,
+            patch.object(
+                native_acceleration,
+                "ascii_case_insensitive_substring_match_values",
+                wraps=native_acceleration.ascii_case_insensitive_substring_match_values,
+            ) as native_pin_call,
+        ):
+            actual = [
+                worktable_geometry.classify_site_kind(*parts)
+                for parts, _ in cases
+            ]
+            self.assertEqual(
+                native_call.call_count,
+                sum(expected_value != "pin" for _, expected_value in cases),
+            )
+            self.assertEqual(native_word_call.call_count, 7)
+            self.assertEqual(native_compact_call.call_count, len(cases))
+            self.assertEqual(native_pin_call.call_count, len(cases))
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [expected_value for _, expected_value in cases])
 
@@ -770,20 +776,22 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
             expected = [worktable_geometry._non_guid(value) for value in values]
         self.assertEqual(counted.calls, 1)
         counted.calls = 0
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "non_guid_text",
                 wraps=native_acceleration.non_guid_text,
-            ) as native_filter_call:
-                with patch.object(
-                    native_acceleration,
-                    "xml_clean_text",
-                    wraps=native_acceleration.xml_clean_text,
-                ) as native_trim_call:
-                    actual = [worktable_geometry._non_guid(value) for value in values]
-                    self.assertEqual(native_filter_call.call_count, len(values))
-                    self.assertEqual(native_trim_call.call_count, 1)
+            ) as native_filter_call,
+            patch.object(
+                native_acceleration,
+                "xml_clean_text",
+                wraps=native_acceleration.xml_clean_text,
+            ) as native_trim_call,
+        ):
+            actual = [worktable_geometry._non_guid(value) for value in values]
+            self.assertEqual(native_filter_call.call_count, len(values))
+            self.assertEqual(native_trim_call.call_count, 1)
         self.assertEqual(counted.calls, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(
@@ -943,20 +951,22 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
             unicode_expected = worktable_geometry._first_named_vec(
                 unicode_root, {"strasse"}
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_first_vec_by_ascii_casefolded_name",
                 wraps=native_acceleration.xml_first_vec_by_ascii_casefolded_name,
-            ) as native_call:
-                actual = worktable_geometry._first_named_vec(root, {"orientation"})
-                invalid_actual = worktable_geometry._first_named_vec(
-                    invalid_root, {"orientation"}
-                )
-                unicode_actual = worktable_geometry._first_named_vec(
-                    unicode_root, {"strasse"}
-                )
-                self.assertEqual(native_call.call_count, 3)
+            ) as native_call,
+        ):
+            actual = worktable_geometry._first_named_vec(root, {"orientation"})
+            invalid_actual = worktable_geometry._first_named_vec(
+                invalid_root, {"orientation"}
+            )
+            unicode_actual = worktable_geometry._first_named_vec(
+                unicode_root, {"strasse"}
+            )
+            self.assertEqual(native_call.call_count, 3)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, {"z": 0.0, "x": 2.5, "y": 0.03})
         self.assertEqual(list(actual), ["z", "x", "y"])
@@ -984,19 +994,21 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
             unicode_expected = worktable_geometry._first_named_text(
                 unicode_root, {"strasse"}
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_first_text_by_ascii_casefolded_name",
                 wraps=native_acceleration.xml_first_text_by_ascii_casefolded_name,
-            ) as native_call:
-                actual = worktable_geometry._first_named_text(root, names)
-                self.assertEqual(native_call.call_count, 1)
-                unicode_actual = worktable_geometry._first_named_text(
-                    unicode_root, {"strasse"}
-                )
-                self.assertEqual(native_call.call_count, 2)
-                self.assertEqual(worktable_geometry._first_named_text(None, names), "")
+            ) as native_call,
+        ):
+            actual = worktable_geometry._first_named_text(root, names)
+            self.assertEqual(native_call.call_count, 1)
+            unicode_actual = worktable_geometry._first_named_text(
+                unicode_root, {"strasse"}
+            )
+            self.assertEqual(native_call.call_count, 2)
+            self.assertEqual(worktable_geometry._first_named_text(None, names), "")
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "match")
         self.assertEqual(unicode_actual, unicode_expected)
@@ -1023,12 +1035,14 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
             unicode_expected = worktable_geometry._first_named_direct_child(
                 unicode_root, {"strasse"}
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_direct_elements_by_ascii_casefolded_name",
                 wraps=native_acceleration.xml_direct_elements_by_ascii_casefolded_name,
-            ) as native_call:
+            ) as native_call,
+        ):
                 actual = worktable_geometry._first_named_direct_child(root, {"name"})
                 self.assertEqual(native_call.call_count, 1)
                 mixed_case_actual = worktable_geometry._first_named_direct_child(
@@ -1067,22 +1081,24 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
             unicode_expected = worktable_geometry._named_descendants(
                 unicode_root, {"strasse"}
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_elements_by_ascii_casefolded_name",
                 wraps=native_acceleration.xml_elements_by_ascii_casefolded_name,
-            ) as native_call:
-                actual = worktable_geometry._named_descendants(root, {"guid"})
-                self.assertEqual(native_call.call_count, 1)
-                mixed_case_name_actual = worktable_geometry._named_descendants(
-                    root, {"gUiD"}
-                )
-                self.assertEqual(native_call.call_count, 2)
-                unicode_actual = worktable_geometry._named_descendants(
-                    unicode_root, {"strasse"}
-                )
-                self.assertEqual(native_call.call_count, 3)
+            ) as native_call,
+        ):
+            actual = worktable_geometry._named_descendants(root, {"guid"})
+            self.assertEqual(native_call.call_count, 1)
+            mixed_case_name_actual = worktable_geometry._named_descendants(
+                root, {"gUiD"}
+            )
+            self.assertEqual(native_call.call_count, 2)
+            unicode_actual = worktable_geometry._named_descendants(
+                unicode_root, {"strasse"}
+            )
+            self.assertEqual(native_call.call_count, 3)
         self.assertEqual(actual, expected)
         self.assertEqual([element.text for element in actual], ["one", "two", "three"])
         self.assertEqual(mixed_case_name_actual, mixed_case_name_expected)
@@ -1101,13 +1117,15 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
             {"z": [1, True, None], "a": {"ratio": 0.125, "integer": 2.0}},
             {"unicode": "µ 🧪", "linebreak": "first\nsecond", "float": -1e-7},
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}),
+            patch.object(
                 native_acceleration, "sha256_text_required", return_value=None
-            ):
-                expected = [
-                    worktable_geometry._stable_fingerprint(value) for value in values
-                ]
+            ),
+        ):
+            expected = [
+                worktable_geometry._stable_fingerprint(value) for value in values
+            ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             with patch.object(
                 native_acceleration._native,
@@ -1122,7 +1140,7 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
                 self.assertEqual(
                     native_acceleration.sha256_text("µ 🧪"),
                     worktable_geometry.hashlib.sha256(
-                        "µ 🧪".encode("utf-8")
+                        "µ 🧪".encode()
                     ).hexdigest(),
                 )
             with self.assertRaises(UnicodeEncodeError):
@@ -1157,19 +1175,23 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
             "dict-subclass": DictSubclass({"empty": "", "kept": 3}),
             "list-subclass": ListSubclass(["", [], 4]),
         }
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}),
+            patch.object(
                 native_acceleration,
                 "clean_empty_containers_required",
                 return_value=None,
-            ):
-                expected = worktable_geometry._clean(source)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
+            ),
+        ):
+            expected = worktable_geometry._clean(source)
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}),
+            patch.object(
                 native_acceleration._native,
                 "clean_empty_containers",
                 wraps=native_acceleration._native.clean_empty_containers,
-            ) as rust_call:
+            ) as rust_call,
+        ):
                 actual = worktable_geometry._clean(source)
                 self.assertEqual(worktable_geometry._clean(None), None)
                 self.assertEqual(worktable_geometry._clean({}), {})
@@ -1190,9 +1212,11 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
 
         cyclic = []
         cyclic.append(cyclic)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with self.assertRaises(RecursionError):
-                worktable_geometry._clean(cyclic)
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            self.assertRaises(RecursionError),
+        ):
+            worktable_geometry._clean(cyclic)
 
     def test_references_uses_native_direct_xml_scan_with_python_fallback(self):
         if not native_acceleration.available() or not hasattr(
@@ -1412,15 +1436,14 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
                 native_acceleration,
                 "xml_matrix",
                 wraps=native_acceleration.xml_matrix,
-            ) as native_matrix_call:
-                with patch.object(
-                    native_acceleration,
-                    "xml_direct_elements_by_name",
-                    wraps=native_acceleration.xml_direct_elements_by_name,
-                ) as native_child_call:
-                    actual = worktable_geometry._matrix(fallback_root)
-                    self.assertEqual(native_matrix_call.call_count, 1)
-                    self.assertEqual(native_child_call.call_count, 5)
+            ) as native_matrix_call, patch.object(
+                native_acceleration,
+                "xml_direct_elements_by_name",
+                wraps=native_acceleration.xml_direct_elements_by_name,
+            ) as native_child_call:
+                actual = worktable_geometry._matrix(fallback_root)
+                self.assertEqual(native_matrix_call.call_count, 1)
+                self.assertEqual(native_child_call.call_count, 5)
         self.assertEqual(actual, expected_fallback)
         self.assertEqual(actual, [[1.0, 2.5], [3.0, -4.0]])
 
@@ -1483,21 +1506,23 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_children = worktable_geometry._direct_children(root, "Item")
             expected_first = worktable_geometry._direct_child(root, "Item")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_direct_elements_by_name",
                 wraps=native_acceleration.xml_direct_elements_by_name,
-            ) as native_all_call:
-                with patch.object(
-                    native_acceleration,
-                    "xml_first_direct_element_by_name",
-                    wraps=native_acceleration.xml_first_direct_element_by_name,
-                ) as native_first_call:
-                    actual_children = worktable_geometry._direct_children(root, "Item")
-                    actual_first = worktable_geometry._direct_child(root, "Item")
-                    native_all_call.assert_called_once()
-                    native_first_call.assert_called_once()
+            ) as native_all_call,
+            patch.object(
+                native_acceleration,
+                "xml_first_direct_element_by_name",
+                wraps=native_acceleration.xml_first_direct_element_by_name,
+            ) as native_first_call,
+        ):
+            actual_children = worktable_geometry._direct_children(root, "Item")
+            actual_first = worktable_geometry._direct_child(root, "Item")
+            native_all_call.assert_called_once()
+            native_first_call.assert_called_once()
         self.assertEqual(actual_children, expected_children)
         self.assertIs(actual_first, expected_first)
         self.assertEqual(
@@ -1511,12 +1536,14 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_children = worktable_geometry._direct_children(root_with_comment, "Item")
             expected_first = worktable_geometry._direct_child(root_with_comment, "Item")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_first_direct_element_by_name",
                 wraps=native_acceleration.xml_first_direct_element_by_name,
-            ) as native_first_call:
+            ) as native_first_call,
+        ):
                 actual_children = worktable_geometry._direct_children(root_with_comment, "Item")
                 actual_first = worktable_geometry._direct_child(root_with_comment, "Item")
                 native_first_call.assert_called_once()
@@ -1537,12 +1564,14 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
         names = ["Root", "Item", "Missing"]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [worktable_geometry._find(root, name) for name in names]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_first_element_by_name",
                 wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_call:
+            ) as native_call,
+        ):
                 actual = [worktable_geometry._find(root, name) for name in names]
                 self.assertEqual(native_call.call_count, len(names))
         for actual_element, expected_element in zip(actual, expected):
@@ -1552,12 +1581,14 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_matches = worktable_geometry._findall_local(root, "Item")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
+            ) as native_call,
+        ):
                 actual_matches = worktable_geometry._findall_local(root, "Item")
                 self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual_matches, expected_matches)
@@ -1596,14 +1627,16 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
         elements = [worktable_geometry.ET.Element("Value", attrib) for attrib in attributes]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [worktable_geometry._is_nil(element) for element in elements]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_element_is_nil",
                 wraps=native_acceleration.xml_element_is_nil,
-            ) as native_call:
-                actual = [worktable_geometry._is_nil(element) for element in elements]
-                self.assertEqual(native_call.call_count, len(elements))
+            ) as native_call,
+        ):
+            actual = [worktable_geometry._is_nil(element) for element in elements]
+            self.assertEqual(native_call.call_count, len(elements))
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [True, True, False, False, False])
 
@@ -1624,17 +1657,19 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_custom = worktable_geometry._is_nil(fallback_element)
         native_element, native_value = make_custom_element()
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_element_is_nil",
                 wraps=native_acceleration.xml_element_is_nil,
-            ) as native_call:
-                actual_custom = worktable_geometry._is_nil(native_element)
-                native_call.assert_called_once()
-                self.assertIsNone(
-                    native_acceleration.xml_element_is_nil(native_element, worktable_geometry.ET.Element)
-                )
+            ) as native_call,
+        ):
+            actual_custom = worktable_geometry._is_nil(native_element)
+            native_call.assert_called_once()
+            self.assertIsNone(
+                native_acceleration.xml_element_is_nil(native_element, worktable_geometry.ET.Element)
+            )
         self.assertEqual(actual_custom, expected_custom)
         self.assertTrue(actual_custom)
         self.assertEqual((fallback_value.calls, native_value.calls), (1, 1))
@@ -1681,12 +1716,14 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
         tags = ["Plain", "{urn:example}Tag", "{first}second}Tag", "東京"]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [worktable_geometry._local_name(tag) for tag in tags]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_local_name",
                 wraps=native_acceleration.xml_local_name,
-            ) as native_call:
+            ) as native_call,
+        ):
                 actual = [worktable_geometry._local_name(tag) for tag in tags]
                 self.assertEqual(native_call.call_count, len(tags))
         self.assertEqual(actual, expected)
@@ -1722,12 +1759,14 @@ class WorktableGeometryRichCatalogTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [worktable_geometry._text(element(text)) for text in texts]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_clean_text",
                 wraps=native_acceleration.xml_clean_text,
-            ) as native_call:
+            ) as native_call,
+        ):
                 actual = [worktable_geometry._text(element(text)) for text in texts]
                 self.assertEqual(native_call.call_count, len(texts))
         self.assertEqual(actual, expected)

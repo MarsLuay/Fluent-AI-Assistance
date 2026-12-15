@@ -3,8 +3,11 @@ import unittest
 from pathlib import Path
 
 from fluent_pipeline.aliases import load_alias_maps, resolve_alias
-from fluent_pipeline.protocol_ir import protocol_ir_bundle_from_zeia, protocol_ir_from_gwl, protocol_ir_from_xscr
-
+from fluent_pipeline.protocol_ir import (
+    protocol_ir_bundle_from_zeia,
+    protocol_ir_from_gwl,
+    protocol_ir_from_xscr,
+)
 
 PROTOCOL_ROOT = Path(__file__).resolve().parents[1]
 CORPUS_MANIFEST = PROTOCOL_ROOT / "corpus" / "local_corpus_manifest.json"

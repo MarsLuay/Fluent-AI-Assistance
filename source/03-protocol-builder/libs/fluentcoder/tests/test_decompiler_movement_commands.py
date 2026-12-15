@@ -7,7 +7,6 @@ import zipfile
 from pathlib import Path
 
 import pytest
-
 from fluentcoder.decompiler.codegen import emit_python
 from fluentcoder.decompiler.xscr_parser import parse_xscr
 from fluentcoder.ir.schema import (
@@ -128,8 +127,8 @@ def test_codegen_emits_move_axis_and_async_wait() -> None:
       <ID><AvailableID>USB:TECAN,FLUENT,2405000993/CGA:1/DRIVE:Z</AvailableID></ID>
     </MoveAxisCommandScriptStatement>
     """
-    from fluentcoder.decompiler.xscr_parser import _parse_move_axis_command
     from fluentcoder import xml_compat as ET
+    from fluentcoder.decompiler.xscr_parser import _parse_move_axis_command
 
     step = _parse_move_axis_command(ET.fromstring(xml))
     from fluentcoder.decompiler.codegen import _emit_move_axis_command

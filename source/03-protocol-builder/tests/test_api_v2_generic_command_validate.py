@@ -8,16 +8,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.api_v2.generic_command_validate as generic_validate
-from tecan_common import native_acceleration
 from fluent_pipeline.api_v2.commands import GenericCommand
 from fluent_pipeline.api_v2.generic_command_validate import (
     validate_generic_command_payload,
     validate_passthrough_commands_from_xscr,
 )
+from fluent_pipeline.api_v2.generic_passthrough import (
+    validate_generic_passthrough_execute_xml,
+)
 from fluent_pipeline.api_v2.types import ApiV2ValidationError
-from fluent_pipeline.api_v2.generic_passthrough import validate_generic_passthrough_execute_xml
 from fluent_pipeline.validation import _compiled_command_inventory
-
+from tecan_common import native_acceleration
 
 CGA_DROP_FINGERS_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <VxData><Payload><PayloadData><Script><Commands><ScriptGroup><Objects>
@@ -46,14 +47,15 @@ class GenericCommandValidateTests(unittest.TestCase):
         tag = "{urn:example}Command"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = generic_validate._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                generic_validate,
-                "_native_xml_local_name",
-                wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = generic_validate._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            generic_validate,
+            "_native_xml_local_name",
+            wraps=native_acceleration.xml_local_name,
+        ) as native_call:
+            actual = generic_validate._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "Command")
 
@@ -79,14 +81,15 @@ class GenericCommandValidateTests(unittest.TestCase):
         generic_validate.ET.SubElement(element, "Ignored")
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = generic_validate._compiled_command_id(element)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                generic_validate,
-                "_native_xml_direct_child_local_names",
-                wraps=native_acceleration.xml_direct_child_local_names,
-            ) as native_call:
-                actual = generic_validate._compiled_command_id(element)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            generic_validate,
+            "_native_xml_direct_child_local_names",
+            wraps=native_acceleration.xml_direct_child_local_names,
+        ) as native_call:
+            actual = generic_validate._compiled_command_id(element)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "Payload")
 
@@ -129,26 +132,27 @@ class GenericCommandValidateTests(unittest.TestCase):
             expected_missing = generic_validate._object_has_command_body(
                 expected_records[0], "Missing"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                generic_validate,
-                "_native_xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call, patch.object(
-                generic_validate,
-                "_native_xml_direct_elements_by_name",
-                wraps=native_acceleration.xml_direct_elements_by_name,
-            ) as direct_call:
-                actual_records = generic_validate._elements_by_local_name(root, "Record")
-                actual_line = generic_validate._extract_line_number(actual_records[0])
-                actual_nested = generic_validate._object_has_command_body(
-                    actual_records[0], "Payload"
-                )
-                actual_missing = generic_validate._object_has_command_body(
-                    actual_records[0], "Missing"
-                )
-                self.assertEqual(native_call.call_count, 4)
-                self.assertEqual(direct_call.call_count, 2)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            generic_validate,
+            "_native_xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as native_call, patch.object(
+            generic_validate,
+            "_native_xml_direct_elements_by_name",
+            wraps=native_acceleration.xml_direct_elements_by_name,
+        ) as direct_call:
+            actual_records = generic_validate._elements_by_local_name(root, "Record")
+            actual_line = generic_validate._extract_line_number(actual_records[0])
+            actual_nested = generic_validate._object_has_command_body(
+                actual_records[0], "Payload"
+            )
+            actual_missing = generic_validate._object_has_command_body(
+                actual_records[0], "Missing"
+            )
+            self.assertEqual(native_call.call_count, 4)
+            self.assertEqual(direct_call.call_count, 2)
         self.assertEqual(actual_records, expected_records)
         self.assertEqual(actual_line, expected_line)
         self.assertEqual(actual_line, 9)

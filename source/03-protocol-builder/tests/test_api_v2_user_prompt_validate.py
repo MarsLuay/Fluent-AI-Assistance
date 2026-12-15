@@ -1,7 +1,6 @@
 import unittest
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
 import fluent_pipeline.api_v2_user_prompt_validate as user_prompt_validate
 from fluent_pipeline.api_v2_stepped_inventory import (
     ICommand,
@@ -13,6 +12,7 @@ from fluent_pipeline.api_v2_user_prompt_validate import (
     validate_user_prompt_before_execute,
     validate_user_prompt_offline,
 )
+from tecan_common import native_acceleration
 
 
 class UserPromptValidateTests(unittest.TestCase):
@@ -37,14 +37,15 @@ class UserPromptValidateTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = extract_prompt_message(command)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                user_prompt_validate,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_call:
-                actual = extract_prompt_message(command)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            user_prompt_validate,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as native_call:
+            actual = extract_prompt_message(command)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "First")
 
@@ -59,14 +60,15 @@ class UserPromptValidateTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_empty = extract_prompt_message(first_empty)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                user_prompt_validate,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_call:
-                actual_empty = extract_prompt_message(first_empty)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            user_prompt_validate,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as native_call:
+            actual_empty = extract_prompt_message(first_empty)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual_empty, expected_empty)
         self.assertEqual(actual_empty, "")
 
@@ -78,14 +80,15 @@ class UserPromptValidateTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_fallback = extract_prompt_message(fallback_prompt)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                user_prompt_validate,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_call:
-                actual_fallback = extract_prompt_message(fallback_prompt)
-                self.assertEqual(native_call.call_count, 2)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            user_prompt_validate,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as native_call:
+            actual_fallback = extract_prompt_message(fallback_prompt)
+            self.assertEqual(native_call.call_count, 2)
         self.assertEqual(actual_fallback, expected_fallback)
         self.assertEqual(actual_fallback, "fallback")
 

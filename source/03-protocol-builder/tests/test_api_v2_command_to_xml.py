@@ -8,10 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.api_v2.commands as commands_module
-import fluent_pipeline.api_v2.xml_compare as xml_compare
 from fluent_pipeline import xml_compat as ET
-from tecan_common import native_acceleration
-from fluentcoder.expressions import NumberLiteral, StringLiteral
+from fluent_pipeline.api_v2 import xml_compare
 from fluent_pipeline.api_v2.commands import (
     AddLabware,
     DropFingers,
@@ -37,7 +35,8 @@ from fluent_pipeline.api_v2.xml_compare import (
 )
 from fluent_pipeline.protocol_ir import migrate_protocol_ir
 from fluent_pipeline.validation import _gate_post_compile_xscr, validate_ready_to_import
-
+from fluentcoder.expressions import NumberLiteral, StringLiteral
+from tecan_common import native_acceleration
 
 ADD_LABWARE_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <VxData><Payload><PayloadData><Script><Commands><ScriptGroup><Objects>
@@ -330,27 +329,29 @@ class ApiV2CommandSerializerTests(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [normalize_command_xml(sample) for sample in samples]
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 xml_compare, "_native_xml_normalize_ascii_tail", return_value=None
-            ):
-                with patch.object(
-                    xml_compare,
-                    "_native_ascii_casefold_trim",
-                    wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_call:
-                    actual = [normalize_command_xml(sample) for sample in samples]
-                    self.assertEqual(native_call.call_count, len(samples))
+            ),
+            patch.object(
+                xml_compare,
+                "_native_ascii_casefold_trim",
+                wraps=native_acceleration.ascii_casefold_trim,
+            ) as native_call,
+        ):
+            actual = [normalize_command_xml(sample) for sample in samples]
+            self.assertEqual(native_call.call_count, len(samples))
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_compare, "_native_xml_normalize_ascii_tail", return_value=None
-            ):
-                with patch.object(
-                    xml_compare, "_native_ascii_casefold_trim", return_value=None
-                ):
-                    fallback = [normalize_command_xml(sample) for sample in samples]
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            xml_compare, "_native_xml_normalize_ascii_tail", return_value=None
+        ), patch.object(
+            xml_compare, "_native_ascii_casefold_trim", return_value=None
+        ):
+            fallback = [normalize_command_xml(sample) for sample in samples]
         self.assertEqual(fallback, expected)
 
     def test_child_bool_uses_native_ascii_parser_and_python_lower_fallback(self):
@@ -368,39 +369,42 @@ class ApiV2CommandSerializerTests(unittest.TestCase):
                     fallback = commands_module._child_bool(element, "Flag", default)
                 self.assertEqual(fallback, expected)
 
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                    with patch.object(
-                        commands_module,
-                        "_native_parse_ascii_bool_text",
-                        wraps=native_acceleration.parse_ascii_bool_text,
-                    ) as native_call:
-                        actual = commands_module._child_bool(element, "Flag", default)
-                        self.assertEqual(native_call.call_count, 1)
+                with patch.dict(
+                    "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+                ), patch.object(
+                    commands_module,
+                    "_native_parse_ascii_bool_text",
+                    wraps=native_acceleration.parse_ascii_bool_text,
+                ) as native_call:
+                    actual = commands_module._child_bool(element, "Flag", default)
+                    self.assertEqual(native_call.call_count, 1)
                 self.assertEqual(actual, fallback)
 
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                    with patch.object(
-                        commands_module,
-                        "_native_parse_ascii_bool_text",
-                        return_value=None,
-                    ):
-                        unsupported_fallback = commands_module._child_bool(
-                            element, "Flag", default
-                        )
+                with patch.dict(
+                    "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+                ), patch.object(
+                    commands_module,
+                    "_native_parse_ascii_bool_text",
+                    return_value=None,
+                ):
+                    unsupported_fallback = commands_module._child_bool(
+                        element, "Flag", default
+                    )
                 self.assertEqual(unsupported_fallback, fallback)
 
     def test_xml_compare_local_name_uses_native_helper_and_custom_fallback(self):
         tag = "{urn:example}Object"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = xml_compare._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_compare,
-                "_native_xml_local_name",
-                wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = xml_compare._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            xml_compare,
+            "_native_xml_local_name",
+            wraps=native_acceleration.xml_local_name,
+        ) as native_call:
+            actual = xml_compare._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "Object")
 
@@ -421,14 +425,15 @@ class ApiV2CommandSerializerTests(unittest.TestCase):
         tag = "{urn:example}VariableMapping"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = commands_module._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                commands_module,
-                "_native_xml_local_name",
-                wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = commands_module._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            commands_module,
+            "_native_xml_local_name",
+            wraps=native_acceleration.xml_local_name,
+        ) as native_call:
+            actual = commands_module._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "VariableMapping")
 
@@ -460,16 +465,17 @@ class ApiV2CommandSerializerTests(unittest.TestCase):
             expected = commands_module._variable_mappings_from_statement(
                 root, "Mappings"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                commands_module,
-                "_native_xml_direct_elements_by_name",
-                wraps=native_acceleration.xml_direct_elements_by_name,
-            ) as native_call:
-                actual = commands_module._variable_mappings_from_statement(
-                    root, "Mappings"
-                )
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            commands_module,
+            "_native_xml_direct_elements_by_name",
+            wraps=native_acceleration.xml_direct_elements_by_name,
+        ) as native_call:
+            actual = commands_module._variable_mappings_from_statement(
+                root, "Mappings"
+            )
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [{"target": "answer", "source": "42"}])
 
@@ -504,14 +510,15 @@ class ApiV2CommandSerializerTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = commands_module._descendant_text(root, "Name", "default")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                commands_module,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_call:
-                actual = commands_module._descendant_text(root, "Name", "default")
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            commands_module,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as native_call:
+            actual = commands_module._descendant_text(root, "Name", "default")
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "")
         self.assertEqual(
@@ -547,14 +554,15 @@ class ApiV2CommandSerializerTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = commands_module._parse_query_limit_value(root, "Minimum")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                commands_module,
-                "_native_xml_direct_elements_by_name",
-                wraps=native_acceleration.xml_direct_elements_by_name,
-            ) as native_call:
-                actual = commands_module._parse_query_limit_value(root, "Minimum")
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            commands_module,
+            "_native_xml_direct_elements_by_name",
+            wraps=native_acceleration.xml_direct_elements_by_name,
+        ) as native_call:
+            actual = commands_module._parse_query_limit_value(root, "Minimum")
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, 2.5)
 
@@ -602,14 +610,15 @@ class ApiV2CommandSerializerTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = commands_module._parse_rup_variable_items(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                commands_module,
-                "_native_xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
-                actual = commands_module._parse_rup_variable_items(root)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            commands_module,
+            "_native_xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as native_call:
+            actual = commands_module._parse_rup_variable_items(root)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual([item["name"] for item in actual], ["alpha", "beta"])
         self.assertEqual(actual[0]["allowed_values"], "yes;no")
@@ -639,14 +648,15 @@ class ApiV2CommandSerializerTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = commands_module._child_text(root, "Name", "default")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                commands_module,
-                "_native_xml_first_direct_child_by_name",
-                wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as native_call:
-                actual = commands_module._child_text(root, "Name", "default")
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            commands_module,
+            "_native_xml_first_direct_child_by_name",
+            wraps=native_acceleration.xml_first_direct_child_by_name,
+        ) as native_call:
+            actual = commands_module._child_text(root, "Name", "default")
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "")
         self.assertEqual(commands_module._child_text(root, "Missing", "default"), "default")
@@ -677,14 +687,15 @@ class ApiV2CommandSerializerTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = commands_module._find_descendant(root, "Target")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                commands_module,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_call:
-                actual = commands_module._find_descendant(root, "Target")
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            commands_module,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as native_call:
+            actual = commands_module._find_descendant(root, "Target")
+            self.assertEqual(native_call.call_count, 1)
         self.assertIs(actual, expected)
         self.assertIs(actual, root[0])
         self.assertIsNone(commands_module._find_descendant(object(), "Target"))
@@ -715,20 +726,24 @@ class ApiV2CommandSerializerTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = extract_command_objects_from_xscr(xscr)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_compare,
-                "_native_xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
-                actual = extract_command_objects_from_xscr(xscr)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            xml_compare,
+            "_native_xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as native_call:
+            actual = extract_command_objects_from_xscr(xscr)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual([record["command_id"] for record in actual], ["First", "Second"])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(xml_compare, "_native_xml_elements_by_name", return_value=None):
-                fallback = extract_command_objects_from_xscr(xscr)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            xml_compare, "_native_xml_elements_by_name", return_value=None
+        ):
+            fallback = extract_command_objects_from_xscr(xscr)
         self.assertEqual(fallback, expected)
 
     def test_add_labware_roundtrip_from_xscr(self):
@@ -1039,14 +1054,15 @@ def test_rga_finger_transfer_drop_source_order_is_preserved():
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [normalize_command_xml(value) for value in values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_compare,
-                "_native_xml_normalize_line_numbers_ascii",
-                wraps=native_acceleration.xml_normalize_line_numbers_ascii,
-            ) as native_call:
-                actual = [normalize_command_xml(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            xml_compare,
+            "_native_xml_normalize_line_numbers_ascii",
+            wraps=native_acceleration.xml_normalize_line_numbers_ascii,
+        ) as native_call:
+            actual = [normalize_command_xml(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual,
@@ -1075,14 +1091,15 @@ def test_rga_finger_transfer_drop_source_order_is_preserved():
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [normalize_command_xml(value) for value in values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_compare,
-                "_native_xml_normalize_ascii_tail",
-                wraps=native_acceleration.xml_normalize_ascii_tail,
-            ) as native_call:
-                actual = [normalize_command_xml(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            xml_compare,
+            "_native_xml_normalize_ascii_tail",
+            wraps=native_acceleration.xml_normalize_ascii_tail,
+        ) as native_call:
+            actual = [normalize_command_xml(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual,
@@ -1109,14 +1126,15 @@ def test_rga_finger_transfer_drop_source_order_is_preserved():
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [compare_command_xml(*case).diff_hint for case in cases]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_compare,
-                "_native_xml_compare_diff_hint_ascii",
-                wraps=native_acceleration.xml_compare_diff_hint_ascii,
-            ) as native_call:
-                actual = [compare_command_xml(*case).diff_hint for case in cases]
-                self.assertEqual(native_call.call_count, len(cases))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            xml_compare,
+            "_native_xml_compare_diff_hint_ascii",
+            wraps=native_acceleration.xml_compare_diff_hint_ascii,
+        ) as native_call:
+            actual = [compare_command_xml(*case).diff_hint for case in cases]
+            self.assertEqual(native_call.call_count, len(cases))
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual,

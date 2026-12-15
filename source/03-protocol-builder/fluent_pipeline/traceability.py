@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
-import json
-import re
-from . import xml_compat as ET
+
 from tecan_common.native_acceleration import xml_local_name as _native_xml_local_name
 
+from . import xml_compat as ET
 from .protocol_ir import protocol_ir_from_xscr
 from .request_spec import request_verbatim_prompt
-
 
 TRACEABILITY_VERSION = "tecan.traceability.v1"
 
@@ -318,7 +317,7 @@ def _compiled_trace_sources(path: Path | None) -> tuple[list[dict[str, Any]], li
         return [], []
     try:
         compiled_ir = protocol_ir_from_xscr(path)
-    except Exception:
+    except Exception:  # noqa: BLE001  # unavailable compiled XML leaves traceability evidence empty
         compiled_ir = {"steps": []}
     return list(compiled_ir.get("steps") or []), _compiled_command_records(path)
 
@@ -326,7 +325,7 @@ def _compiled_trace_sources(path: Path | None) -> tuple[list[dict[str, Any]], li
 def _compiled_command_records(path: Path) -> list[dict[str, Any]]:
     try:
         root = ET.parse(path).getroot()
-    except Exception:
+    except Exception:  # noqa: BLE001  # unavailable compiled XML leaves traceability evidence empty
         return []
     records: list[dict[str, Any]] = []
     for element in root.iter():

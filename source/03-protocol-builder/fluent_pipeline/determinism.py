@@ -19,8 +19,9 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 # ISO-8601 timestamps emitted across artifacts (request_spec ``created_at``,
 # manifest ``generated_at``, event ``ts``). Matches second- and microsecond

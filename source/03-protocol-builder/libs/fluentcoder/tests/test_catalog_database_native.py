@@ -4,9 +4,8 @@ import os
 import unittest
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
 from fluentcoder.catalog import database as database_module
-
+from tecan_common import native_acceleration
 
 _XML = (
     '<Object Type="Example.AlphaDataV1" />'
@@ -30,22 +29,26 @@ class CatalogDatabaseNativeTests(unittest.TestCase):
         with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             self.assertEqual(self._extract(), _EXPECTED)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 database_module,
                 "_native_command_short_name",
                 wraps=native_acceleration.command_short_name,
-            ) as native_call:
-                self.assertEqual(self._extract(), _EXPECTED)
-                self.assertEqual(native_call.call_count, 8)
+            ) as native_call,
+        ):
+            self.assertEqual(self._extract(), _EXPECTED)
+            self.assertEqual(native_call.call_count, 8)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 database_module,
                 "_native_command_short_name",
                 return_value=None,
-            ):
-                self.assertEqual(self._extract(), _EXPECTED)
+            ),
+        ):
+            self.assertEqual(self._extract(), _EXPECTED)
 
 
 if __name__ == "__main__":

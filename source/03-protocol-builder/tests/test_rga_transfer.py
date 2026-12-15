@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from fluent_pipeline.api_v2_stepped_inventory import map_ir_steps_to_commands
 from fluent_pipeline.api_v2.commands import TransferLabware, command_to_xml
-from fluent_pipeline.api_v2_transfer_labware_validate import validate_transfer_labware_offline
+from fluent_pipeline.api_v2_stepped_inventory import map_ir_steps_to_commands
+from fluent_pipeline.api_v2_transfer_labware_validate import (
+    validate_transfer_labware_offline,
+)
 from fluent_pipeline.rga_transfer import (
+    assess_rga_transfer_step,
     attach_rga_assessments_to_ir,
     attach_rga_simulation_metadata,
-    assess_rga_transfer_step,
 )
 
 

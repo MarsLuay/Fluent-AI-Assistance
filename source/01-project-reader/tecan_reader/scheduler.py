@@ -7,15 +7,33 @@ from typing import Any
 
 from tecan_common import xml_compat as ET
 from tecan_common.native_acceleration import (
-    ascii_casefold_trim as _native_ascii_casefold_trim,
     ascii_case_insensitive_substring_match_groups as _native_substring_match_groups,
-    collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
+)
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     casefold_alias_values as _native_casefold_alias_values,
+)
+from tecan_common.native_acceleration import (
+    collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
+)
+from tecan_common.native_acceleration import (
     merge_unique_string_groups as _native_merge_unique_string_groups,
+)
+from tecan_common.native_acceleration import (
     sort_string_keys as _native_sort_string_keys,
+)
+from tecan_common.native_acceleration import (
     sorted_unique_strings as _native_sorted_unique_strings,
+)
+from tecan_common.native_acceleration import (
     xml_attribute_name_values as _native_xml_attribute_name_values,
+)
+from tecan_common.native_acceleration import (
     xml_direct_leaf_name_texts as _native_xml_direct_leaf_name_texts,
+)
+from tecan_common.native_acceleration import (
     xml_indexed_elements_by_folded_name as _native_indexed_elements_by_folded_name,
 )
 from tecan_common.xml_helpers import local_name

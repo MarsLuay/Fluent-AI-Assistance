@@ -11,9 +11,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Sequence
-
+from typing import Any
 
 GENERATION_CONTEXT_SCHEMA_VERSION = "tecan.generation_context.v1"
 REPAIR_DELTA_SCHEMA_VERSION = "tecan.generation_repair_delta.v1"
@@ -79,7 +79,7 @@ class TaskFacets:
         }
 
     @classmethod
-    def from_mapping(cls, value: Mapping[str, Any]) -> "TaskFacets":
+    def from_mapping(cls, value: Mapping[str, Any]) -> TaskFacets:
         known = {
             "operation_families",
             "labware_roles",
@@ -137,7 +137,7 @@ class ContextEvidence:
         object.__setattr__(self, "item_id", item_id)
 
     @classmethod
-    def from_mapping(cls, value: Mapping[str, Any]) -> "ContextEvidence":
+    def from_mapping(cls, value: Mapping[str, Any]) -> ContextEvidence:
         if not isinstance(value, Mapping):
             raise TypeError("evidence item must be a mapping")
         known = {
@@ -205,7 +205,7 @@ class ContextOmission:
             raise ValueError("omission reason is required")
 
     @classmethod
-    def from_mapping(cls, value: Mapping[str, Any]) -> "ContextOmission":
+    def from_mapping(cls, value: Mapping[str, Any]) -> ContextOmission:
         if not isinstance(value, Mapping):
             raise TypeError("omission must be a mapping")
         provenance = value.get("provenance")
@@ -1058,16 +1058,16 @@ def _fingerprint(value: Any) -> str:
 
 __all__ = [
     "CONTEXT_STATUSES",
-    "ContextEvidence",
-    "ContextOmission",
     "GENERATION_CONTEXT_SCHEMA_VERSION",
-    "GenerationContextValidationError",
     "REPAIR_DELTA_SCHEMA_VERSION",
     "SELECTION_MODES",
+    "ContextEvidence",
+    "ContextOmission",
+    "GenerationContextValidationError",
     "TaskFacets",
     "assert_valid_generation_context",
-    "build_repair_delta_context",
     "build_generation_context",
+    "build_repair_delta_context",
     "compact_generation_context",
     "extract_task_facets",
     "generation_context_json_schema",

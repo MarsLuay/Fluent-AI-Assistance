@@ -7,6 +7,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 from fluentcoder.catalog.catalog import index_exists
 from fluentcoder.decompiler import emit_python, parse_xscr
 from fluentcoder.ir.schema import LihaAspirateStep, LihaDispenseStep, ScriptGroupStep
+
 from tests._module_loader import load_module
 from tests.conftest import bind_offline_authoring
 

@@ -113,7 +113,7 @@ def _candidate_from_path(path: Path, *, source: str, bundle_label: str | None = 
         spec = load_request_spec(path)
         request = spec.get("request") if isinstance(spec.get("request"), dict) else {}
         protocol_name = str(request.get("protocol_name") or "").strip() or None
-    except Exception:
+    except Exception:  # noqa: BLE001, S110  # malformed optional metadata uses filename fallback
         pass
     stem = _stem_from_labels(folder_label, parent.name)
     if protocol_name:
@@ -138,7 +138,7 @@ def _candidate_from_path(path: Path, *, source: str, bundle_label: str | None = 
 def _metadata_script_labels(metadata_path: Path) -> list[str]:
     try:
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    except Exception:
+    except Exception:  # noqa: BLE001  # malformed optional metadata yields no folder labels
         return []
     labels: list[str] = []
     for key in ("bundle_name", "script_name", "base_bundle_name"):

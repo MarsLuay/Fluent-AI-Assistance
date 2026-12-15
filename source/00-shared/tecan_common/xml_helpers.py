@@ -8,14 +8,32 @@ from typing import Any
 from . import xml_compat as ET
 from .native_acceleration import (
     xml_all_unique_texts as _native_xml_all_unique_texts,
+)
+from .native_acceleration import (
     xml_clean_text as _native_xml_clean_text,
+)
+from .native_acceleration import (
     xml_elements_by_name as _native_xml_elements_by_name,
+)
+from .native_acceleration import (
     xml_find_attribute as _native_xml_find_attribute,
+)
+from .native_acceleration import (
     xml_find_text as _native_xml_find_text,
+)
+from .native_acceleration import (
     xml_grouped_texts_excluding as _native_xml_grouped_texts_excluding,
+)
+from .native_acceleration import (
     xml_local_name as _native_xml_local_name,
+)
+from .native_acceleration import (
     xml_records_by_name as _native_xml_records_by_name,
+)
+from .native_acceleration import (
     xml_texts_by_name as _native_xml_texts_by_name,
+)
+from .native_acceleration import (
     xml_unique_texts as _native_xml_unique_texts,
 )
 

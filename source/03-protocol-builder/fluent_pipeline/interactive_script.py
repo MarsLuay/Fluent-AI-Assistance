@@ -4,21 +4,22 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from .protocol_ir import normalize_operator_prompt_text
 from .query_variable_audit import _is_variable_name
 
 _INTERACTIVE_INTENT_PATTERNS = (
-    re.compile(r"\binteract(?:ive|ion)?\b", re.I),
-    re.compile(r"\buser\s+input\b", re.I),
-    re.compile(r"\basks?\s+(?:the\s+)?(?:user|operator)\b", re.I),
-    re.compile(r"\boperator\s+(?:input|question|prompt)\b", re.I),
-    re.compile(r"\bquery\s+variable\b", re.I),
-    re.compile(r"\benter\s+(?:a\s+)?(?:value|number|count)\b", re.I),
-    re.compile(r"\bquestions?\b", re.I),
-    re.compile(r"\bcollect\s+(?:the\s+)?(?:user|operator)\b", re.I),
-    re.compile(r"\bform\s+(?:for|to)\s+(?:the\s+)?(?:user|operator)\b", re.I),
+    re.compile(r"\binteract(?:ive|ion)?\b", re.IGNORECASE),
+    re.compile(r"\buser\s+input\b", re.IGNORECASE),
+    re.compile(r"\basks?\s+(?:the\s+)?(?:user|operator)\b", re.IGNORECASE),
+    re.compile(r"\boperator\s+(?:input|question|prompt)\b", re.IGNORECASE),
+    re.compile(r"\bquery\s+variable\b", re.IGNORECASE),
+    re.compile(r"\benter\s+(?:a\s+)?(?:value|number|count)\b", re.IGNORECASE),
+    re.compile(r"\bquestions?\b", re.IGNORECASE),
+    re.compile(r"\bcollect\s+(?:the\s+)?(?:user|operator)\b", re.IGNORECASE),
+    re.compile(r"\bform\s+(?:for|to)\s+(?:the\s+)?(?:user|operator)\b", re.IGNORECASE),
 )
 
 _VERIFICATION_MEDIA_PROMPT_KEYS = frozenset(

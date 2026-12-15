@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import ascii_lower as _native_ascii_lower
 
@@ -19,7 +20,7 @@ from .command_registry import (
     registry_command_supported,
 )
 from .config import READY_TO_IMPORT_DIR, TEMP_FILES_DIRNAME, resolve_user_path
-from .fluent_log_parser import diagnostics_to_findings, diagnose_fluent_log_text
+from .fluent_log_parser import diagnose_fluent_log_text, diagnostics_to_findings
 from .project_context import (
     ProjectContext,
     ProjectLike,
@@ -34,9 +35,11 @@ from .protocol_ir import (
     protocol_ir_from_path,
     validate_protocol_ir,
 )
-from .runner import PipelineError, ensure_parent, write_json
-from .worktable_diff import diff_worktable_requirements, render_worktable_changes_markdown
-
+from .runner import write_json
+from .worktable_diff import (
+    diff_worktable_requirements,
+    render_worktable_changes_markdown,
+)
 
 DIAGNOSTIC_REPORT_VERSION = "tecan.diagnostic_report.v1"
 SEVERITIES = ("blocking", "high", "medium", "low", "info")
@@ -105,7 +108,7 @@ def diagnose_input(
                 )
             else:
                 protocol_ir = payload
-        except Exception as exc:  # pragma: no cover - exact XML/parser failures vary
+        except Exception as exc:  # noqa: BLE001  # parser failures are exposed as diagnostic findings
             parse_error = str(exc)
             findings.append(
                 _finding(
@@ -179,7 +182,7 @@ def diagnose_input(
 
 
 def render_diagnostic_markdown(report: dict[str, Any]) -> str:
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     summary = report.get("summary") or {}
     lines = [
         "# Tecan Script Diagnosis",
@@ -700,8 +703,8 @@ def _script_custom_part_findings(ctx: ProjectLike, script: dict[str, Any]) -> li
     deps = script.get("dependencies") or {}
     findings = []
     pin_refs = sorted(
-        set(str(value) for value in deps.get("pin_refs") or [] if str(value or "").strip())
-        | set(str(value) for value in deps.get("worktable_pin_locations") or [] if str(value or "").strip())
+        {str(value) for value in deps.get("pin_refs") or [] if str(value or "").strip()}
+        | {str(value) for value in deps.get("worktable_pin_locations") or [] if str(value or "").strip()}
     )
     custom_asset_refs = sorted(str(value) for value in deps.get("custom_asset_refs") or [] if str(value or "").strip())
     barcode_refs = sorted(str(value) for value in deps.get("barcode_refs") or [] if str(value or "").strip())

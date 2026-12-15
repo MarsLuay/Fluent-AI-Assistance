@@ -18,9 +18,10 @@ import struct
 import sys
 import zipfile
 import zlib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 from xml.etree import ElementTree
 
 SCRIPT_PATH = Path(__file__).resolve()
@@ -34,10 +35,10 @@ DEFAULT_OUTPUT = DEFAULT_FLUENT_MODELS / "local"
 FLUENT_MESH_ASSET_PREFIX = "/models/fluent/local"
 
 GUID_RE = re.compile(
-    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE
 )
 WORKTABLE_MESH_PATH_RE = re.compile(
-    r"(?:^|/)DataStore/SystemSpecific/Worktable/Meshes/[^/]+\.xmsh$", re.I
+    r"(?:^|/)DataStore/SystemSpecific/Worktable/Meshes/[^/]+\.xmsh$", re.IGNORECASE
 )
 
 
@@ -158,7 +159,7 @@ def filter_source_meshes(
         # Fallback: GUID may live only inside the .xmsh body.
         try:
             metadata = parse_xmsh(item)
-        except Exception:  # noqa: BLE001 - keep scanning remaining meshes
+        except Exception:  # noqa: BLE001, S112  # Keep scanning after an unparseable mesh.
             continue
         if metadata.guid and metadata.guid in allowed:
             selected.append(item)
@@ -686,7 +687,7 @@ def init_manifest(source: Path, allowed_guids: set[str] | None) -> dict[str, Any
     """Initializes the manifest dictionary for the extraction process."""
     return {
         "source": portable_source_label(source),
-        "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "generatedAt": dt.datetime.now(dt.UTC).isoformat(),
         "nativeFormat": "Tecan VisionX Worktable MeshArchive BinaryFormatter",
         "productAuthority": False,
         "localRebuildOnly": True,
@@ -1500,7 +1501,7 @@ def infer_unit_metadata(
     }
 
 
-def scale_bounds(bounds: dict[str, Any], scale: int | float) -> dict[str, Any]:
+def scale_bounds(bounds: dict[str, Any], scale: float) -> dict[str, Any]:
     return {
         key: [float(value) * scale for value in bounds.get(key, [])]
         for key in ("min", "max", "size")

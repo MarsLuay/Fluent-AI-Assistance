@@ -1,12 +1,14 @@
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
+from fluent_pipeline.generation_options import (
+    GenerationOptions,
+    normalize_generation_options,
+)
 from fluent_pipeline.protocol_ir import RUP_VARIABLE_SELECTOR_INSTRUCTIONS
-from fluent_pipeline.generation_options import GenerationOptions
-from fluent_pipeline.generation_options import normalize_generation_options
 from fluent_pipeline.readiness_gates import readiness_gate_request_spec_approved
 from fluent_pipeline.request_spec import (
     _check_ready_validation,
@@ -15,11 +17,12 @@ from fluent_pipeline.request_spec import (
     extract_intent_checks,
     load_request_spec,
     normalize_request_spec,
-    request_verbatim_prompt,
-    request_spec_generation_defaults,
     render_request_validation_diff_markdown,
+    request_spec_generation_defaults,
+    request_verbatim_prompt,
     write_request_spec,
 )
+from tecan_common import native_acceleration
 
 
 class RequestSpecTests(unittest.TestCase):
@@ -420,7 +423,7 @@ class IntentCheckExtractionTests(unittest.TestCase):
 class PromptOnlyTrivialPassTests(unittest.TestCase):
     """The trivial-pass 'confirm empty result' warning auto-resolves when prompt-only."""
 
-    REPORT = {
+    REPORT: ClassVar = {
         "ready": True,
         "passed_count": 28,
         "gate_count": 28,

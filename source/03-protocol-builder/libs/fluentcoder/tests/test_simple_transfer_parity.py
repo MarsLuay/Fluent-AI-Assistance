@@ -19,7 +19,7 @@ PROTOCOL_FIXTURE = REPO_ROOT / "examples" / "simple_transfer.py"
 EXPECTED_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "simple_transfer_expected.xscr"
 
 
-from tests._module_loader import load_module  # noqa: E402
+from tests._module_loader import load_module
 
 _WORKSPACE_GUID_RE = re.compile(
     r"&lt;Identifier&gt;[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}&lt;/Identifier&gt;"

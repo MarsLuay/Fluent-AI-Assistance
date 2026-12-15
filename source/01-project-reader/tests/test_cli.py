@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from collections import Counter
-from pathlib import Path
 import tempfile
 import unittest
+from collections import Counter
+from pathlib import Path
 from unittest.mock import patch
 
 from tecan_common import native_acceleration
@@ -24,29 +24,26 @@ class ProjectReaderCliTests(unittest.TestCase):
         values = (".XSCR", ".XſSCR", " .XSCR ", LowerSubclass(".GWL"))
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [cli._lower_suffix(value) for value in values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                cli.native_acceleration,
-                "ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                actual = [cli._lower_suffix(value) for value in values]
-                self.assertEqual(native_call.call_count, 2)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            cli.native_acceleration,
+            "ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            actual = [cli._lower_suffix(value) for value in values]
+            self.assertEqual(native_call.call_count, 2)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [".xscr", ".xſscr", " .xscr ", "custom-lower"])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                cli.native_acceleration, "ascii_casefold_trim", return_value=None
-            ):
-                fallback = [cli._lower_suffix(value) for value in values]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            cli.native_acceleration, "ascii_casefold_trim", return_value=None
+        ):
+            fallback = [cli._lower_suffix(value) for value in values]
         self.assertEqual(fallback, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(cli, "inspect_xscr", return_value={"kind": "script"}) as inspect:
-                result = cli.inspect_path(
-                    Path("synthetic.XSCR"), script_limit=None, object_limit=None
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(cli, "inspect_xscr", return_value={"kind": "script"}) as inspect:
+            result = cli.inspect_path(
+                Path("synthetic.XSCR"), script_limit=None, object_limit=None
+            )
         inspect.assert_called_once()
         self.assertEqual(result, {"kind": "script"})
 
@@ -71,25 +68,23 @@ class ProjectReaderCliTests(unittest.TestCase):
             root = Path(raw)
             (root / "first.xscr").touch()
             (root / "second.zeia").touch()
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                with patch.object(cli, "inspect_xscr", return_value=script_report), patch.object(
-                    cli, "inspect_archive", return_value=archive_report
-                ):
-                    expected = cli._inspect_directory(
-                        root, script_limit=None, object_limit=None
-                    )
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(cli, "inspect_xscr", return_value=script_report), patch.object(
-                    cli, "inspect_archive", return_value=archive_report
-                ), patch.object(
-                    cli.native_acceleration,
-                    "most_common_string_counts",
-                    wraps=native_acceleration.most_common_string_counts,
-                ) as native_call:
-                    actual = cli._inspect_directory(
-                        root, script_limit=None, object_limit=None
-                    )
-                    self.assertEqual(native_call.call_count, 3)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(cli, "inspect_xscr", return_value=script_report), patch.object(
+                cli, "inspect_archive", return_value=archive_report
+            ):
+                expected = cli._inspect_directory(
+                    root, script_limit=None, object_limit=None
+                )
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(cli, "inspect_xscr", return_value=script_report), patch.object(
+                cli, "inspect_archive", return_value=archive_report
+            ), patch.object(
+                cli.native_acceleration,
+                "most_common_string_counts",
+                wraps=native_acceleration.most_common_string_counts,
+            ) as native_call:
+                actual = cli._inspect_directory(
+                    root, script_limit=None, object_limit=None
+                )
+                self.assertEqual(native_call.call_count, 3)
         self.assertEqual(actual, expected)
         self.assertEqual(actual["file_count"], 2)
         self.assertEqual(actual["command_counts"], expected["command_counts"])

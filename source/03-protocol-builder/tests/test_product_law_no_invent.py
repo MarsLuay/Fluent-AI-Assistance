@@ -8,7 +8,6 @@ import unittest
 from pathlib import Path
 
 import yaml
-
 from fluent_pipeline.generation_workflow import _recipe_step_to_ir
 from fluentcoder.compiler import RenderError
 from fluentcoder.compiler.renderer import Renderer
@@ -20,7 +19,6 @@ from fluentcoder.ir.schema import (
     Mca384EmptyTipsStep,
     Protocol,
 )
-
 
 GENERATION_YAML = (
     Path(__file__).resolve().parents[1]

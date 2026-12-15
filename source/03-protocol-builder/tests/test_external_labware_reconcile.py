@@ -1,5 +1,7 @@
 from fluent_pipeline.external_labware_handoff import build_external_labware_handoff
-from fluent_pipeline.external_labware_reconcile import reconcile_external_labware_outcome
+from fluent_pipeline.external_labware_reconcile import (
+    reconcile_external_labware_outcome,
+)
 
 
 def _handoff(**overrides):

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from .. import xml_compat as ET
 from pathlib import Path
-from typing import Optional, Union
 
+from .. import xml_compat as ET
 from ..catalog.xcmp import _find, _text
 
 
@@ -18,7 +17,7 @@ def normalize_subroutine_path(path: str) -> str:
     return text
 
 
-def subroutine_path_from_xscr(path: Union[Path, str]) -> str:
+def subroutine_path_from_xscr(path: Path | str) -> str:
     """Read ``ObjectSubfolderPath\\ObjectName`` from a subroutine .xscr file."""
     tree = ET.parse(str(path))
     root = tree.getroot()
@@ -38,7 +37,7 @@ class SubroutineRegistry:
     def __init__(self) -> None:
         self._by_path: dict[str, Path] = {}
 
-    def register(self, xscr_path: Union[Path, str]) -> str:
+    def register(self, xscr_path: Path | str) -> str:
         """Register a subroutine .xscr; returns its indexed path key."""
         path = Path(xscr_path)
         key = subroutine_path_from_xscr(path)
@@ -47,7 +46,7 @@ class SubroutineRegistry:
 
     def register_directory(
         self,
-        directory: Union[Path, str],
+        directory: Path | str,
         *,
         pattern: str = "*.xscr",
     ) -> list[str]:
@@ -59,7 +58,7 @@ class SubroutineRegistry:
                 keys.append(self.register(xscr))
         return keys
 
-    def resolve(self, path: str) -> Optional[Path]:
+    def resolve(self, path: str) -> Path | None:
         """Return the .xscr path for a FluentControl subroutine path, or None."""
         key = normalize_subroutine_path(path)
         return self._by_path.get(key)

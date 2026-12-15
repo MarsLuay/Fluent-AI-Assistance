@@ -35,11 +35,15 @@ class DesktopAutomationSetupTests(unittest.TestCase):
                 return "fake-wheelhouse"
 
         wheelhouse = FakeWheelhouse()
-        with mock.patch.object(bootstrap, "ensure_desktop_automation_manifests"):
-            with mock.patch.object(bootstrap, "DESKTOP_AUTOMATION_WHEELHOUSE", wheelhouse):
-                with mock.patch.object(bootstrap, "_desktop_automation_wheelhouse_is_current", return_value=True):
-                    with mock.patch.object(bootstrap, "_run_setup_command", side_effect=fake_run):
-                        bootstrap.install_desktop_automation_dependencies(bootstrap.Path("python"))
+        with (
+            mock.patch.object(bootstrap, "ensure_desktop_automation_manifests"),
+            mock.patch.object(bootstrap, "DESKTOP_AUTOMATION_WHEELHOUSE", wheelhouse),
+            mock.patch.object(
+                bootstrap, "_desktop_automation_wheelhouse_is_current", return_value=True
+            ),
+            mock.patch.object(bootstrap, "_run_setup_command", side_effect=fake_run),
+        ):
+            bootstrap.install_desktop_automation_dependencies(bootstrap.Path("python"))
 
         self.assertEqual(len(commands), 1)
         self.assertIn("--no-index", commands[0])

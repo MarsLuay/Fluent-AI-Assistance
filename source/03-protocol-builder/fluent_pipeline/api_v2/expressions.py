@@ -47,7 +47,7 @@ def run_expression_checks(
         label = check.label or check.expression
         try:
             actual = str(resolve(check.expression) or "")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # resolver errors become expression check results
             results.append(
                 ExpressionCheckResult(
                     expression=check.expression,

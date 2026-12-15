@@ -7,8 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.api_v2_subroutine_validate as subroutine_validate
-import fluent_pipeline.subroutine_dependencies as subroutine_dependencies
-from tecan_common import native_acceleration
+from fluent_pipeline import subroutine_dependencies
 from fluent_pipeline.api_v2_subroutine_validate import (
     extract_subroutine_path,
     load_runtime_script_inventory,
@@ -17,6 +16,7 @@ from fluent_pipeline.api_v2_subroutine_validate import (
     validate_subroutine_fields,
     validate_subroutines_after_load,
 )
+from tecan_common import native_acceleration
 
 
 @dataclass
@@ -40,14 +40,15 @@ class ApiV2SubroutineValidateTests(unittest.TestCase):
         tag = "{urn:example}Reference"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = subroutine_validate._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                subroutine_validate,
-                "_native_xml_local_name",
-                wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = subroutine_validate._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            subroutine_validate,
+            "_native_xml_local_name",
+            wraps=native_acceleration.xml_local_name,
+        ) as native_call:
+            actual = subroutine_validate._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "Reference")
 
@@ -92,22 +93,23 @@ class ApiV2SubroutineValidateTests(unittest.TestCase):
                 root, "Reference"
             )
             expected_text = subroutine_dependencies._first_text(root, "TypeId")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                subroutine_dependencies,
-                "_native_xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as elements_call, patch.object(
-                subroutine_dependencies,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as first_call:
-                actual_refs = subroutine_dependencies._elements_by_local_name(
-                    root, "Reference"
-                )
-                actual_text = subroutine_dependencies._first_text(root, "TypeId")
-                self.assertEqual(elements_call.call_count, 1)
-                self.assertEqual(first_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            subroutine_dependencies,
+            "_native_xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as elements_call, patch.object(
+            subroutine_dependencies,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as first_call:
+            actual_refs = subroutine_dependencies._elements_by_local_name(
+                root, "Reference"
+            )
+            actual_text = subroutine_dependencies._first_text(root, "TypeId")
+            self.assertEqual(elements_call.call_count, 1)
+            self.assertEqual(first_call.call_count, 1)
         self.assertEqual(actual_refs, expected_refs)
         self.assertEqual(actual_refs, [root[0], root[1]])
         self.assertEqual(actual_text, expected_text)
@@ -177,14 +179,15 @@ class ApiV2SubroutineValidateTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = extract_subroutine_path(command)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                subroutine_validate,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_call:
-                actual = extract_subroutine_path(command)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            subroutine_validate,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as native_call:
+            actual = extract_subroutine_path(command)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "Folder\\First")
 

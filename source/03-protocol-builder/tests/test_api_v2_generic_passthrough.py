@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import unittest
-from fluent_pipeline import xml_compat as ET
 
+from fluent_pipeline import xml_compat as ET
 from fluent_pipeline.api_v2.commands import GenericCommand, command_to_xml
 from fluent_pipeline.api_v2.generic_passthrough import (
     stepped_command_from_xscr,
     uses_generic_command_passthrough,
     validate_generic_passthrough_execute_xml,
 )
-
 
 _PASSTHROUGH_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <VxData>

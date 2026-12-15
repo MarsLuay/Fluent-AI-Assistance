@@ -6,9 +6,13 @@ import zipfile
 from pathlib import Path
 
 import fluent_pipeline.project_context as pc
-from fluent_pipeline.protocol_ir import protocol_ir_from_gwl, protocol_ir_from_python, protocol_ir_from_xscr
-from fluent_pipeline.protocol_ir import render_python_draft, render_recreate_markdown
-
+from fluent_pipeline.protocol_ir import (
+    protocol_ir_from_gwl,
+    protocol_ir_from_python,
+    protocol_ir_from_xscr,
+    render_python_draft,
+    render_recreate_markdown,
+)
 
 LIQUID_HANDLING = {"aspirate", "dispense", "liha_aspirate", "liha_dispense", "mca384_mix", "liha_mix"}
 

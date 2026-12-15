@@ -7,7 +7,6 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
-
 from fluentcoder.catalog.catalog import resolve_by_name
 from fluentcoder.catalog.indexer import build_index
 from fluentcoder.catalog.paths import install_path_key

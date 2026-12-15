@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
-from . import xml_compat as ET
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
+from . import xml_compat as ET
 from .initialization_worktables import _norm, _workspace_by_name, workspace_catalog
 from .request_spec import recipe_subroutine_name
 
@@ -94,9 +95,7 @@ def subroutine_needs_tube_prep(
     base = str(name or "").strip().rsplit("\\", 1)[-1]
     if CAPBC_SUBROUTINE_PATTERN.search(base):
         return True
-    if re.search(r"ScanTubes", base, re.IGNORECASE):
-        return True
-    return False
+    return bool(re.search(r"ScanTubes", base, re.IGNORECASE))
 
 
 def is_tube_prep_schema_name(name: str) -> bool:

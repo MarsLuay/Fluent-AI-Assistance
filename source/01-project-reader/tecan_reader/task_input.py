@@ -15,17 +15,23 @@ from typing import Any
 from tecan_common import xml_compat as ET
 from tecan_common.native_acceleration import (
     any_ascii_casefold_in,
-    ascii_casefold_trim as _native_ascii_casefold_trim,
-    delimited_row_fields,
-    delimited_text_rows,
     casefold_alias_values,
     collapse_ascii_whitespace,
+    delimited_row_fields,
+    delimited_text_rows,
     merge_unique_string_groups,
     sort_string_keys,
     sorted_unique_strings,
-    xml_attribute_name_values as _native_xml_attribute_name_values,
-    xml_direct_record_children as _native_xml_direct_record_children,
     xml_elements_by_folded_name_with_children,
+)
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
+    xml_attribute_name_values as _native_xml_attribute_name_values,
+)
+from tecan_common.native_acceleration import (
+    xml_direct_record_children as _native_xml_direct_record_children,
 )
 from tecan_common.xml_helpers import local_name
 

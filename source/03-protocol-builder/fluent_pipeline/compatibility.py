@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import os
 import platform
 import re
 import subprocess
 import tomllib
-from . import xml_compat as ET
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,8 +15,8 @@ from tecan_common.native_acceleration import (
     collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
 )
 
+from . import xml_compat as ET
 from .config import TECAN_AI_DIR
-
 
 SOURCE_MANUAL = "https://www.tecan.com/knowledge-portal/fluentcontrol-software-manual"
 SOURCE_WINDOWS_COMPATIBILITY = (
@@ -232,7 +230,7 @@ def build_compatibility_report(
             for item in selected
         ]
 
-    generated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    generated_at = datetime.now(UTC).isoformat(timespec="seconds")
     return {
         "schema_version": "tecan.fluent_compatibility_matrix.v2",
         "generated_at": generated_at,
@@ -270,8 +268,8 @@ def render_compatibility_markdown(report: dict[str, Any]) -> str:
         "",
         "## Matrix",
         "",
-        "| FluentControl | Build | Manual | Connector | Connector version | "
-        "SiLA/API compatibility | Windows environment | Tested? | Status | Confidence |",
+        ("| FluentControl | Build | Manual | Connector | Connector version | "
+        "SiLA/API compatibility | Windows environment | Tested? | Status | Confidence |"),
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for row in report["rows"]:

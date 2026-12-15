@@ -4,7 +4,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-import fluent_pipeline.api_v2.runtime_session as runtime_session
+from fluent_pipeline.api_v2 import runtime_session
 from tecan_common import native_acceleration
 
 
@@ -28,37 +28,39 @@ class RuntimeSessionIdentityTests(unittest.TestCase):
             ]
         self.assertEqual(disabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                runtime_session,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [
-                    runtime_session.validate_method_in_inventory(
-                        method,
-                        runnable_methods=runnable,
-                        maintenance_methods=maintenance,
-                    )
-                    for method in methods
-                ]
-                self.assertGreater(native_call.call_count, 0)
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            runtime_session,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            enabled = [
+                runtime_session.validate_method_in_inventory(
+                    method,
+                    runnable_methods=runnable,
+                    maintenance_methods=maintenance,
+                )
+                for method in methods
+            ]
+            self.assertGreater(native_call.call_count, 0)
         self.assertEqual(enabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                runtime_session,
-                "_native_ascii_casefold_trim",
-                return_value=None,
-            ):
-                fallback = [
-                    runtime_session.validate_method_in_inventory(
-                        method,
-                        runnable_methods=runnable,
-                        maintenance_methods=maintenance,
-                    )
-                    for method in methods
-                ]
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            runtime_session,
+            "_native_ascii_casefold_trim",
+            return_value=None,
+        ):
+            fallback = [
+                runtime_session.validate_method_in_inventory(
+                    method,
+                    runnable_methods=runnable,
+                    maintenance_methods=maintenance,
+                )
+                for method in methods
+            ]
         self.assertEqual(fallback, expected)
 
     def test_method_inventory_uses_native_ascii_and_python_unicode_fallback(self) -> None:
@@ -78,23 +80,25 @@ class RuntimeSessionIdentityTests(unittest.TestCase):
             disabled = runtime_session.partition_method_inventory(runnable, maintenance)
         self.assertEqual(disabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                runtime_session,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = runtime_session.partition_method_inventory(runnable, maintenance)
-                self.assertEqual(native_call.call_count, 10)
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            runtime_session,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            enabled = runtime_session.partition_method_inventory(runnable, maintenance)
+            self.assertEqual(native_call.call_count, 10)
         self.assertEqual(enabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                runtime_session,
-                "_native_ascii_casefold_trim",
-                return_value=None,
-            ):
-                fallback = runtime_session.partition_method_inventory(runnable, maintenance)
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            runtime_session,
+            "_native_ascii_casefold_trim",
+            return_value=None,
+        ):
+            fallback = runtime_session.partition_method_inventory(runnable, maintenance)
         self.assertEqual(fallback, expected)
 
     def test_identity_match_uses_native_ascii_and_python_unicode_fallback(self) -> None:
@@ -126,35 +130,37 @@ class RuntimeSessionIdentityTests(unittest.TestCase):
             bool(str(configured or "").strip() and str(observed or "").strip())
             for configured, observed, _ in cases
         )
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                runtime_session,
-                "_native_ascii_casefold_equals",
-                wraps=native_acceleration.ascii_casefold_equals,
-            ) as native_call:
-                enabled = [
-                    runtime_session.record_session_identity(
-                        configured_username=configured,
-                        observed_username=observed,
-                    )
-                    for configured, observed, _ in cases
-                ]
-                self.assertEqual(native_call.call_count, native_eligible_count)
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            runtime_session,
+            "_native_ascii_casefold_equals",
+            wraps=native_acceleration.ascii_casefold_equals,
+        ) as native_call:
+            enabled = [
+                runtime_session.record_session_identity(
+                    configured_username=configured,
+                    observed_username=observed,
+                )
+                for configured, observed, _ in cases
+            ]
+            self.assertEqual(native_call.call_count, native_eligible_count)
         self.assertEqual([record["login_verified"] for record in enabled], expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                runtime_session,
-                "_native_ascii_casefold_equals",
-                return_value=None,
-            ):
-                fallback = [
-                    runtime_session.record_session_identity(
-                        configured_username=configured,
-                        observed_username=observed,
-                    )
-                    for configured, observed, _ in cases
-                ]
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            runtime_session,
+            "_native_ascii_casefold_equals",
+            return_value=None,
+        ):
+            fallback = [
+                runtime_session.record_session_identity(
+                    configured_username=configured,
+                    observed_username=observed,
+                )
+                for configured, observed, _ in cases
+            ]
         self.assertEqual([record["login_verified"] for record in fallback], expected)
 
 

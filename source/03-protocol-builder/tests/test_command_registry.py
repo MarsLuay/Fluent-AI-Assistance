@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
+import tecan_common.command_registry as shared_command_registry
 from fluent_pipeline.command_registry import (
     command_registry_path,
     command_registry_resource,
@@ -20,12 +20,12 @@ from fluent_pipeline.command_registry import (
     registry_fluentcontrol_name_metadata,
     registry_fluentcontrol_name_source,
     registry_manual_step,
-    registry_requires,
     registry_pattern_type,
+    registry_requires,
     source_command_registry_path,
     validate_command_registry_name_provenance,
 )
-import tecan_common.command_registry as shared_command_registry
+from tecan_common import native_acceleration
 
 
 class CommandRegistryTests(unittest.TestCase):
@@ -53,17 +53,16 @@ class CommandRegistryTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["commanddatav2", "a09", "strae", "id", "", ""])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                shared_command_registry, "_native_ascii_lower", return_value=None
-            ), patch.object(
-                shared_command_registry,
-                "_native_ascii_lower_alnum_compact",
-                return_value=None,
-            ):
-                forced_fallback = [
-                    shared_command_registry._normalize_key(value) for value in values
-                ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            shared_command_registry, "_native_ascii_lower", return_value=None
+        ), patch.object(
+            shared_command_registry,
+            "_native_ascii_lower_alnum_compact",
+            return_value=None,
+        ):
+            forced_fallback = [
+                shared_command_registry._normalize_key(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_lookup_keys_use_batched_native_normalization_with_unicode_fallback(self):
@@ -82,14 +81,13 @@ class CommandRegistryTests(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [shared_command_registry.lookup_keys(value) for value in values]
         shared_command_registry._lookup_keys_for_text.cache_clear()
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                shared_command_registry,
-                "_native_registry_lookup_keys",
-                wraps=native_acceleration.registry_lookup_keys,
-            ) as native_call:
-                actual = [shared_command_registry.lookup_keys(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            shared_command_registry,
+            "_native_registry_lookup_keys",
+            wraps=native_acceleration.registry_lookup_keys,
+        ) as native_call:
+            actual = [shared_command_registry.lookup_keys(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(actual[1], ["a09"])
         self.assertEqual(actual[3], [""])
@@ -107,29 +105,27 @@ class CommandRegistryTests(unittest.TestCase):
             ]
         self.assertEqual(expected, ["last", "unicode", None])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                shared_command_registry,
-                "_native_ascii_lower",
-                wraps=native_acceleration.ascii_lower,
-            ) as native_lower:
-                actual = [
-                    shared_command_registry._first_field(fields, [name])
-                    for name in names
-                ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            shared_command_registry,
+            "_native_ascii_lower",
+            wraps=native_acceleration.ascii_lower,
+        ) as native_lower:
+            actual = [
+                shared_command_registry._first_field(fields, [name])
+                for name in names
+            ]
             self.assertEqual(native_lower.call_count, 12)
             native_lower.assert_any_call("Straße")
             native_lower.assert_any_call("STRAẞE")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                shared_command_registry, "_native_ascii_lower", return_value=None
-            ):
-                forced_fallback = [
-                    shared_command_registry._first_field(fields, [name])
-                    for name in names
-                ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            shared_command_registry, "_native_ascii_lower", return_value=None
+        ):
+            forced_fallback = [
+                shared_command_registry._first_field(fields, [name])
+                for name in names
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_template_values_use_native_batch_with_compatible_fallback(self):
@@ -152,14 +148,13 @@ class CommandRegistryTests(unittest.TestCase):
         }
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = shared_command_registry._template_values(entry, fields)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                shared_command_registry,
-                "_native_registry_template_values",
-                wraps=native_acceleration.registry_template_values,
-            ) as native_call:
-                actual = shared_command_registry._template_values(entry, fields)
-                native_call.assert_called_once_with(fields, entry["field_aliases"])
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            shared_command_registry,
+            "_native_registry_template_values",
+            wraps=native_acceleration.registry_template_values,
+        ) as native_call:
+            actual = shared_command_registry._template_values(entry, fields)
+            native_call.assert_called_once_with(fields, entry["field_aliases"])
         self.assertEqual(actual, expected)
         self.assertEqual(actual["labware"], "last")
         self.assertEqual(actual["sample"], " Sample ")

@@ -18,14 +18,19 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Optional
 
 from tecan_common.native_acceleration import (
     catalog_content_fingerprints as _native_catalog_content_fingerprints,
+)
+from tecan_common.native_acceleration import (
     catalog_source_paths as _native_catalog_source_paths,
+)
+from tecan_common.native_acceleration import (
     catalog_stat_fingerprint as _native_catalog_stat_fingerprint,
+)
+from tecan_common.native_acceleration import (
     source_content_fingerprint as _native_source_content_fingerprint,
 )
 from tecan_common.performance import (
@@ -35,8 +40,8 @@ from tecan_common.performance import (
 )
 
 from .catalog import open_index
-from .paths import index_db_path_default, install_path_key
 from .inference import component_taxonomy, infer_category
+from .paths import index_db_path_default, install_path_key
 from .xcmp import load_xcmp, load_xsit, load_xwsp
 
 DEFAULT_INSTALL_PATH = Path(r"C:\ProgramData\Tecan\VisionX\Database")
@@ -53,7 +58,7 @@ def install_path_default() -> Path:
 
 
 def _index_all_connectors_enabled(
-    include_all_connectors: Optional[bool] = None,
+    include_all_connectors: bool | None = None,
 ) -> bool:
     """True when the full ``Connectors/*.xcon`` tree should be walked."""
     if include_all_connectors is not None:
@@ -66,10 +71,10 @@ def _index_all_connectors_enabled(
 
 
 def build_index(
-    install_path: Optional[Path | str] = None,
-    db_path: Optional[Path | str] = None,
+    install_path: Path | str | None = None,
+    db_path: Path | str | None = None,
     *,
-    include_all_connectors: Optional[bool] = None,
+    include_all_connectors: bool | None = None,
 ) -> dict[str, int]:
     """Walk the install, parse, infer, write rows. Returns row counts.
 
@@ -157,13 +162,12 @@ def build_index(
                 cached
                 and cached["source_fingerprint"] == content_fp
                 and cached["entity_table"] == "components"
-            ):
-                if cached["entity_key"] in existing_components:
-                    continue
+            ) and cached["entity_key"] in existing_components:
+                continue
 
             try:
                 comp = load_xcmp(path)
-            except Exception:
+            except Exception:  # noqa: BLE001, S112  # malformed catalog input is skipped during indexing
                 continue
             category = infer_category(comp)
 
@@ -247,13 +251,12 @@ def build_index(
                     cached
                     and cached["source_fingerprint"] == content_fp
                     and cached["entity_table"] == "workspaces"
-                ):
-                    if cached["entity_key"] in indexed_ws_guids:
-                        continue
+                ) and cached["entity_key"] in indexed_ws_guids:
+                    continue
 
                 try:
                     ws = load_xwsp(path)
-                except Exception:
+                except Exception:  # noqa: BLE001, S112  # malformed catalog input is skipped during indexing
                     continue
                 workspaces_to_insert.append(
                     (install_key, ws.guid, ws.name, str(ws.file_path))
@@ -322,9 +325,8 @@ def build_index(
                     cached
                     and cached["source_fingerprint"] == content_fp
                     and cached["entity_table"] == "sites"
-                ):
-                    if cached["entity_key"] in existing_site_guids:
-                        continue
+                ) and cached["entity_key"] in existing_site_guids:
+                    continue
 
                 sites_to_insert.append((install_key, guid, str(path)))
                 sites_sources_to_insert.append(
@@ -406,13 +408,12 @@ def build_index(
                     cached
                     and cached["source_fingerprint"] == content_fp
                     and cached["entity_table"] == "liquid_classes"
-                ):
-                    if cached["entity_key"] in known_liquid_classes:
-                        continue
+                ) and cached["entity_key"] in known_liquid_classes:
+                    continue
 
                 try:
                     lc = load_xlqc(path)
-                except Exception:
+                except Exception:  # noqa: BLE001, S112  # malformed catalog input is skipped during indexing
                     continue
                 liquid_classes_to_insert.append(
                     (
@@ -462,7 +463,7 @@ def build_index(
                 str(install),
                 install_key,
                 stat_fingerprint,
-                datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                datetime.now(UTC).isoformat(timespec="seconds"),
             ),
         )
         conn.commit()
@@ -475,8 +476,8 @@ def build_index(
 def index_connector_paths(
     paths: list[Path | str],
     *,
-    install_path: Optional[Path | str] = None,
-    db_path: Optional[Path | str] = None,
+    install_path: Path | str | None = None,
+    db_path: Path | str | None = None,
 ) -> int:
     """Parse and upsert explicit ``.xcon`` paths into the connectors table.
 
@@ -497,7 +498,7 @@ def index_connector_paths(
                 continue
             try:
                 connector = load_xcon(path)
-            except Exception:
+            except Exception:  # noqa: BLE001, S112  # malformed catalog input is skipped during indexing
                 continue
             try:
                 rel = _relative_install_path(path, install)
@@ -558,15 +559,14 @@ def _index_connector_file(
         cached
         and cached["source_fingerprint"] == content_fp
         and cached["entity_table"] == "connectors"
-    ):
-        if conn.execute(
-            "SELECT 1 FROM connectors WHERE install_key = ? AND guid = ?",
-            (install_key, cached["entity_key"]),
-        ).fetchone():
-            return
+    ) and conn.execute(
+        "SELECT 1 FROM connectors WHERE install_key = ? AND guid = ?",
+        (install_key, cached["entity_key"]),
+    ).fetchone():
+        return
     try:
         connector = load_xcon(path)
-    except Exception:
+    except Exception:  # noqa: BLE001  # optional catalog input/query failure yields no index data
         return
     conn.execute(
         """INSERT OR REPLACE INTO connectors
@@ -608,7 +608,7 @@ def _index_site_referenced_connectors(
     for path in sorted(sites_dir.glob("*.xsit"), key=lambda item: item.as_posix()):
         try:
             site = load_xsit(path)
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # malformed catalog input is skipped during indexing
             continue
         connector_guids.update(site.connector_guids)
 
@@ -650,7 +650,7 @@ def _index_all_connectors(
         )
 
 
-def _component_grid(comp) -> tuple[Optional[int], Optional[int]]:
+def _component_grid(comp) -> tuple[int | None, int | None]:
     """Pick the most useful (rows, cols) grid for a component.
 
     For pipettable labware (plates, tip boxes), use the well grid.
@@ -750,7 +750,7 @@ def _load_indexed_sources(conn, install_key: str) -> dict[str, dict[str, str]]:
             "FROM indexed_sources WHERE install_key = ?",
             (install_key,),
         ).fetchall()
-    except Exception:
+    except Exception:  # noqa: BLE001  # unavailable install metadata yields no cached index
         return {}
     return {
         str(row["relative_path"]): {
@@ -863,10 +863,10 @@ def _install_fingerprint(install: Path) -> str:
 
 
 def fingerprint_matches(
-    install_path: Optional[Path | str] = None,
-    db_path: Optional[Path | str] = None,
+    install_path: Path | str | None = None,
+    db_path: Path | str | None = None,
     *,
-    include_all_connectors: Optional[bool] = None,
+    include_all_connectors: bool | None = None,
 ) -> bool:
     """True iff the on-disk install fingerprint matches the indexed one."""
     from .catalog import install_info  # local import to avoid cycles

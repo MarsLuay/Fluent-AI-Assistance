@@ -9,7 +9,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
 import fluent_pipeline.target_datastore as target_datastore_module
 from fluent_pipeline.target_datastore import (
     TARGET_DATASTORE_SCHEMA_VERSION,
@@ -18,6 +17,7 @@ from fluent_pipeline.target_datastore import (
     load_target_datastore_profile,
     write_target_datastore_profile,
 )
+from tecan_common import native_acceleration
 
 
 def _write_object(root: Path, suffix: str, guid: str, name: str, folder: str = "") -> None:

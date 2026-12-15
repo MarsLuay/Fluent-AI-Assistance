@@ -2,25 +2,47 @@
 
 from __future__ import annotations
 
+import re
+import zipfile
 from contextlib import nullcontext
 from dataclasses import dataclass
-import re
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
-import zipfile
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_lower_required as _native_ascii_lower,
+)
+from tecan_common.native_acceleration import (
     collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
+)
+from tecan_common.native_acceleration import (
     count_string_groups as _native_count_string_groups,
+)
+from tecan_common.native_acceleration import (
     count_xscr_object_type_attributes as _native_count_xscr_object_type_attributes,
+)
+from tecan_common.native_acceleration import (
     extract_data_store_versions as _native_extract_data_store_versions,
+)
+from tecan_common.native_acceleration import (
     has_gwl_record_prefix as _native_has_gwl_record_prefix,
+)
+from tecan_common.native_acceleration import (
     has_visionx_namespace as _native_has_visionx_namespace,
-    zeia_object_kind_from_suffix as _native_zeia_object_kind_from_suffix,
+)
+from tecan_common.native_acceleration import (
     xml_regex_first_value as _native_xml_regex_first_value,
+)
+from tecan_common.native_acceleration import (
     xml_unknown_text_fields as _native_xml_unknown_text_fields,
+)
+from tecan_common.native_acceleration import (
+    zeia_object_kind_from_suffix as _native_zeia_object_kind_from_suffix,
+)
+from tecan_common.native_acceleration import (
     zeia_xml_structural_flags as _native_zeia_xml_structural_flags,
 )
 from tecan_common.performance import (
@@ -55,8 +77,8 @@ from .project_model import (
     derive_base_worktable_identity,
     normalize_record,
 )
-from .script import inspect_xscr_text
 from .scheduler import inspect_scheduler_text, is_scheduler_artifact
+from .script import inspect_xscr_text
 from .task_input import inspect_twl_text
 from .xmlobj import inspect_xml_object_text
 
@@ -107,7 +129,7 @@ class DetectionResult:
     def selected(self) -> AdapterMatch | None:
         if self.status != "supported" or not self.matches:
             return None
-        return sorted(self.matches, key=lambda item: (-item.confidence, item.adapter_id))[0]
+        return min(self.matches, key=lambda item: (-item.confidence, item.adapter_id))
 
     def to_dict(self) -> dict[str, Any]:
         selected = self.selected
@@ -501,7 +523,8 @@ def ingest_zeia(
                         )
                     except (OSError, zipfile.BadZipFile):
                         raise
-                    except Exception as exc:
+                    # Collect arbitrary parser failures per member; do not abort the archive.
+                    except Exception as exc:  # noqa: BLE001
                         errors.append(
                             _parse_error(entry, exc, suffix=suffix, parser="xscr", archive_path=archive_path)
                         )
@@ -517,7 +540,8 @@ def ingest_zeia(
                         )
                     except (OSError, zipfile.BadZipFile):
                         raise
-                    except Exception as exc:
+                    # Collect arbitrary parser failures per member; do not abort the archive.
+                    except Exception as exc:  # noqa: BLE001
                         errors.append(
                             _parse_error(entry, exc, suffix=suffix, parser="twl", archive_path=archive_path)
                         )
@@ -536,7 +560,8 @@ def ingest_zeia(
                         )
                     except (OSError, zipfile.BadZipFile):
                         raise
-                    except Exception as exc:
+                    # Collect arbitrary parser failures per member; do not abort the archive.
+                    except Exception as exc:  # noqa: BLE001
                         errors.append(
                             _parse_error(entry, exc, suffix=suffix, parser="gwl", archive_path=archive_path)
                         )
@@ -574,7 +599,8 @@ def ingest_zeia(
                             errors.append(diagnostic)
                     except (OSError, zipfile.BadZipFile):
                         raise
-                    except Exception as exc:
+                    # Collect arbitrary parser failures per member; do not abort the archive.
+                    except Exception as exc:  # noqa: BLE001
                         # Preserve every failed member as a classified diagnostic;
                         # completeness and readiness decide whether it is blocking.
                         errors.append(

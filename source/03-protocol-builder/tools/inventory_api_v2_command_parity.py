@@ -8,7 +8,10 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 
-from fluent_pipeline.api_v2.commands import API_V2_COMMAND_TYPES, XSCR_COMMAND_ID_TO_API_V2
+from fluent_pipeline.api_v2.commands import (
+    API_V2_COMMAND_TYPES,
+    XSCR_COMMAND_ID_TO_API_V2,
+)
 from fluent_pipeline.command_registry import load_command_registry
 
 

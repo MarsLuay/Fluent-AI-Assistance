@@ -16,15 +16,15 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-import fluentcoder.catalog as catalog_package  # noqa: E402
-from fluentcoder.catalog import (  # noqa: E402
+import fluentcoder.catalog as catalog_package
+from fluentcoder.catalog import (
     ensure_index,
     fingerprint_matches,
     index_exists,
     install_path_default,
     open_index,
 )
-from fluentcoder.catalog.paths import index_db_path_default  # noqa: E402
+from fluentcoder.catalog.paths import index_db_path_default
 
 _SYNTHETIC_INSTALL = (
     Path(__file__).resolve().parent / "fixtures" / "synthetic_catalog" / "install"

@@ -79,7 +79,7 @@ PROVENANCE_BY_COMMAND_ID: dict[str, tuple[str, str]] = {
 def enrich_registry(payload: dict[str, Any]) -> dict[str, Any]:
     commands = payload.get("commands")
     if not isinstance(commands, dict):
-        raise ValueError("command_registry.json must contain a commands object")
+        raise TypeError("command_registry.json must contain a commands object")
 
     missing: list[str] = []
     for command_id, entry in commands.items():

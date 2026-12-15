@@ -4,8 +4,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.template_library as template_library_module
-from tecan_common import native_acceleration
-from fluent_pipeline.protocol_ir import CANONICAL_IR_VERSION, render_python_draft, render_recreate_markdown
+from fluent_pipeline.protocol_ir import (
+    CANONICAL_IR_VERSION,
+    render_python_draft,
+    render_recreate_markdown,
+)
 from fluent_pipeline.protocol_ir_schema import validate_protocol_ir_document
 from fluent_pipeline.request_spec import load_request_spec
 from fluent_pipeline.template_library import (
@@ -16,7 +19,7 @@ from fluent_pipeline.template_library import (
     template_info,
     template_path,
 )
-
+from tecan_common import native_acceleration
 
 EXPECTED_TEMPLATES = {
     "plate_transfer",

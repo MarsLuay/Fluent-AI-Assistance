@@ -6,7 +6,13 @@ from tecan_common.native_acceleration import (
     ascii_collapse_casefold_whitespace as _native_ascii_collapse_casefold_whitespace,
 )
 
-from .config import PROJECT_DIR, READY_TO_IMPORT_DIR, REPO_ROOT, SHARED_TEMP_DIR, fluentcoder_python
+from .config import (
+    PROJECT_DIR,
+    READY_TO_IMPORT_DIR,
+    REPO_ROOT,
+    SHARED_TEMP_DIR,
+    fluentcoder_python,
+)
 
 AGENT_BRIEF_MODES = (
     "install",
@@ -230,8 +236,8 @@ def _brief_new_script() -> str:
             "- Lab names/worktables/labware/LCs come from user ZEIA only (lab-agnostic)",
             "- Do not invent FluentControl params or deck geometry",
             "- Prefer MCP tools or CLI: python -m fluent_pipeline.cli ...",
-            f"- Artifacts only under {READY_TO_IMPORT_DIR}/<project>/temp_files/ "
-            f"(shared tooling under {SHARED_TEMP_DIR}/)",
+            (f"- Artifacts only under {READY_TO_IMPORT_DIR}/<project>/temp_files/ "
+            f"(shared tooling under {SHARED_TEMP_DIR}/)"),
             "",
             "STEPS:",
             "0. bootstrap-status / fluent_bootstrap_status  # honor blocked_tools",

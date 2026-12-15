@@ -1,4 +1,6 @@
-from fluent_pipeline.external_labware_handoff_validation import assess_generated_handoffs
+from fluent_pipeline.external_labware_handoff_validation import (
+    assess_generated_handoffs,
+)
 
 
 def test_both_sides_are_accepted_and_fingerprinted():

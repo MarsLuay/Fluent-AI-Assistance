@@ -3,10 +3,33 @@
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 from pathlib import Path
 from typing import Any
+
+from tecan_common.native_acceleration import (
+    append_unique_ascii_string as _native_append_unique_ascii_string,
+)
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
+    pattern_collect_specifications as _native_pattern_collect_specifications,
+)
+from tecan_common.native_acceleration import (
+    pattern_join_summary as _native_pattern_join_summary,
+)
+from tecan_common.native_acceleration import (
+    pattern_liquid_step as _native_pattern_liquid_step,
+)
+from tecan_common.native_acceleration import (
+    pattern_windows as _native_pattern_windows,
+)
+from tecan_common.performance import (
+    finish_performance_marker,
+    performance_marker,
+    start_performance_marker,
+)
 
 from .command_registry import registry_manual_step, registry_pattern_type
 from .common import (
@@ -15,19 +38,6 @@ from .common import (
     _sql_identifier_is_valid,
     fast_json_dumps,
     to_jsonable,
-)
-from tecan_common.native_acceleration import (
-    append_unique_ascii_string as _native_append_unique_ascii_string,
-    ascii_casefold_trim as _native_ascii_casefold_trim,
-    pattern_join_summary as _native_pattern_join_summary,
-    pattern_collect_specifications as _native_pattern_collect_specifications,
-    pattern_liquid_step as _native_pattern_liquid_step,
-    pattern_windows as _native_pattern_windows,
-)
-from tecan_common.performance import (
-    finish_performance_marker,
-    performance_marker,
-    start_performance_marker,
 )
 from .project_index import DEFAULT_INDEX_PATH
 

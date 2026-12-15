@@ -1,18 +1,18 @@
 from __future__ import annotations
 
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
 import tecan_reader.full_export_readiness as readiness_module
+from tecan_common import native_acceleration
+from tecan_reader.diagnostics import DiagnosticCode
 from tecan_reader.full_export_readiness import (
     ReadinessStatus,
     UnresolvedReference,
     resolve_full_export_readiness,
 )
-from tecan_reader.diagnostics import DiagnosticCode
 from tecan_reader.project_model import CanonicalProjectModel
 
 
@@ -134,25 +134,23 @@ class FullExportReadinessTests(unittest.TestCase):
                 "DEPENDENCY_UNRESOLVED",
             )
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_case_insensitive_substring_match_values_required",
-                return_value=None,
-            ):
-                expected = [
-                    readiness_module._unresolved_diagnostic(item) for item in items
-                ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_case_insensitive_substring_match_values",
-                wraps=(
-                    native_acceleration._native.ascii_case_insensitive_substring_match_values
-                ),
-            ) as rust_call:
-                actual = [readiness_module._unresolved_diagnostic(item) for item in items]
-                self.assertEqual(rust_call.call_count, 2)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_case_insensitive_substring_match_values_required",
+            return_value=None,
+        ):
+            expected = [
+                readiness_module._unresolved_diagnostic(item) for item in items
+            ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ascii_case_insensitive_substring_match_values",
+            wraps=(
+                native_acceleration._native.ascii_case_insensitive_substring_match_values
+            ),
+        ) as rust_call:
+            actual = [readiness_module._unresolved_diagnostic(item) for item in items]
+            self.assertEqual(rust_call.call_count, 2)
         self.assertEqual(actual, expected)
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(
@@ -243,25 +241,23 @@ class FullExportReadinessTests(unittest.TestCase):
                 "functional_group": "Σςσ",
             },
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                readiness_module.native_acceleration,
-                "project_record_fingerprint_required",
-                return_value=None,
-            ):
-                expected = [
-                    readiness_module._record_fingerprint(record) for record in records
-                ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "project_record_fingerprint",
-                wraps=native_acceleration._native.project_record_fingerprint,
-            ) as rust_call:
-                actual = [
-                    readiness_module._record_fingerprint(record) for record in records
-                ]
-                self.assertEqual(rust_call.call_count, len(records))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            readiness_module.native_acceleration,
+            "project_record_fingerprint_required",
+            return_value=None,
+        ):
+            expected = [
+                readiness_module._record_fingerprint(record) for record in records
+            ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "project_record_fingerprint",
+            wraps=native_acceleration._native.project_record_fingerprint,
+        ) as rust_call:
+            actual = [
+                readiness_module._record_fingerprint(record) for record in records
+            ]
+            self.assertEqual(rust_call.call_count, len(records))
         self.assertEqual(actual, expected)
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(
@@ -287,28 +283,26 @@ class FullExportReadinessTests(unittest.TestCase):
             {"functional_group": {"custom": "value"}},
             {"object_name": "\ud800"},
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                readiness_module.native_acceleration,
-                "project_record_fingerprint_required",
-                return_value=None,
-            ):
-                expected = [
-                    readiness_module._record_fingerprint(record) for record in records
-                ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            readiness_module.native_acceleration,
+            "project_record_fingerprint_required",
+            return_value=None,
+        ):
+            expected = [
+                readiness_module._record_fingerprint(record) for record in records
+            ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             for record in records:
                 self.assertIsNone(native_acceleration.project_record_fingerprint(record))
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "project_record_fingerprint",
-                wraps=native_acceleration._native.project_record_fingerprint,
-            ) as rust_call:
-                actual = [
-                    readiness_module._record_fingerprint(record) for record in records
-                ]
-                self.assertEqual(rust_call.call_count, len(records))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "project_record_fingerprint",
+            wraps=native_acceleration._native.project_record_fingerprint,
+        ) as rust_call:
+            actual = [
+                readiness_module._record_fingerprint(record) for record in records
+            ]
+            self.assertEqual(rust_call.call_count, len(records))
         self.assertEqual(actual, expected)
 
     def test_casefold_text_uses_rust_with_exact_python_fallback(self) -> None:
@@ -321,19 +315,17 @@ class FullExportReadinessTests(unittest.TestCase):
             pass
 
         values = ["Workspace", "Straße", " Name ", StringSubclass("Label")]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ascii_casefold_trim_required", return_value=None
-            ):
-                expected = [readiness_module._casefold_text(value) for value in values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_casefold_trim",
-                wraps=native_acceleration._native.ascii_casefold_trim,
-            ) as rust_call:
-                actual = [readiness_module._casefold_text(value) for value in values]
-                rust_call.assert_called_once_with("Workspace")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ascii_casefold_trim_required", return_value=None
+        ):
+            expected = [readiness_module._casefold_text(value) for value in values]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ascii_casefold_trim",
+            wraps=native_acceleration._native.ascii_casefold_trim,
+        ) as rust_call:
+            actual = [readiness_module._casefold_text(value) for value in values]
+            rust_call.assert_called_once_with("Workspace")
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["workspace", "strasse", " name ", "label"])
 
@@ -382,19 +374,17 @@ class FullExportReadinessTests(unittest.TestCase):
                 objects=[_object("workspace", "Straße", "workspace-guid")],
             ),
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ascii_casefold_trim_required", return_value=None
-            ):
-                expected = resolve_full_export_readiness(models).to_dict()
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_casefold_trim",
-                wraps=native_acceleration._native.ascii_casefold_trim,
-            ) as rust_call:
-                actual = resolve_full_export_readiness(models).to_dict()
-                self.assertGreater(rust_call.call_count, 0)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ascii_casefold_trim_required", return_value=None
+        ):
+            expected = resolve_full_export_readiness(models).to_dict()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ascii_casefold_trim",
+            wraps=native_acceleration._native.ascii_casefold_trim,
+        ) as rust_call:
+            actual = resolve_full_export_readiness(models).to_dict()
+            self.assertGreater(rust_call.call_count, 0)
         self.assertEqual(actual, expected)
         self.assertEqual(actual["unresolved_references"], [])
 
@@ -427,23 +417,21 @@ class FullExportReadinessTests(unittest.TestCase):
             "".join(chr(value) for value in range(128)),
             *(chr(value) for value in range(128)),
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                readiness_module.native_acceleration,
-                "readiness_kind_token_required",
-                return_value=None,
-            ):
-                expected = [
-                    readiness_module._kind_token(value) for value in ascii_values
-                ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "readiness_kind_token",
-                wraps=native_acceleration._native.readiness_kind_token,
-            ) as rust_call:
-                actual = [readiness_module._kind_token(value) for value in ascii_values]
-                self.assertEqual(rust_call.call_count, len(ascii_values))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            readiness_module.native_acceleration,
+            "readiness_kind_token_required",
+            return_value=None,
+        ):
+            expected = [
+                readiness_module._kind_token(value) for value in ascii_values
+            ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "readiness_kind_token",
+            wraps=native_acceleration._native.readiness_kind_token,
+        ) as rust_call:
+            actual = [readiness_module._kind_token(value) for value in ascii_values]
+            self.assertEqual(rust_call.call_count, len(ascii_values))
         self.assertEqual(actual, expected)
         self.assertEqual(actual[2], "worktableworkspace")
         self.assertEqual(actual[3], "worktableworkspace")
@@ -462,15 +450,14 @@ class FullExportReadinessTests(unittest.TestCase):
         fallback_values = [
             "Straße", "é", "İ", "中", 0, False, StringSubclass("A-B"), "\ud800"
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                readiness_module.native_acceleration,
-                "readiness_kind_token_required",
-                return_value=None,
-            ):
-                expected_fallback = [
-                    readiness_module._kind_token(value) for value in fallback_values
-                ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            readiness_module.native_acceleration,
+            "readiness_kind_token_required",
+            return_value=None,
+        ):
+            expected_fallback = [
+                readiness_module._kind_token(value) for value in fallback_values
+            ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             self.assertTrue(
                 all(
@@ -478,16 +465,15 @@ class FullExportReadinessTests(unittest.TestCase):
                     for value in fallback_values
                 )
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "readiness_kind_token",
-                wraps=native_acceleration._native.readiness_kind_token,
-            ) as rust_call:
-                actual_fallback = [
-                    readiness_module._kind_token(value) for value in fallback_values
-                ]
-                rust_call.assert_not_called()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "readiness_kind_token",
+            wraps=native_acceleration._native.readiness_kind_token,
+        ) as rust_call:
+            actual_fallback = [
+                readiness_module._kind_token(value) for value in fallback_values
+            ]
+            rust_call.assert_not_called()
         self.assertEqual(actual_fallback, expected_fallback)
         self.assertEqual(actual_fallback[:4], ["strasse", "é", "i", "中"])
         self.assertEqual(actual_fallback[4:], ["", "", "ab", ""])
@@ -521,21 +507,19 @@ class FullExportReadinessTests(unittest.TestCase):
                 "object_name": "Straße",
             },
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                readiness_module.native_acceleration,
-                "readiness_candidate_required",
-                return_value=None,
-            ):
-                expected = [readiness_module._candidate(record) for record in records]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "readiness_candidate",
-                wraps=native_acceleration._native.readiness_candidate,
-            ) as rust_call:
-                actual = [readiness_module._candidate(record) for record in records]
-                self.assertEqual(rust_call.call_count, len(records))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            readiness_module.native_acceleration,
+            "readiness_candidate_required",
+            return_value=None,
+        ):
+            expected = [readiness_module._candidate(record) for record in records]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "readiness_candidate",
+            wraps=native_acceleration._native.readiness_candidate,
+        ) as rust_call:
+            actual = [readiness_module._candidate(record) for record in records]
+            self.assertEqual(rust_call.call_count, len(records))
         self.assertEqual(actual, expected)
         self.assertEqual(
             list(actual[0]),
@@ -566,15 +550,14 @@ class FullExportReadinessTests(unittest.TestCase):
             {"object_name": "\ud800"},
             DictSubclass({"kind": "subclass"}),
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                readiness_module.native_acceleration,
-                "readiness_candidate_required",
-                return_value=None,
-            ):
-                expected_fallback = [
-                    readiness_module._candidate(record) for record in unsupported
-                ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            readiness_module.native_acceleration,
+            "readiness_candidate_required",
+            return_value=None,
+        ):
+            expected_fallback = [
+                readiness_module._candidate(record) for record in unsupported
+            ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             self.assertTrue(
                 all(
@@ -582,16 +565,15 @@ class FullExportReadinessTests(unittest.TestCase):
                     for record in unsupported
                 )
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "readiness_candidate",
-                wraps=native_acceleration._native.readiness_candidate,
-            ) as rust_call:
-                actual_fallback = [
-                    readiness_module._candidate(record) for record in unsupported
-                ]
-                self.assertEqual(rust_call.call_count, len(unsupported) - 1)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "readiness_candidate",
+            wraps=native_acceleration._native.readiness_candidate,
+        ) as rust_call:
+            actual_fallback = [
+                readiness_module._candidate(record) for record in unsupported
+            ]
+            self.assertEqual(rust_call.call_count, len(unsupported) - 1)
         self.assertEqual(actual_fallback, expected_fallback)
         self.assertEqual(actual_fallback[0]["kind"], 42)
         self.assertEqual(actual_fallback[1]["source_archive"], 42)
@@ -613,19 +595,17 @@ class FullExportReadinessTests(unittest.TestCase):
                 {"severity": "WARNING", "entry": "metadata.xml", "error": "notice"}
             ],
         )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ascii_casefold_equals_required", return_value=None
-            ):
-                expected = resolve_full_export_readiness(model).to_dict()
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_casefold_equals",
-                wraps=native_acceleration._native.ascii_casefold_equals,
-            ) as rust_call:
-                actual = resolve_full_export_readiness(model).to_dict()
-                self.assertGreaterEqual(rust_call.call_count, 4)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ascii_casefold_equals_required", return_value=None
+        ):
+            expected = resolve_full_export_readiness(model).to_dict()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ascii_casefold_equals",
+            wraps=native_acceleration._native.ascii_casefold_equals,
+        ) as rust_call:
+            actual = resolve_full_export_readiness(model).to_dict()
+            self.assertGreaterEqual(rust_call.call_count, 4)
         self.assertEqual(actual, expected)
         self.assertEqual(actual["status"], ReadinessStatus.COMPLETE_WITH_WARNINGS.value)
         self.assertIsNone(
@@ -648,19 +628,17 @@ class FullExportReadinessTests(unittest.TestCase):
                 "other",
             )
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ascii_casefold_equals_required", return_value=None
-            ):
-                expected = [readiness_module._legacy_reference_id(item) for item in items]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_casefold_equals",
-                wraps=native_acceleration._native.ascii_casefold_equals,
-            ) as rust_call:
-                actual = [readiness_module._legacy_reference_id(item) for item in items]
-                self.assertEqual(rust_call.call_count, 5)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ascii_casefold_equals_required", return_value=None
+        ):
+            expected = [readiness_module._legacy_reference_id(item) for item in items]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ascii_casefold_equals",
+            wraps=native_acceleration._native.ascii_casefold_equals,
+        ) as rust_call:
+            actual = [readiness_module._legacy_reference_id(item) for item in items]
+            self.assertEqual(rust_call.call_count, 5)
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual,

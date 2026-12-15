@@ -19,42 +19,102 @@ airgaps) are recomputed by the renderer at re-emit time.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterator
 from contextvars import ContextVar
-from .. import xml_compat as ET
 from pathlib import Path
-from typing import Any, Callable, Iterator, Optional, Union
+from typing import Any
 
 from tecan_common.native_acceleration import (
-    xml_has_unmodeled_local_name as _native_xml_has_unmodeled_local_name,
-    xml_first_nonempty_texts as _native_xml_first_nonempty_texts,
     parse_ascii_bool_text as _native_parse_ascii_bool_text,
+)
+from tecan_common.native_acceleration import (
     parse_f64_decimal_text as _native_parse_f64_decimal_text,
+)
+from tecan_common.native_acceleration import (
     parse_i64_text as _native_parse_i64_text,
+)
+from tecan_common.native_acceleration import (
+    xml_first_nonempty_texts as _native_xml_first_nonempty_texts,
+)
+from tecan_common.native_acceleration import (
+    xml_has_unmodeled_local_name as _native_xml_has_unmodeled_local_name,
+)
+from tecan_common.native_acceleration import (
     xscr_object_fields as _native_xscr_object_fields,
 )
 from tecan_common.performance import performance_marker
 from tecan_common.xml_helpers import elements_by_name
 
-from ..catalog.xcmp import _direct_child, _direct_children, _find, _findall, _local, _text
+from .. import xml_compat as ET
+from ..catalog.xcmp import (
+    _direct_child,
+    _direct_children,
+    _find,
+    _findall,
+    _local,
+    _text,
+)
 from ..expressions import is_expression_field, parse_or_preserve_source_expression
-from ..ir.subroutine_semantics import normalize_subroutine_execution_mode
 from ..ir.driver_recovery import parse_driver_recovery_policy
 from ..ir.schema import (
-    AddLabwareStep, ApplicationDriverMacroStep, AspirateStep, CgaDropFingersStep, CgaGetFingersStep,
-    CommentStep, ConditionalStep, DelayStep, DispenseStep, DropHeadAdapterStep,
-    ExecuteApplicationStep, ExportVariableStep, GenericStep, GetHeadAdapterStep,
-    EndScriptStep, MoveAxisCommandStep, StartMoveCommandStep, WaitForAsyncResponseStep,
-    Group, ImportVariableStep, InitializeDeviceStep, LihaAspirateStep,
-    LihaDispenseStep, LihaDropTipsStep, LihaEmptyTipsStep, LihaGetTipsStep,
-    LihaMixStep, LihaDetectLiquidStep, GenerateReportStep, LoopStep, Mca384DropTipsStep, Mca384EmptyTipsStep,
-    Mca384GetTipsStep, Mca384MixStep, Mca384MoveArmStep, PickUpTipsStep,
-    Protocol, QueryVariableStep, RemoveLabwareStep, RgaTransferLabwareStep,
-    ScriptGroupStep, SetLocationStep, SetTipsBackStep, SetVariableStep,
-    StartTimerStep, STEP_TO_COMMAND_ID, Step, StepType, SubRoutineStep,
-    UserPromptStep, VariableMapping, WaitForTimerStep, WaitStep,
-    ExecuteVbScriptStep, TeGioSetPwmOutputStep, LeaveStep,
+    STEP_TO_COMMAND_ID,
+    AddLabwareStep,
+    ApplicationDriverMacroStep,
+    AspirateStep,
+    CgaDropFingersStep,
+    CgaGetFingersStep,
+    CommentStep,
+    ConditionalStep,
+    DelayStep,
+    DispenseStep,
+    DropHeadAdapterStep,
+    EndScriptStep,
+    ExecuteApplicationStep,
+    ExecuteVbScriptStep,
+    ExportVariableStep,
+    GenerateReportStep,
+    GenericStep,
+    GetHeadAdapterStep,
+    Group,
+    ImportVariableStep,
+    InitializeDeviceStep,
+    LeaveStep,
+    LihaAspirateStep,
+    LihaDetectLiquidStep,
+    LihaDispenseStep,
+    LihaDropTipsStep,
+    LihaEmptyTipsStep,
+    LihaGetTipsStep,
+    LihaMixStep,
+    LoopStep,
+    Mca384DropTipsStep,
+    Mca384EmptyTipsStep,
+    Mca384GetTipsStep,
+    Mca384MixStep,
+    Mca384MoveArmStep,
+    MoveAxisCommandStep,
+    PickUpTipsStep,
+    Protocol,
+    QueryVariableStep,
+    RemoveLabwareStep,
+    RgaTransferLabwareStep,
+    ScriptGroupStep,
+    SetLocationStep,
+    SetTipsBackStep,
+    SetVariableStep,
+    StartMoveCommandStep,
+    StartTimerStep,
+    Step,
+    StepType,
+    SubRoutineStep,
+    TeGioSetPwmOutputStep,
+    UserPromptStep,
+    VariableMapping,
+    WaitForAsyncResponseStep,
+    WaitForTimerStep,
+    WaitStep,
 )
-
+from ..ir.subroutine_semantics import normalize_subroutine_execution_mode
 
 # Reverse mapping: command-id string -> StepType enum. Preserve the first
 # mapping so "SetVariable" resolves to SET_VARIABLE instead of the secondary
@@ -110,7 +170,7 @@ _ACTIVE_XSCR_FIELDS: ContextVar[dict[Any, dict[str, dict[str, Any]]] | None] = C
 )
 
 
-def parse_xscr(path: Union[Path, str]) -> Protocol:
+def parse_xscr(path: Path | str) -> Protocol:
     """Parse a .xscr file into a ``Protocol``."""
     # ElementTree's bounded safe parser avoids Python-node construction overhead;
     # the optional Rust batch index accelerates repeated step-field extraction.
@@ -144,7 +204,7 @@ def _parse_xscr_root(root: ET.Element) -> Protocol:
                 "ScriptGroupData" in (obj.attrib.get("Type") or "")
                 for obj in object_children
             ):
-                current_group: Optional[Group] = None
+                current_group: Group | None = None
                 for group_obj in object_children:
                     if "ScriptGroupData" in (group_obj.attrib.get("Type") or ""):
                         group_name = _extract_field(group_obj, "Name") or "Steps"
@@ -177,7 +237,7 @@ def _parse_xscr_root(root: ET.Element) -> Protocol:
     )
 
 
-def _parse_worktable_reference(payload: Optional[ET.Element]) -> tuple[Optional[str], Optional[str]]:
+def _parse_worktable_reference(payload: ET.Element | None) -> tuple[str | None, str | None]:
     if payload is None:
         return None, None
     for child in _direct_children(payload, "Reference"):
@@ -191,7 +251,7 @@ def _parse_variable_declarations(
     root: ET.Element,
 ) -> tuple[
     list[str],
-    dict[str, Union[float, int, str]],
+    dict[str, float | int | str],
     dict[str, dict[str, str]],
 ]:
     """Read ``<VariableDeclarations>`` (double-nested) entries.
@@ -206,7 +266,7 @@ def _parse_variable_declarations(
         return [], {}, {}
 
     variables: list[str] = []
-    defaults: dict[str, Union[float, int, str]] = {}
+    defaults: dict[str, float | int | str] = {}
     metadata: dict[str, dict[str, str]] = {}
     for elem in elements_by_name(var_root, {"anyType"}):
         if not isinstance(elem.tag, str):
@@ -239,7 +299,7 @@ def _parse_variable_declarations(
     return variables, defaults, metadata
 
 
-def _coerce_variable_default(text: str, type_name: str) -> Union[float, int, str]:
+def _coerce_variable_default(text: str, type_name: str) -> float | int | str:
     if not text:
         return ""
     t = type_name.lower()
@@ -261,7 +321,7 @@ def _coerce_variable_default(text: str, type_name: str) -> Union[float, int, str
 
 def _parse_statements(stmts: ET.Element) -> list[Step]:
     out: list[Step] = []
-    pending_conditional: Optional[ConditionalStep] = None
+    pending_conditional: ConditionalStep | None = None
     for child in _direct_children(stmts, "Object"):
         if _is_command_suffix(child, "AlternateGroup") and pending_conditional is not None:
             pending_conditional.else_steps = _parse_body(child)
@@ -583,7 +643,7 @@ def _parse_subroutine(command_id: str, obj: ET.Element) -> Step:
 
 
 
-_SUFFIX_PARSERS: dict[str, Callable[[ET.Element, str], Optional[Step]]] = {
+_SUFFIX_PARSERS: dict[str, Callable[[ET.Element, str], Step | None]] = {
     "LoopGroup": lambda obj, suffix: _parse_loop(obj),
     "ConditionalGroup": lambda obj, suffix: _parse_conditional(obj),
     "AlternateGroup": lambda obj, suffix: _raw_step("AlternateGroup", obj.attrib.get("Type") or "", obj),
@@ -640,7 +700,7 @@ _STEP_PARSERS: dict[StepType, Callable[[str, ET.Element], Step]] = {
 
 
 
-def _parse_step_object(obj: ET.Element) -> Optional[Step]:
+def _parse_step_object(obj: ET.Element) -> Step | None:
     type_attr = obj.attrib.get("Type") or ""
     suffix = type_attr.rsplit(".", 1)[-1]
 
@@ -800,14 +860,14 @@ def _parse_end_script(obj: ET.Element) -> EndScriptStep:
     )
 
 
-def _extract_nested_available_id(obj: ET.Element) -> Optional[str]:
+def _extract_nested_available_id(obj: ET.Element) -> str | None:
     for elem in _findall(obj, "AvailableID"):
         if elem.text:
             return elem.text.strip()
     return None
 
 
-def _parse_position(text: Optional[str]) -> Union[int, str]:
+def _parse_position(text: str | None) -> int | str:
     raw = (text or "1").strip()
     try:
         return max(1, int(float(raw)))
@@ -827,9 +887,7 @@ def _raw_step(command_id: str, type_attr: str, obj: ET.Element) -> GenericStep:
 
 def _liha_get_tips_requires_raw(obj: ET.Element) -> bool:
     diti_type = _extract_diti_type_available_id(obj)
-    if diti_type and diti_type != "TOOLTYPE:LiHa.TecanDiTi/TOOLNAME:FCA, 1000ul SBS":
-        return True
-    return False
+    return bool(diti_type and diti_type != "TOOLTYPE:LiHa.TecanDiTi/TOOLNAME:FCA, 1000ul SBS")
 
 
 _LIHA_DROP_TIPS_KNOWN_XML_FIELDS = {
@@ -897,9 +955,7 @@ def _liha_pipette_requires_raw(obj: ET.Element) -> bool:
         return True
     if _extract_field(obj, "LiquidClassNameByExpression"):
         return True
-    if _extract_field(obj, "LiquidClassSelectionMode") in {"SingleByExpression", "MultiByExpression"}:
-        return True
-    return False
+    return _extract_field(obj, "LiquidClassSelectionMode") in {"SingleByExpression", "MultiByExpression"}
 
 
 def _liha_pipette_preserves_raw_xml(obj: ET.Element) -> bool:
@@ -915,9 +971,7 @@ def _liha_pipette_preserves_raw_xml(obj: ET.Element) -> bool:
     if selected not in (None, "", "A1 - H1", "A1"):
         return True
     serialized = _extract_field(obj, "SerializedWellIndexes")
-    if serialized not in (None, "", "0>1>7;", "0;"):
-        return True
-    return False
+    return serialized not in (None, "", "0>1>7;", "0;")
 
 
 def _parse_liha_pipette(obj: ET.Element, *, step_type: StepType) -> Step:
@@ -936,11 +990,11 @@ def _parse_liha_pipette(obj: ET.Element, *, step_type: StepType) -> Step:
         _extract_field(obj, "LiquidClassName")
         or _extract_field(obj, "LiquidClassNameBySelection")
     )
-    common = dict(
-        labware_name=_extract_field(obj, "LabwareName") or "",
-        volume=first_volume,
-        liquid_class=liquid_class,
-        well_offset=(
+    common = {
+        "labware_name": _extract_field(obj, "LabwareName") or "",
+        "volume": first_volume,
+        "liquid_class": liquid_class,
+        "well_offset": (
             _parse_registered_expression(
                 command_id,
                 "WellOffset",
@@ -949,10 +1003,10 @@ def _parse_liha_pipette(obj: ET.Element, *, step_type: StepType) -> Step:
             if _extract_field(obj, "WellOffset") not in (None, "")
             else None
         ),
-        volumes=parsed_volumes if len(parsed_volumes) > 1 else None,
-        tip_channels=_parse_int_list(obj, "SelectedTipsIndexes") or None,
-        raw_xml=ET.tostring(obj, encoding="unicode") if _liha_pipette_preserves_raw_xml(obj) else None,
-    )
+        "volumes": parsed_volumes if len(parsed_volumes) > 1 else None,
+        "tip_channels": _parse_int_list(obj, "SelectedTipsIndexes") or None,
+        "raw_xml": ET.tostring(obj, encoding="unicode") if _liha_pipette_preserves_raw_xml(obj) else None,
+    }
     if step_type == StepType.LIHA_ASPIRATE:
         return LihaAspirateStep(**common)
     if step_type == StepType.LIHA_DISPENSE:
@@ -1010,7 +1064,7 @@ def _parse_int_list(obj: ET.Element, field_name: str) -> list[int]:
     return values
 
 
-def _parse_optional_float(text: Optional[str]) -> Optional[float]:
+def _parse_optional_float(text: str | None) -> float | None:
     if text is None or not str(text).strip():
         return None
     stripped = text.strip()
@@ -1031,7 +1085,7 @@ def _parse_registered_expression(command_id: str, field_path: str, source: str):
     return parse_or_preserve_source_expression(str(source))
 
 
-def _extract_diti_type_available_id(obj: ET.Element) -> Optional[str]:
+def _extract_diti_type_available_id(obj: ET.Element) -> str | None:
     for elem in _walk_skipping_objects(obj):
         if not isinstance(elem.tag, str) or _local(elem.tag) != "DitiType":
             continue
@@ -1105,7 +1159,7 @@ _BOOLEAN_CONDITION_SPLIT_RE = re.compile(r"\s+(?:AND|OR)\s+|\s*&\s*", re.IGNOREC
 _CONDITION_RE = re.compile(r"^\s*(.+?)\s*(<>|==|!=|<=|>=|=|<|>)\s*(.+?)\s*$")
 
 
-def _parse_condition_string(text: str) -> tuple[str, str, Union[str, int, float, bool]]:
+def _parse_condition_string(text: str) -> tuple[str, str, str | int | float | bool]:
     """Split ``'ph>=7'`` into ``('ph', '>=', 7)``."""
     if not text:
         return "", "==", ""
@@ -1119,7 +1173,7 @@ def _parse_condition_string(text: str) -> tuple[str, str, Union[str, int, float,
         op = "=="
     elif op == "<>":
         op = "!="
-    coerced: Union[str, int, float, bool]
+    coerced: str | int | float | bool
     try:
         coerced = int(right)
     except ValueError:
@@ -1203,7 +1257,7 @@ def _parse_driver_macro_element(
     )
 
 
-def _extract_available_id(obj: ET.Element) -> Optional[str]:
+def _extract_available_id(obj: ET.Element) -> str | None:
     for sub in _walk_skipping_objects(obj):
         if isinstance(sub.tag, str) and _local(sub.tag) == "AvailableID" and sub.text:
             return sub.text.strip()
@@ -1250,7 +1304,7 @@ def _parse_rga_transfer(obj: ET.Element) -> RgaTransferLabwareStep:
     inner_text = _extract_field(obj, "ExecutionSettings") or ""
     labware_name = ""
     dest_loc = "Site"
-    dest_pos: Union[int, str] = 1
+    dest_pos: int | str = 1
     if inner_text:
         # The inner XML is stored HTML-entity-escaped as character data
         # (`&lt;TransferLabwareCommandParameters&gt;…`).  Unescape before
@@ -1297,7 +1351,7 @@ def _indexed_object_fields(obj: ET.Element) -> dict[str, dict[str, Any]] | None:
     return None if index is None else index.get(obj)
 
 
-def _extract_field(obj: ET.Element, field_name: str) -> Optional[str]:
+def _extract_field(obj: ET.Element, field_name: str) -> str | None:
     """Return the text of the first descendant with the given local name,
     *not* descending into nested step ``<Object>`` siblings of the body.
     """
@@ -1314,7 +1368,7 @@ def _extract_field(obj: ET.Element, field_name: str) -> Optional[str]:
     return None
 
 
-def _extract_step_metadata(obj: ET.Element, field_name: str) -> Optional[str]:
+def _extract_step_metadata(obj: ET.Element, field_name: str) -> str | None:
     """Read a standard FluentControl step field from an element or attribute."""
     value = _extract_field(obj, field_name)
     if value is not None:
@@ -1338,13 +1392,13 @@ def _apply_step_metadata(step: Step, obj: ET.Element) -> None:
         step.line_number = _parse_int(line_number, default=0) or None
 
 
-def _find_inner_statements(obj: ET.Element) -> Optional[ET.Element]:
+def _find_inner_statements(obj: ET.Element) -> ET.Element | None:
     """First ``<Statements>`` block inside ``obj`` that belongs to ``obj``
     itself, not to a nested step's loop/conditional body."""
     return _find_first(obj, "Statements")
 
 
-def _find_first(obj: ET.Element, local_name: str) -> Optional[ET.Element]:
+def _find_first(obj: ET.Element, local_name: str) -> ET.Element | None:
     """First descendant of ``obj`` (in document order) with the given
     local name, *not* descending into nested step ``<Object>`` siblings.
     """
@@ -1372,7 +1426,7 @@ def _walk_skipping_objects(root: ET.Element) -> Iterator[ET.Element]:
         yield from _walk_skipping_objects(child)
 
 
-def _parse_volume(text: Optional[str]) -> Union[float, str]:
+def _parse_volume(text: str | None) -> float | str:
     if text is None:
         return 0.0
     try:
@@ -1381,7 +1435,7 @@ def _parse_volume(text: Optional[str]) -> Union[float, str]:
         return text  # variable name reference
 
 
-def _coerce_scalar(text: str) -> Union[int, float, str]:
+def _coerce_scalar(text: str) -> int | float | str:
     try:
         return int(text)
     except ValueError:
@@ -1391,7 +1445,7 @@ def _coerce_scalar(text: str) -> Union[int, float, str]:
             return text
 
 
-def _parse_int(text: Optional[str], *, default: int) -> int:
+def _parse_int(text: str | None, *, default: int) -> int:
     if text is None or text == "":
         return default
     native = _native_parse_f64_decimal_text(text)
@@ -1403,13 +1457,13 @@ def _parse_int(text: Optional[str], *, default: int) -> int:
         return default
 
 
-def _parse_bool(text: Optional[str], *, default: bool = False) -> bool:
+def _parse_bool(text: str | None, *, default: bool = False) -> bool:
     if text is None or text == "":
         return default
     return _parse_bool_value(text)
 
 
-def _parse_optional_bool(text: Optional[str]) -> Optional[bool]:
+def _parse_optional_bool(text: str | None) -> bool | None:
     if text is None or text == "":
         return None
     return _parse_bool_value(text)
@@ -1430,7 +1484,7 @@ def _strip_wrapping_quotes(text: str) -> str:
     return stripped
 
 
-def _parse_offset(text: Optional[str]) -> Optional[Union[int, str]]:
+def _parse_offset(text: str | None) -> int | str | None:
     if text is None or text == "":
         return None
     try:
@@ -1439,7 +1493,7 @@ def _parse_offset(text: Optional[str]) -> Optional[Union[int, str]]:
         return text
 
 
-def _first_list_value(obj: ET.Element, list_name: str) -> Optional[str]:
+def _first_list_value(obj: ET.Element, list_name: str) -> str | None:
     container = _find_first(obj, list_name)
     if container is None:
         return None

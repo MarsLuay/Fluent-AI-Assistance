@@ -8,15 +8,14 @@ vendor-specific policy.  Unknown actions are preserved, but never simulated.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from html import escape
-from typing import Any, Mapping
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-
 from tecan_common import native_acceleration
 
 from .. import xml_compat as ET
-
 
 _RECOVERY_HINTS = frozenset(
     {

@@ -9,9 +9,10 @@ import os
 import re
 import sqlite3
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
 from tecan_common import xml_compat as ET
 
 SCRIPT_PATH = Path(__file__).resolve()
@@ -32,7 +33,7 @@ DEFAULT_PROCEDURAL_CATALOG = PROJECT_ROOT / "source/04-protocol-simulator/src/da
 
 GUID_RE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-    re.I,
+    re.IGNORECASE,
 )
 HOST_INSTALL_MARKERS = (
     r"programdata\tecan\visionx\database",
@@ -535,7 +536,7 @@ def build_registry(
     return {
         "schemaVersion": REGISTRY_SCHEMA_VERSION,
         "kind": REGISTRY_KIND,
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "generatedAt": datetime.now(UTC).isoformat(),
         "sources": {
             "installPath": str(datastore_root),
             "installSourceType": install_source_type,
@@ -798,7 +799,7 @@ def extract_ts_number_field(chunk: str, field: str) -> float | None:
 
 
 def extract_ts_string_array_field(chunk: str, field: str) -> list[str]:
-    match = re.search(rf"{field}:\s*\[([^\]]*)\]", chunk, re.S)
+    match = re.search(rf"{field}:\s*\[([^\]]*)\]", chunk, re.DOTALL)
     if not match:
         return []
     return re.findall(r'"([^"]+)"', match.group(1))
@@ -920,8 +921,8 @@ def load_catalog_rows(
         if component_guid and site_guid:
             sites_by_component[component_guid].add(site_guid)
 
-    for key in connectors_by_component:
-        connectors_by_component[key] = sorted(set(connectors_by_component[key]))
+    for key, connector_guids in connectors_by_component.items():
+        connectors_by_component[key] = sorted(set(connector_guids))
     sites_by_component_out = {key: sorted(values) for key, values in sites_by_component.items()}
     return {
         "components": components,

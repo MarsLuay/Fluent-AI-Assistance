@@ -2,23 +2,23 @@
 
 from __future__ import annotations
 
-from fluentcoder import xml_compat as ET
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fluentcoder import xml_compat as ET
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder import FixedDeck, Plate96, Worktable, InvalidSlotError  # noqa: E402
-from fluentcoder.catalog.catalog import (  # noqa: E402
+from fluentcoder import FixedDeck, InvalidSlotError, Plate96, Worktable
+from fluentcoder.catalog.catalog import (
     WorkspaceEntry,
     index_exists,
     resolve_workspace_by_guid,
     resolve_workspace_by_name,
 )
-from fluentcoder.catalog.indexer import build_index, install_path_default  # noqa: E402
-from fluentcoder.catalog.xcmp import (  # noqa: E402
+from fluentcoder.catalog.indexer import build_index, install_path_default
+from fluentcoder.catalog.xcmp import (
     load_component_site_location_names,
     load_xsit,
     load_xwsp,
@@ -208,7 +208,7 @@ def test_valid_slot_accepted() -> None:
     if rich_ws is None:
         pytest.skip("no workspace available")
     wt = Worktable.from_workspace(rich_ws, auto_place=False)
-    loc, pos = sorted(wt.valid_slots)[0]
+    loc, pos = min(wt.valid_slots)
     src = wt.place(Plate96("Source", catalog="96 Well Flat"), loc, pos)
     assert src.slot == (loc, pos)
 
@@ -468,7 +468,7 @@ def _find_workspace_with_min_sites(min_sites: int) -> str | None:
     for r in rows:
         try:
             ws = load_xwsp(r["file_path"])
-        except Exception:
+        except (OSError, ValueError, KeyError):
             continue
         if len(ws.available_sites) >= min_sites:
             return r["name"]

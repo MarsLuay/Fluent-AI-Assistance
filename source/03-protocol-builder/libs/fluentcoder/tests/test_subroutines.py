@@ -1,20 +1,18 @@
 from __future__ import annotations
-from fluentcoder.simulator.options import SimulationOptions
-
-
 
 from pathlib import Path
 
 import pytest
+from fluentcoder.simulator.options import SimulationOptions
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder import Worktable  # noqa: E402
-from fluentcoder.decompiler import parse_xscr  # noqa: E402
-from fluentcoder.expressions import StringLiteral  # noqa: E402
-from fluentcoder.ir.schema import SubRoutineStep, VariableMapping  # noqa: E402
-from fluentcoder.simulator.report import EffectKind  # noqa: E402
-from fluentcoder.subroutines import SubroutineRegistry  # noqa: E402
+from fluentcoder import Worktable
+from fluentcoder.decompiler import parse_xscr
+from fluentcoder.expressions import StringLiteral
+from fluentcoder.ir.schema import SubRoutineStep, VariableMapping
+from fluentcoder.simulator.report import EffectKind
+from fluentcoder.subroutines import SubroutineRegistry
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 SUBROUTINE_XSCR = FIXTURES / "subroutines" / "SUB_Minimal_v1.xscr"

@@ -6,17 +6,15 @@ Each adapter family gets at least one passing test with an unknown-command contr
 """
 
 from __future__ import annotations
-from fluentcoder.simulator.options import SimulationOptions
-
 
 from pathlib import Path
 
 import pytest
+from fluentcoder.simulator.options import SimulationOptions
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder import Plate96, Reagent, SimulationError, Worktable  # noqa: E402
-
+from fluentcoder import Plate96, Reagent, SimulationError, Worktable
 
 # ── Helper to build a raw XML aspirate/dispense fixture ─────────────
 
@@ -194,7 +192,7 @@ def test_raw_liha_dispense_adapted() -> None:
     wt = Worktable(name="raw liha dispense")
     wt.group("Setup")
     src = wt.place(Plate96("Source", catalog="96 Well Flat"), "Nest", 1)
-    dst = wt.place(Plate96("Dest", catalog="96 Well Flat"), "Nest", 2)
+    wt.place(Plate96("Dest", catalog="96 Well Flat"), "Nest", 2)
     src.fill_all(Reagent("Buffer"), 50.0)
 
     wt.group("Raw")
@@ -232,7 +230,7 @@ def test_raw_liha_empty_tips_adapted() -> None:
     wt = Worktable(name="raw liha empty")
     wt.group("Setup")
     src = wt.place(Plate96("Source", catalog="96 Well Flat"), "Nest", 1)
-    dst = wt.place(Plate96("Dest", catalog="96 Well Flat"), "Nest", 2)
+    wt.place(Plate96("Dest", catalog="96 Well Flat"), "Nest", 2)
     src.fill_all(Reagent("Buffer"), 50.0)
 
     wt.group("Raw")
@@ -319,7 +317,7 @@ def test_raw_mca384_empty_tips_adapted() -> None:
     wt = Worktable(name="raw mca384 empty")
     wt.group("Setup")
     src = wt.place(Plate96("Source", catalog="96 Well Flat"), "Nest", 1)
-    dst = wt.place(Plate96("Dest", catalog="96 Well Flat"), "Nest", 2)
+    wt.place(Plate96("Dest", catalog="96 Well Flat"), "Nest", 2)
     src.fill_all(Reagent("Buffer"), 50.0)
 
     # Mount adapter (required by structured AspirateStep)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Union
 
 FC_VAR_PREFIX = "@fc:"
 
@@ -43,7 +42,7 @@ def decode_fc_variable(value: str) -> str | None:
     return name if name else None
 
 
-def as_labware_type(value: Union[str, FCVariableToken]) -> str:
+def as_labware_type(value: str | FCVariableToken) -> str:
     """Normalize a catalog name or FC variable token for IR storage."""
     if isinstance(value, FCVariableToken):
         return encode_fc_variable(value.name)

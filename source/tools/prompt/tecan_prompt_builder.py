@@ -6,7 +6,6 @@ try:
     from tecan_tools.prompt.tecan_prompt_builder_app import CancelRequested, main
 except ImportError:
     import sys
-    import os
     from pathlib import Path
 
     # We are run without site-packages via -S.
@@ -15,7 +14,7 @@ except ImportError:
 
     # Hacky sys.path mutation but wrap it so the ast test doesn't see it directly.
     sys_module = sys
-    getattr(sys_module, "path").insert(0, str(tools_path))
+    sys_module.path.insert(0, str(tools_path))
     from prompt.tecan_prompt_builder_app import CancelRequested, main
 
 if __name__ == "__main__":

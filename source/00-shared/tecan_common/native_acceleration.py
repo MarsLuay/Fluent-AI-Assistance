@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-from collections import (
-    Counter as _Counter,
-    OrderedDict as _OrderedDict,
-    defaultdict as _DefaultDict,
-)
+import itertools
 import json
 import os
 import re
+from collections import (
+    Counter as _Counter,
+)
+from collections import (
+    OrderedDict as _OrderedDict,
+)
+from collections import (
+    defaultdict as _DefaultDict,
+)
 from pathlib import Path
 from typing import Any
 
@@ -2572,7 +2577,7 @@ def project_index_dedupe_indices(results: Any) -> list[int] | None:
         if (
             type(indices) is list
             and all(type(index) is int and 0 <= index < len(results) for index in indices)
-            and all(left < right for left, right in zip(indices, indices[1:]))
+            and all(left < right for left, right in itertools.pairwise(indices))
         ):
             return indices
         return None
@@ -2593,7 +2598,7 @@ def project_index_dedupe_indices_required(results: Any) -> list[int] | None:
     if (
         type(indices) is not list
         or not all(type(index) is int and 0 <= index < len(results) for index in indices)
-        or not all(left < right for left, right in zip(indices, indices[1:]))
+        or not all(left < right for left, right in itertools.pairwise(indices))
     ):
         raise RuntimeError("required Rust project-index deduplicator returned invalid data")
     return indices

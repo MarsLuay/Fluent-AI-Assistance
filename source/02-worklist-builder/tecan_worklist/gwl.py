@@ -1,6 +1,7 @@
 """Compatibility wrapper around :mod:`tecan_common.gwl`."""
 
-from tecan_common.gwl import (  # noqa: F401
+from tecan_common.gwl import (
+    SUPPORTED_SIMPLE_TIP_CHANNELS,
     Break,
     Comment,
     Flush,
@@ -8,19 +9,19 @@ from tecan_common.gwl import (  # noqa: F401
     RawRecord,
     Record,
     SetDiTiType,
-    SUPPORTED_SIMPLE_TIP_CHANNELS,
     TipSelection,
     Wash,
     Worklist,
-    parse_tip_selection,
     parse_gwl,
     parse_gwl_line,
     parse_gwl_lines,
     parse_gwl_text,
+    parse_tip_selection,
     serialize_gwl,
 )
 
 __all__ = [
+    "SUPPORTED_SIMPLE_TIP_CHANNELS",
     "Break",
     "Comment",
     "Flush",
@@ -28,14 +29,13 @@ __all__ = [
     "RawRecord",
     "Record",
     "SetDiTiType",
-    "SUPPORTED_SIMPLE_TIP_CHANNELS",
     "TipSelection",
     "Wash",
     "Worklist",
-    "parse_tip_selection",
     "parse_gwl",
     "parse_gwl_line",
     "parse_gwl_lines",
     "parse_gwl_text",
+    "parse_tip_selection",
     "serialize_gwl",
 ]

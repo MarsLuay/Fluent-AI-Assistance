@@ -2,8 +2,11 @@ import unittest
 from unittest.mock import patch
 
 import fluent_pipeline.liquid_state as liquid_state_module
+from fluent_pipeline.liquid_state import (
+    render_liquid_state_markdown,
+    validate_liquid_state,
+)
 from tecan_common import native_acceleration
-from fluent_pipeline.liquid_state import render_liquid_state_markdown, validate_liquid_state
 
 
 class LiquidStateTests(unittest.TestCase):
@@ -23,15 +26,17 @@ class LiquidStateTests(unittest.TestCase):
             self.assertEqual(native_call.call_count, 4)
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "worklist_row_name_to_index",
                 return_value=None,
-            ):
-                forced_fallback = [
-                    liquid_state_module._parse_well(value) for value in values
-                ]
+            ),
+        ):
+            forced_fallback = [
+                liquid_state_module._parse_well(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_tracks_transfer_before_and_after_volumes(self):

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-from importlib import metadata as importlib_metadata
 import platform
 import subprocess
 import sys
 import tomllib
+from importlib import metadata as importlib_metadata
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +16,6 @@ from .checksums import checksum_backend_name
 from .command_registry import command_registry_sha256
 from .config import PROJECT_DIR, REPO_ROOT
 from .readiness_gates import readiness_gate_registry_version
-
 
 _HASH_CHUNK = 1024 * 1024
 _DISTRIBUTION_PYPROJECTS = {

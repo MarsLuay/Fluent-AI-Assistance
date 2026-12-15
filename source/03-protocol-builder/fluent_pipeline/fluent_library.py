@@ -10,13 +10,18 @@ from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
+)
+from tecan_common.native_acceleration import (
     ascii_safe_filename as _native_ascii_safe_filename,
+)
+from tecan_common.native_acceleration import (
     collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
 )
 
 from .runner import PipelineError, ensure_parent
-
 
 GUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 

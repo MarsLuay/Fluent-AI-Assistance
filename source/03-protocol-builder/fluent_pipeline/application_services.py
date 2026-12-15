@@ -2,52 +2,13 @@
 
 from __future__ import annotations
 
+import zipfile
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import Any, Mapping
-import zipfile
+from typing import Any, ClassVar
 
-from .authoring_status import (
-    AuthoringStatus,
-    generation_status,
-    repair_apply_status,
-    repair_plan_status,
-    request_spec_created_status,
-    request_spec_validation_status,
-    verification_status,
-)
-from .fluent_log_parser import (
-    build_fluent_log_report,
-    build_latest_fluent_log_report,
-    render_fluent_log_report_markdown,
-)
-from .generation_options import GenerationOptions
-from .generation_workflow import GenerationRequest, run_generation_workflow
-from .progress import ProgressCallback
-from .config import READY_TO_IMPORT_DIR, TEMP_FILES_DIRNAME
-from .deployment_plan import (
-    build_deployment_plan,
-    invalidate_for_target_drift,
-    render_deployment_plan_markdown,
-    target_drift_diagnostics,
-)
-from .project_context import (
-    ProjectContext,
-    active_project_name,
-    create_project_collection,
-    import_project as import_project_context,
-    inspection_payload,
-    load_project,
-    load_project_collection,
-    set_active_project,
-)
-from .repair import RepairAction, RepairPlan, apply_repair_plan, build_repair_plan, render_repair_markdown
-from .request_spec import build_request_spec, write_request_spec
-from .runner import ensure_parent, write_json
-from .source_family_gate import source_family_gate
-from .readiness import full_export_readiness_to_offline_validation
-from .spec_lint import LintResult, lint_request_spec_file
-from .validation import render_validation_markdown, validate_ready_to_import
+from fluentcoder.expressions import load_expression_symbol_catalog
 from tecan_common.native_acceleration import ascii_lower as _native_ascii_lower
 from tecan_reader.diagnostics import (
     DiagnosticCode,
@@ -60,7 +21,56 @@ from tecan_reader.full_export_readiness import (
 )
 from tecan_reader.project_index import discover_zeia_paths
 from tecan_reader.zeia_adapters import probe_zeia
-from fluentcoder.expressions import load_expression_symbol_catalog
+
+from .authoring_status import (
+    AuthoringStatus,
+    generation_status,
+    repair_apply_status,
+    repair_plan_status,
+    request_spec_created_status,
+    request_spec_validation_status,
+    verification_status,
+)
+from .config import READY_TO_IMPORT_DIR, TEMP_FILES_DIRNAME
+from .deployment_plan import (
+    build_deployment_plan,
+    invalidate_for_target_drift,
+    render_deployment_plan_markdown,
+    target_drift_diagnostics,
+)
+from .fluent_log_parser import (
+    build_fluent_log_report,
+    build_latest_fluent_log_report,
+    render_fluent_log_report_markdown,
+)
+from .generation_options import GenerationOptions
+from .generation_workflow import GenerationRequest, run_generation_workflow
+from .progress import ProgressCallback
+from .project_context import (
+    ProjectContext,
+    active_project_name,
+    create_project_collection,
+    inspection_payload,
+    load_project,
+    load_project_collection,
+    set_active_project,
+)
+from .project_context import (
+    import_project as import_project_context,
+)
+from .readiness import full_export_readiness_to_offline_validation
+from .repair import (
+    RepairAction,
+    RepairPlan,
+    apply_repair_plan,
+    build_repair_plan,
+    render_repair_markdown,
+)
+from .request_spec import build_request_spec, write_request_spec
+from .runner import ensure_parent, write_json
+from .source_family_gate import source_family_gate
+from .spec_lint import LintResult, lint_request_spec_file
+from .validation import render_validation_markdown, validate_ready_to_import
 
 
 @dataclass(frozen=True)
@@ -275,7 +285,7 @@ class OneShotRunResult:
     failed_stage: str | None = None
     error: str | None = None
 
-    _EXIT_CODES = {
+    _EXIT_CODES: ClassVar[dict[str, int]] = {
         "discover_input": 2,
         "request": 3,
         "import_context": 4,
@@ -670,7 +680,7 @@ def resolve_full_export_readiness(
     if request.context_name:
         try:
             context = load_project(request.context_name)
-        except Exception:
+        except Exception:  # noqa: BLE001  # optional service context or parse data falls back to absence
             context = load_project_collection(request.context_name)
         from tecan_reader.full_export_readiness import resolve_manifest_readiness
 
@@ -834,7 +844,7 @@ def run_one_shot(request: OneShotRunRequest) -> OneShotRunResult:
     """
     try:
         archives = tuple(discover_zeia_paths((request.input_path,)))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # service-stage failures are returned as structured results
         return OneShotRunResult(request=request, failed_stage="discover_input", error=str(exc))
     if not archives:
         return OneShotRunResult(
@@ -896,7 +906,7 @@ def run_one_shot(request: OneShotRunRequest) -> OneShotRunResult:
                 context_names,
                 force=request.force_import,
             ).name
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # service-stage failures are returned as structured results
         return OneShotRunResult(
             request=request,
             input_archives=archives,
@@ -926,7 +936,7 @@ def run_one_shot(request: OneShotRunRequest) -> OneShotRunResult:
                 approve_partial_zeia=request.approve_partial_zeia,
             )
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # service-stage failures are returned as structured results
         return OneShotRunResult(
             request=request,
             input_archives=archives,
@@ -973,7 +983,7 @@ def run_one_shot(request: OneShotRunRequest) -> OneShotRunResult:
                 generation_options=options,
             )
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # service-stage failures are returned as structured results
         return OneShotRunResult(
             request=request,
             input_archives=archives,
@@ -1011,7 +1021,7 @@ def run_one_shot(request: OneShotRunRequest) -> OneShotRunResult:
             generation_request,
             progress_callback=request.progress_callback,
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # service-stage failures are returned as structured results
         return OneShotRunResult(
             request=request,
             input_archives=archives,
@@ -1161,7 +1171,7 @@ def _enrich_bundle_verification_context(
             result = run_fluentcoder(["simulate", draft_path, "--json"])
             try:
                 simulation_data = parse_json_stdout(result)
-            except Exception:
+            except Exception:  # noqa: BLE001  # optional service context or parse data falls back to absence
                 simulation_data = None
             if simulation_data is None:
                 simulation_data = {
@@ -1196,7 +1206,7 @@ def verify_bundle(request: BundleVerificationRequest) -> BundleVerificationResul
         if name:
             try:
                 project = load_project(name)
-            except Exception:
+            except Exception:  # noqa: BLE001  # optional service context or parse data falls back to absence
                 project = None
     validation_context = _enrich_bundle_verification_context(
         request.validation_context,

@@ -1,5 +1,12 @@
 """Offline XSCR/XML validation helpers for compile parity and ready gates."""
 
+from fluentcoder.ir.subroutine_semantics import (
+    KNOWN_SUBROUTINE_EXECUTION_MODES,
+    SubroutineExecutionMode,
+    classify_subroutine_target,
+    normalize_subroutine_execution_mode,
+)
+
 from .add_labware_golden import (
     compare_verification_recipe_add_labware_golden,
     enrich_compiled_inventory_with_golden_compare,
@@ -11,14 +18,8 @@ from .command_summary import transfer_labware_summary, user_prompt_summary
 from .command_validate import (
     CommandValidationFailure,
     CommandValidationReport,
-    validate_compiled_xscr_commands,
     validate_command,
-)
-from fluentcoder.ir.subroutine_semantics import (
-    KNOWN_SUBROUTINE_EXECUTION_MODES,
-    SubroutineExecutionMode,
-    classify_subroutine_target,
-    normalize_subroutine_execution_mode,
+    validate_compiled_xscr_commands,
 )
 from .commands import (
     AddLabware,
@@ -39,6 +40,7 @@ from .commands import (
     transfer_labware_from_ir_step,
     user_prompt_from_ir_step,
 )
+
 try:
     from .context_enrichment import emit_ir_deck_step_events
 except ModuleNotFoundError:
@@ -52,9 +54,14 @@ from .generic_command_validate import (
 from .golden_compare import compare_xscr_commands_to_native_xml, golden_compare_summary
 from .native_provider import NativeToXmlProvider, native_to_xml_available
 from .subroutine_identity import audit_subroutine_identity, subroutine_identity_summary
-from .xml_compare import compare_command_xml, extract_command_objects_from_xscr, normalize_command_xml
+from .xml_compare import (
+    compare_command_xml,
+    extract_command_objects_from_xscr,
+    normalize_command_xml,
+)
 
 __all__ = [
+    "KNOWN_SUBROUTINE_EXECUTION_MODES",
     "AddLabware",
     "CommandValidationFailure",
     "CommandValidationReport",
@@ -62,11 +69,10 @@ __all__ = [
     "GenericCommandValidationReport",
     "GetFingers",
     "ICommand",
-    "KNOWN_SUBROUTINE_EXECUTION_MODES",
     "NativeToXmlProvider",
     "SetLocation",
-    "SubroutineExecutionMode",
     "Subroutine",
+    "SubroutineExecutionMode",
     "TransferLabware",
     "UserPrompt",
     "audit_subroutine_identity",
@@ -94,8 +100,8 @@ __all__ = [
     "transfer_labware_summary",
     "user_prompt_from_ir_step",
     "user_prompt_summary",
-    "validate_compiled_xscr_commands",
     "validate_command",
+    "validate_compiled_xscr_commands",
     "validate_generic_command_payload",
     "validate_passthrough_commands_from_xscr",
     "verification_recipe_add_labware_steps",

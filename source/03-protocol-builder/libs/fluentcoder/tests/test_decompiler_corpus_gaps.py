@@ -8,13 +8,13 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.decompiler import (  # noqa: E402
+from fluentcoder.decompiler import (
     count_generic_step_types,
     discover_subroutine_dirs,
     emit_python,
     parse_xscr,
 )
-from fluentcoder.ir.schema import (  # noqa: E402
+from fluentcoder.ir.schema import (
     ApplicationDriverMacroStep,
     GenerateReportStep,
     LihaAspirateStep,

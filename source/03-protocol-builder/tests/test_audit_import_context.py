@@ -1,7 +1,7 @@
 from unittest import TestCase
 from unittest.mock import patch
 
-import fluent_pipeline.audit_import_context as audit_import_context
+from fluent_pipeline import audit_import_context
 from tecan_common import native_acceleration
 
 

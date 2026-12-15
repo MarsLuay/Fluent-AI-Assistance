@@ -7,16 +7,16 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.fluent_log_parser as fluent_log_parser_module
-from tecan_common import native_acceleration
 from fluent_pipeline.cli import main as cli_main
 from fluent_pipeline.fluent_log_parser import (
     DEFAULT_FLUENT_LOG_LOCATIONS,
-    build_latest_fluent_log_report,
     build_fluent_log_report,
+    build_latest_fluent_log_report,
     diagnose_fluent_log_text,
     diagnostics_to_findings,
     parse_fluent_log_text,
 )
+from tecan_common import native_acceleration
 
 
 class FluentLogParserNativeTests(unittest.TestCase):
@@ -92,25 +92,29 @@ class FluentLogParserNativeTests(unittest.TestCase):
             fallback = [fluent_log_parser_module._single_line(value) for value in values]
         self.assertEqual(fallback, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 fluent_log_parser_module,
                 "_native_collapse_ascii_whitespace",
                 wraps=native_acceleration.collapse_ascii_whitespace,
-            ) as native_call:
-                actual = [fluent_log_parser_module._single_line(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+            ) as native_call,
+        ):
+            actual = [fluent_log_parser_module._single_line(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 fluent_log_parser_module,
                 "_native_collapse_ascii_whitespace",
                 return_value=None,
-            ):
-                unsupported_fallback = [
-                    fluent_log_parser_module._single_line(value) for value in values
-                ]
+            ),
+        ):
+            unsupported_fallback = [
+                fluent_log_parser_module._single_line(value) for value in values
+            ]
         self.assertEqual(unsupported_fallback, expected)
 
 
@@ -181,9 +185,9 @@ class FluentLogParserTests(unittest.TestCase):
 
     def test_runtime_command_inherits_fluentcontrol_unloaded_script_name(self):
         instrumentation = "\n".join(
-            '<Log MsgID="{0}" TimeStamp="2026-07-10 11:46:31.950" '
+            f'<Log MsgID="{index}" TimeStamp="2026-07-10 11:46:31.950" '
             'Channel="Tecan/Fluent Control/Instrument/FCA" Severity="Info" '
-            'Message="Driver telemetry" />'.format(index)
+            'Message="Driver telemetry" />'
             for index in range(3, 84)
         )
         diagnostics = diagnose_fluent_log_text(

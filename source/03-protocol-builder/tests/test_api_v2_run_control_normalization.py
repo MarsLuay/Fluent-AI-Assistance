@@ -6,15 +6,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import fluent_pipeline.api_v2.context_enrichment as context_enrichment
-import fluent_pipeline.api_v2.run_control as run_control
-from tecan_common import native_acceleration
+from fluent_pipeline.api_v2 import context_enrichment, run_control
 from fluent_pipeline.api_v2.run_control import (
     FileOperatorAckSource,
     RunControlOptions,
     operator_ack_source_from_options,
     run_control_options_from_env,
 )
+from tecan_common import native_acceleration
 
 
 class RunControlNormalizationTests(unittest.TestCase):
@@ -63,13 +62,12 @@ class RunControlNormalizationTests(unittest.TestCase):
                             actual = run_control_options_from_env().resume_run_after_prompts
                     self.assertEqual(actual, expected)
 
-                    with patch.dict(os.environ, env, clear=True):
-                        with patch.object(
-                            run_control,
-                            "_native_ascii_casefold_trim",
-                            return_value=None,
-                        ):
-                            forced_fallback = run_control_options_from_env().resume_run_after_prompts
+                    with patch.dict(os.environ, env, clear=True), patch.object(
+                        run_control,
+                        "_native_ascii_casefold_trim",
+                        return_value=None,
+                    ):
+                        forced_fallback = run_control_options_from_env().resume_run_after_prompts
                     self.assertEqual(forced_fallback, expected)
 
     def test_callable_and_file_acknowledgements_keep_python_token_semantics(self) -> None:

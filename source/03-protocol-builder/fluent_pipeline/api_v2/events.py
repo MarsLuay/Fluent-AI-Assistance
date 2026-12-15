@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 __all__ = [
     "DeckCheckAsyncPolicy",
@@ -75,7 +76,7 @@ class ReadyModeWaiter:
                 try:
                     if is_ready():
                         return True, "IsReady"
-                except Exception:
+                except Exception:  # noqa: BLE001, S110  # readiness probes may be unavailable mid-run
                     pass
             time.sleep(0.05)
         return False, "timeout"
@@ -106,7 +107,7 @@ def wait_deck_check_end_invoke(
             if getattr(async_result, "IsCompleted", False):
                 end_invoke(async_result)
                 return True, "completed"
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # asynchronous completion errors become event results
             error = str(exc)
             return False, error
         time.sleep(0.05)

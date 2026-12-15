@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 import json
-from pathlib import Path
 import re
-from typing import Any, Mapping
+from collections.abc import Mapping
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
 )
 
@@ -25,7 +28,6 @@ from .inference import (
 from .protocol_ir import load_protocol_ir
 from .protocol_ir_schema import validate_protocol_ir_document
 from .worktable_geometry import workspace_labware_records
-
 
 TEMPLATES_DIR = PROJECT_DIR / "templates"
 
@@ -96,7 +98,7 @@ def list_templates(templates_dir: Path = TEMPLATES_DIR) -> list[dict[str, Any]]:
             continue
         try:
             ir = load_protocol_ir(template_ir)
-        except Exception:
+        except Exception:  # noqa: BLE001  # invalid optional template IR falls back to empty metadata
             ir = {}
         template_meta = ir.get("template") if isinstance(ir.get("template"), dict) else {}
         protocol = ir.get("protocol") if isinstance(ir.get("protocol"), dict) else {}
@@ -444,7 +446,7 @@ def _prepare_template_request(
 
     resolved_request = apply_inference_decisions(resolved_request, decisions)
     resolved_parameters = _request_parameters(resolved_request)
-    for parameter_name, property_schema in properties.items():
+    for parameter_name in properties:
         path = f"$.template.parameters.{parameter_name}"
         if path in decision_paths or _parameter_explicit(parameters, parameter_name):
             continue
@@ -1128,7 +1130,7 @@ def _labware_candidates(
         intent=task,
         priority=200,
     )
-    return tuple((*exact, *contextual))
+    return (*exact, *contextual)
 
 
 def _liquid_class_candidates(
@@ -1172,7 +1174,7 @@ def _liquid_class_candidates(
         intent=task,
         priority=200,
     )
-    return tuple((*exact, *contextual))
+    return (*exact, *contextual)
 
 
 def _worklist_candidates(
@@ -1210,7 +1212,7 @@ def _worklist_candidates(
         intent=task,
         priority=200,
     )
-    return tuple((*exact, *contextual))
+    return (*exact, *contextual)
 
 
 def _template_default_candidate(

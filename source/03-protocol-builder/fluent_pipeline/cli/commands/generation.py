@@ -3,190 +3,105 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
-from dataclasses import asdict
-from dataclasses import replace as dataclass_replace
-from datetime import datetime, timezone
 import json
-import os
-import shutil
-import sqlite3
-import subprocess
 import sys
+from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from tecan_common.native_acceleration import ascii_lower as _native_ascii_lower
 
-from ...aliases import alias_records, load_alias_maps, normalize_protocol_ir_aliases, resolve_alias
 from ...bundle_lifecycle import (
     DEFAULT_PROBE_ROOT,
     archive_recommended_bundles,
     render_bundle_index,
     scan_bundle_lifecycle,
 )
-from ... import bootstrap
-from ...config import (
-    DEFAULT_FLUENTCODER_PYTHON,
-    PROJECT_DIR,
-    READY_TO_IMPORT_DIR,
-    TECAN_AI_DIR,
-    fluentcoder_python,
-    fluentcoder_root,
-    resolve_user_path,
-)
-from ...compatibility import (
-    TargetSetup,
-    build_compatibility_report,
-    current_manual_target,
-    render_compatibility_markdown,
-)
 from ...compiled_xscr_finalizer import (
     finalize_compiled_xscr,
     render_compiled_xscr_finalization_markdown,
 )
-from ...bundle_media import process_prompt_media_captures
+from ...config import (
+    READY_TO_IMPORT_DIR,
+    resolve_user_path,
+)
 from ...determinism import compare_run_dirs, render_determinism_report
-from ...diagnostics import diagnose_input
-from ...external_commands import (
-    inspect_external_command,
-    render_external_command_contract_markdown,
-    write_external_command_contract,
-)
-from ...application_services import (
-    ProjectImportRequest,
-    RepairApplyRequest,
-    RepairPlanRequest,
-    apply_repair as apply_repair_service,
-    import_project as import_project_service,
-    plan_repair as plan_repair_service,
-)
-from ...fluent_library import resolve_local_fluent_script, stage_local_fluent_script
-from ...mcp_gateway import resolve_process_media_ir_path
-from ...fluent_log_parser import (
-    build_fluent_log_report,
-    build_latest_fluent_log_report,
-    render_fluent_log_report_markdown,
-    report_to_json,
-)
-from ...generation_workflow import ApprovalSet, GenerationRequest
+from ...generation_options import GenerationOptions
 from ...project_catalog import ensure_project_catalog
+from ...project_context import (
+    ProjectLike,
+    resolve_context_path,
+    resolve_context_script,
+)
 from ...protocol_ir import (
     CANONICAL_IR_BUNDLE_VERSION,
     CANONICAL_IR_VERSION,
-    apply_touchtools_media_path_map_to_xscr,
-    build_media_path_map,
-    build_media_path_map_from_placeholder_rows,
     is_ir_bundle,
     load_ir_payload,
     load_protocol_ir,
-    migrate_protocol_ir,
     migrate_protocol_ir_bundle,
     protocol_filename,
     protocol_ir_bundle_json_schema,
+    protocol_ir_from_path,
     protocol_ir_json_schema,
     protocol_ir_schema_markdown,
     protocol_ir_schema_versions,
-    protocol_ir_from_path,
     render_gwl,
-    render_media_path_map_markdown,
     render_python_draft,
     render_recreate_markdown,
-    resolve_touchtools_media_subfolder,
-    touchtools_media_subfolder,
-    validate_protocol_ir,
-    validate_protocol_ir_bundle,
-    validate_protocol_ir_document,
-    validate_protocol_ir_bundle_document,
     write_ir_payload,
     write_protocol_ir,
 )
-from ...request_spec import (
-    load_request_spec,
-    request_spec_generation_defaults,
-)
-from ...generation_options import GenerationOptions, generation_options_from_cli_args
-from ...project_context import (
-    ProjectContext,
-    ProjectLike,
-    active_project_name,
-    clear_active_project,
-    create_project_collection,
-    find_in_project,
-    is_context_archive,
-    list_project_collections,
-    list_projects,
-    load_project,
-    load_project_collection,
-    resolve_context_path,
-    resolve_context_script,
-    set_active_project,
-)
+from ...repair import build_repair_plan, render_repair_markdown
 from ...reports import (
-    compact_simulation,
     render_compile_markdown,
-    render_doctor_markdown,
-    render_roundtrip_markdown,
     render_simulation_markdown,
 )
-from ...repair import apply_repair_plan, build_repair_plan, render_repair_markdown
 from ...runner import (
-    PipelineError,
     ensure_parent,
-    parse_json_stdout,
     run_fluentcoder,
-    run_fluentcoder_with_log_watch,
-    run_python,
     write_json,
 )
-from ...runtime_bridge import (
-    FluentContextCheckConfig,
-    render_fluent_context_check_markdown,
-    run_fluent_context_check,
-)
-from ...script_analysis import analyze_script, render_script_analysis_markdown
-from ...spec_lint import lint_request_spec_file, render_lint_report
-from ...template_library import list_templates, template_info
 from ...worktable_diff import (
     diff_worktable_requirements,
     render_worktable_changes_markdown,
     render_worktable_patch_json,
 )
+
 ANALYSIS_REPORT_VERSION = "tecan.analysis_report.v1"
 
 
 
+from ..requests import (
+    generation_context_from_args as _shared_generation_context_from_args,
+)
+from ..requests import (
+    generation_options_from_generate_args as _shared_generation_options_from_generate_args,
+)
+from ..requests import (
+    merge_generate_spec_args as _shared_merge_generate_spec_args,
+)
+from ..requests import (
+    resolve_generation_event_log as _shared_resolve_generation_event_log,
+)
+from ..requests import (
+    resolve_ir_source as _shared_resolve_ir_source,
+)
 from ..runtime import (
-    cli_module,
     _command_context,
-    _default_generation_dir,
     _default_output,
-    _resolve_artifact_output_path,
     _fluent_method_from_artifact,
     _fluent_method_from_ir,
     _print_process,
+    _resolve_artifact_output_path,
     _run_cli_fluent_context_check,
     _safe_output_label,
     _simulate_protocol,
     _write_roundtrip_report,
+    cli_module,
 )
-from ..requests import (
-    generation_context_from_args as _shared_generation_context_from_args,
-    generation_options_from_generate_args as _shared_generation_options_from_generate_args,
-    generation_request_from_cli,
-    merge_generate_spec_args as _shared_merge_generate_spec_args,
-    repair_apply_request_from_cli,
-    repair_plan_request_from_cli,
-    resolve_generation_event_log as _shared_resolve_generation_event_log,
-    resolve_ir_source as _shared_resolve_ir_source,
-)
-from ..rendering import (
-    generation_exit_code,
-    generation_simulator_bundle,
-    print_generation_result,
-    print_repair_apply_result,
-    print_repair_plan_result,
-)
+
 
 def _cmd_decompile(args: argparse.Namespace) -> int:
     ctx = _command_context(args.context)
@@ -390,7 +305,7 @@ def _cmd_generate(args: argparse.Namespace) -> int:
         if display_callback is not None:
             display_callback(event)
         payload = {
-            "ts": datetime.now(timezone.utc).isoformat(),
+            "ts": datetime.now(UTC).isoformat(),
             "elapsed_ms": round((event.elapsed_seconds or 0.0) * 1000),
             "stage": event.stage_id,
             "status": {
@@ -424,7 +339,7 @@ def _cmd_generate(args: argparse.Namespace) -> int:
             event_handle.write(
                 json.dumps(
                     {
-                        "ts": datetime.now(timezone.utc).isoformat(),
+                        "ts": datetime.now(UTC).isoformat(),
                         "elapsed_ms": None,
                         "stage": "workflow",
                         "status": "done" if result.manifest.get("ready_to_import") else "error",

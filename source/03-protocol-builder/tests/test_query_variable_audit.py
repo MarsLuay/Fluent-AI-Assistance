@@ -2,7 +2,6 @@ import unittest
 from unittest.mock import patch
 
 import fluent_pipeline.query_variable_audit as query_variable_audit_module
-from tecan_common import native_acceleration
 from fluent_pipeline.query_variable_audit import (
     audit_query_variables_for_workflow,
     build_query_variable_audit,
@@ -11,7 +10,11 @@ from fluent_pipeline.query_variable_audit import (
     live_query_names_from_fluent_report,
     normalize_query_variable_names,
 )
-from fluent_pipeline.request_spec import build_request_validation_diff, render_request_validation_diff_markdown
+from fluent_pipeline.request_spec import (
+    build_request_validation_diff,
+    render_request_validation_diff_markdown,
+)
+from tecan_common import native_acceleration
 
 
 class QueryVariableAuditTests(unittest.TestCase):
@@ -73,8 +76,7 @@ class QueryVariableAuditTests(unittest.TestCase):
             native_lower.assert_any_call("Straße")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 query_variable_audit_module,
                 "_native_parse_ascii_bool_text",
                 return_value=None,

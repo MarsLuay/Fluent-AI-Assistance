@@ -7,9 +7,9 @@ under ``ready-to-import/<project>/temp_files/``.
 
 from __future__ import annotations
 
-from pathlib import Path
 import tempfile
 import zipfile
+from pathlib import Path
 from typing import Any
 
 from tecan_common.zeia_limits import build_zeia_archive_inventory
@@ -18,8 +18,8 @@ from .import_identity import build_source_import_identity
 from .project_context import (
     PROJECT_MANIFEST_SCHEMA_VERSION,
     build_manifest,
-    sanitize_project_name,
     safe_extract_archive,
+    sanitize_project_name,
 )
 from .runner import PipelineError
 

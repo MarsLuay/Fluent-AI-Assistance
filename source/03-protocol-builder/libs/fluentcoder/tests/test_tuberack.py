@@ -8,7 +8,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder import (  # noqa: E402
+from fluentcoder import (
     CannotAspirateError,
     FCA1000Box,
     OverdrawError,
@@ -17,7 +17,7 @@ from fluentcoder import (  # noqa: E402
     TubeRack,
     Worktable,
 )
-from fluentcoder.catalog import catalog as catalog_module  # noqa: E402
+from fluentcoder.catalog import catalog as catalog_module
 
 
 @pytest.fixture(autouse=True)

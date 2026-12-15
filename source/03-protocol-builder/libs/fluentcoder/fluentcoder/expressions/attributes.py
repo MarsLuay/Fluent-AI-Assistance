@@ -10,8 +10,9 @@ claiming a vendor-specific well syntax that has not been sourced.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Iterable, Literal
+from typing import Any, Literal
 
 from .ast import (
     BinaryExpression,

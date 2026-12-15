@@ -13,9 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
-from .. import xml_compat as ET
 
+from .. import xml_compat as ET
 from .xcmp import _find, _findall, _text
 
 
@@ -29,7 +28,7 @@ class XlqcLiquidClass:
 
     guid: str
     name: str
-    head: Optional[str]
+    head: str | None
     file_path: Path
     supported_heads: tuple[str, ...] = ()
 
@@ -50,7 +49,7 @@ def _load_xlqc_cached(path_str: str) -> XlqcLiquidClass:
 
     # Look for every <PipettingDeviceType> under PayloadData. Some liquid
     # classes contain multiple scripts and can be valid for more than one head.
-    head: Optional[str] = None
+    head: str | None = None
     supported_heads: list[str] = []
     payload_data = _find(payload, "PayloadData") if payload is not None else None
     if payload_data is not None:

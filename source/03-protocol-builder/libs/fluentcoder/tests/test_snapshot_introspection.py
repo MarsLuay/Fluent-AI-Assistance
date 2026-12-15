@@ -6,20 +6,23 @@ correct twin state — well layers, tip flow, and is_magnetized stacking.
 """
 
 from __future__ import annotations
-from fluentcoder.simulator.options import SimulationOptions
-
 
 from pathlib import Path
 
 import pytest
+from fluentcoder.simulator.options import SimulationOptions
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder import (  # noqa: E402
-    MCA100Box, MagnetRack, Plate96, Reagent, Worktable,
+from fluentcoder import (
+    MagnetRack,
+    MCA100Box,
+    Plate96,
+    Reagent,
+    Worktable,
 )
-from fluentcoder.catalog.catalog import index_exists  # noqa: E402
-from fluentcoder.simulator.snapshots import fold_snapshot_deltas  # noqa: E402
+from fluentcoder.catalog.catalog import index_exists
+from fluentcoder.simulator.snapshots import fold_snapshot_deltas
 
 
 @pytest.mark.skipif(not index_exists(), reason="catalog index empty")

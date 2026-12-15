@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import importlib.util
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
-
 
 APP_PATH = Path(__file__).with_name("tecan_prompt_builder_app.py")
 SPEC = importlib.util.spec_from_file_location("tecan_prompt_builder_app_test", APP_PATH)
@@ -23,6 +22,7 @@ def test_detect_only_runs_without_site_packages() -> None:
         capture_output=True,
         text=True,
         timeout=30,
+        check=False,
     )
 
     assert result.returncode == 0, result.stderr

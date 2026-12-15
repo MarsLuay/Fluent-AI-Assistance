@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 
 from compatibility_matrix_support import materialize_recipe, recipe_sha256
 from tecan_reader.project_index import build_project_index
-from tecan_reader.zeia_adapters import ADAPTERS, ZeiaFormatError, ingest_zeia, probe_zeia
-
+from tecan_reader.zeia_adapters import (
+    ADAPTERS,
+    ZeiaFormatError,
+    ingest_zeia,
+    probe_zeia,
+)
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "zeia_compatibility"
 MANIFEST_PATH = FIXTURE_DIR / "compatibility_manifest.json"

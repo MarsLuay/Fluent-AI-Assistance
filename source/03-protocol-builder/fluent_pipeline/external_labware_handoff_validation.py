@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from .external_labware_handoff import PROVENANCE_SOURCES, build_external_labware_handoff
 from .external_labware_handoff_sim import simulate_external_labware_handoffs

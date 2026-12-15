@@ -51,10 +51,11 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 _CHECKSUM_RE = re.compile(r"<Checksum>(.*?)</Checksum>", re.DOTALL)
 _CHECKSUM_SELF_CLOSING_RE = re.compile(r"<Checksum\s*/>", re.DOTALL)
@@ -131,7 +132,7 @@ def _backend_from_override(value: str) -> _ChecksumBackend | None:
 def _backend_from_fluentcoder() -> _ChecksumBackend | None:
     try:
         from fluentcoder.catalog import fc_install  # type: ignore
-    except Exception:
+    except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
         return None
     return _backend_from_object(fc_install, "fluentcoder.catalog.fc_install")
 
@@ -139,7 +140,7 @@ def _backend_from_fluentcoder() -> _ChecksumBackend | None:
 def _backend_from_fluentcontrol_core() -> _ChecksumBackend | None:
     try:
         core = importlib.import_module("fluentcontrol_core")
-    except Exception:
+    except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
         return None
     return _backend_from_object(core, "fluentcontrol_core")
 
@@ -158,7 +159,7 @@ def _backend_from_vendored_pure_python() -> _ChecksumBackend | None:
     """
     try:
         from . import checksum as vendored
-    except Exception:
+    except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
         return None
     if not vendored.verify_self():
         return None
@@ -221,8 +222,7 @@ def _backend_from_tecan_install() -> _ChecksumBackend | None:
                     "/reference:System.Xml.dll",
                     str(source),
                 ],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
                 check=False,
                 timeout=60,
             )
@@ -237,8 +237,7 @@ def _backend_from_tecan_install() -> _ChecksumBackend | None:
             completed = subprocess.run(
                 [str(executable), str(assembly)],
                 input=data,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
                 check=False,
                 timeout=60,
             )
@@ -266,7 +265,7 @@ def _backend_from_tecan_install() -> _ChecksumBackend | None:
 def _backend_from_module_name(name: str) -> _ChecksumBackend | None:
     try:
         module = importlib.import_module(name)
-    except Exception:
+    except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
         return None
     return _backend_from_object(module, name)
 
@@ -279,7 +278,7 @@ def _backend_from_python_path(path: Path) -> _ChecksumBackend | None:
         module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
-    except Exception:
+    except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
         return None
     return _backend_from_object(module, str(path))
 
@@ -297,13 +296,12 @@ def _backend_from_shim(path: Path) -> _ChecksumBackend | None:
             completed = subprocess.run(
                 [str(resolved)],
                 input=data,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
                 check=False,
                 # Never let an external checksum shim block packaging forever.
                 timeout=180,
             )
-        except Exception:
+        except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
             return None
         if completed.returncode != 0 or not completed.stdout:
             return None
@@ -336,13 +334,13 @@ def _backend_from_clr_env() -> _ChecksumBackend | None:
         module = importlib.import_module(module_name)
         target = getattr(module, class_name)
         method = getattr(target, method_name)
-    except Exception:
+    except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
         return None
 
     def recompute(data: bytes) -> bytes | None:
         try:
             value = method(data)
-        except Exception:
+        except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
             return None
         if isinstance(value, bytes):
             return value if entry_checksum_state(value) == "valid" else None
@@ -374,7 +372,7 @@ def _backend_from_object(obj: Any, name: str) -> _ChecksumBackend | None:
     if callable(shared_core):
         try:
             core = shared_core()
-        except Exception:
+        except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
             return None
         if core is not None and core is not obj:
             return _backend_from_object(core, f"{name}.shared_core")
@@ -399,7 +397,7 @@ def _rewrite_with_tempfile(data: bytes, rewrite_in_place: Callable[[Path], Any])
         if not rewrite_in_place(tmp_path):
             return None
         return _valid_recomputed_bytes(tmp_path.read_bytes())
-    except Exception:
+    except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
         return None
     finally:
         if tmp_path is not None:
@@ -419,7 +417,7 @@ def _rewrite_with_core(data: bytes, rewrite_checksum: Callable[..., Any]) -> byt
         if isinstance(payload, dict) and payload.get("is_valid") is False:
             return None
         return _valid_recomputed_bytes(tmp_path.read_bytes())
-    except Exception:
+    except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
         return None
     finally:
         if tmp_path is not None:
@@ -482,7 +480,7 @@ def entry_checksum_state(data: bytes) -> str:
     """
     try:
         text = data.decode("utf-8-sig", errors="replace")
-    except Exception:
+    except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
         return "absent"
     matches = list(_CHECKSUM_RE.finditer(text))
     self_closing = list(_CHECKSUM_SELF_CLOSING_RE.finditer(text))
@@ -506,7 +504,7 @@ def entry_checksum_state(data: bytes) -> str:
             from . import checksum as vendored_checksum
 
             computed = vendored_checksum.compute_checksum(data)
-        except Exception:
+        except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
             computed = None
     if computed is not None and computed.casefold() != value.casefold():
         return "invalid"
@@ -524,7 +522,7 @@ def recompute_checksum_bytes(data: bytes) -> bytes | None:
         return None
     try:
         return bridge.recompute(data)
-    except Exception:
+    except Exception:  # noqa: BLE001  # failed optional checksum backend degrades to unavailable
         return None
 
 

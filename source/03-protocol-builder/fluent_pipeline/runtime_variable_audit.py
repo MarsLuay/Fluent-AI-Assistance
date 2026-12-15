@@ -10,19 +10,26 @@ IR ``variables`` / source ``startup_variables``, then surfaces mismatches in
 from __future__ import annotations
 
 import re
-from . import xml_compat as ET
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
-from .query_variable_audit import normalize_query_variable_names
 from tecan_common.native_acceleration import (
     ascii_variable_name_is_valid as _native_ascii_variable_name_is_valid,
+)
+from tecan_common.native_acceleration import (
     xml_elements_by_name as _native_xml_elements_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
+)
+from tecan_common.native_acceleration import (
     xml_runtime_variable_definition_candidates as _native_runtime_candidates,
 )
 
+from . import xml_compat as ET
+from .query_variable_audit import normalize_query_variable_names
 
 RUNTIME_VARIABLE_AUDIT_VERSION = "tecan.runtime_variable_audit.v1"
 API_V2_ISSUE_ID = "api-v2-027"

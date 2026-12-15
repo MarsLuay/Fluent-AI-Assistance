@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from io import BytesIO
 import os
 import sys
-from pathlib import Path
-from typing import Any, Iterable, Iterator
 import xml.etree.ElementTree as _StdET
+from collections.abc import Iterable, Iterator
+from io import BytesIO
+from pathlib import Path
+from typing import Any
 
 from defusedxml import ElementTree as _SafeET
 from defusedxml.common import DefusedXmlException
 
 from .native_acceleration import parse_xml as _native_parse_xml
-
 
 MAX_XML_BYTES = 4 * 1024 * 1024
 MAX_XML_DEPTH = 256
@@ -34,8 +34,10 @@ register_namespace = _StdET.register_namespace
 tostring = _StdET.tostring
 
 __all__ = [
+    "ET",
     "MAX_XML_BYTES",
     "MAX_XML_DEPTH",
+    "XML",
     "Comment",
     "Element",
     "ElementTree",
@@ -45,8 +47,6 @@ __all__ = [
     "SubElement",
     "TreeBuilder",
     "XMLParser",
-    "ET",
-    "XML",
     "dump",
     "fromstring",
     "fromstringlist",
@@ -119,7 +119,8 @@ def _parse_bytes(
         raise
     except DefusedXmlException as exc:
         _raise_parse_error(str(exc), exc)
-    except Exception as exc:  # pragma: no cover - safety net
+    # Normalize unexpected parser/backend exceptions to the public ParseError type.
+    except Exception as exc:  # noqa: BLE001
         _raise_parse_error(str(exc), exc)
 
 
@@ -198,7 +199,8 @@ def iterparse(
         raise
     except DefusedXmlException as exc:
         _raise_parse_error(str(exc), exc)
-    except Exception as exc:  # pragma: no cover - safety net
+    # Normalize unexpected parser/backend exceptions to the public ParseError type.
+    except Exception as exc:  # noqa: BLE001
         _raise_parse_error(str(exc), exc)
 
 

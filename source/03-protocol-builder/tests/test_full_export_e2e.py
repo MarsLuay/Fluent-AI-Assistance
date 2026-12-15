@@ -7,7 +7,6 @@ import zipfile
 from pathlib import Path
 
 import pytest
-
 from full_export_e2e.harness import (
     CONTEXT_NAME,
     FIXTURE_DIR,
@@ -15,12 +14,11 @@ from full_export_e2e.harness import (
     copy_archive,
     isolated_pipeline_home,
     live_cli_commands,
-    materialize_complete_zeia,
     materialize_compatibility_zeia,
+    materialize_complete_zeia,
     resolved_features,
     run_cli,
 )
-
 
 WORKFLOW_INTENT = (
     "Use DemoScript as the SOURCE assay setup to make a NEW script; keep the prompt text."
@@ -660,6 +658,7 @@ def test_launch_simulator_rejects_missing_bundle(tmp_path: Path) -> None:
 
 def test_environment_mutating_commands_stay_opt_in() -> None:
     from fluent_pipeline.mcp_gateway import ProtocolBuilderGateway
+    from fluent_pipeline.runner import PipelineError
 
     capabilities = ProtocolBuilderGateway().cli_capabilities()
     commands = capabilities["commands"]
@@ -668,7 +667,7 @@ def test_environment_mutating_commands_stay_opt_in() -> None:
     assert commands["launch-simulator"]["mode"] == "opt_in"
     assert commands["simulate"]["mode"] == "opt_in"
     assert commands["compile"]["mode"] == "opt_in"
-    with pytest.raises(Exception):
+    with pytest.raises(PipelineError):
         ProtocolBuilderGateway().run_opt_in_cli("setup", [], confirm_execution=True)
 
 
@@ -693,8 +692,8 @@ def test_feature_coverage_gaps_are_explicit() -> None:
 
 
 def _assert_tests_exist(names: list[str]) -> None:
-    import test_feature_coverage_manifest as coverage_module
     import test_api_v2_command_to_xml as command_to_xml_module
+    import test_feature_coverage_manifest as coverage_module
     import test_rga_routing as routing_module
     import test_rga_topology as topology_module
     import test_rga_transfer as transfer_module

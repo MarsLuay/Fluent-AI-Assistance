@@ -8,7 +8,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder import Plate96, Worktable  # noqa: E402
+from fluentcoder import Plate96, Worktable
 
 
 @pytest.mark.usefixtures("synthetic_catalog")

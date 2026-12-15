@@ -9,47 +9,81 @@ calls; it is reconstructed by the Simulator from the IR list).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Collection, Iterator, Optional, Union
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .simulator.options import SimulationOptions
 
-from .expressions import Expression, IndexExpression, coerce_source_expression, expression_python_value, render_expression
+from .expressions import (
+    Expression,
+    IndexExpression,
+    coerce_source_expression,
+    expression_python_value,
+    render_expression,
+)
 from .fc_variables import (
-    FCVariableToken, as_labware_type, is_valid_fc_variable_name,
+    FCVariableToken,
+    as_labware_type,
+    is_valid_fc_variable_name,
 )
 from .ir.driver_recovery import DriverRecoveryPolicy, driver_recovery_from_mapping
 from .ir.schema import (
-    AddLabwareStep, ApplicationDriverMacroStep, CommentStep, ConditionalStep,
-    EndScriptStep, ExecuteApplicationStep, ExportVariableStep, GenericStep, Group,
-    ImportVariableStep, InitializeDeviceStep, LoopStep, MoveAxisCommandStep,
-    LihaDetectLiquidStep, GenerateReportStep,
-    Protocol, QueryVariableStep, RemoveLabwareStep, ScriptGroupStep, SetLocationStep,
-    SetVariableStep, StartMoveCommandStep, StartTimerStep, Step, SubRoutineStep,
-    UserPromptStep, VariableMapping, WaitForAsyncResponseStep, WaitForTimerStep, WaitStep,
-    ExecuteVbScriptStep, TeGioSetPwmOutputStep, LeaveStep,
+    AddLabwareStep,
+    ApplicationDriverMacroStep,
+    CommentStep,
+    ConditionalStep,
+    EndScriptStep,
+    ExecuteApplicationStep,
+    ExecuteVbScriptStep,
+    ExportVariableStep,
+    GenerateReportStep,
+    GenericStep,
+    Group,
+    ImportVariableStep,
+    InitializeDeviceStep,
+    LeaveStep,
+    LihaDetectLiquidStep,
+    LoopStep,
+    MoveAxisCommandStep,
+    Protocol,
+    QueryVariableStep,
+    RemoveLabwareStep,
+    ScriptGroupStep,
+    SetLocationStep,
+    SetVariableStep,
+    StartMoveCommandStep,
+    StartTimerStep,
+    Step,
+    SubRoutineStep,
+    TeGioSetPwmOutputStep,
+    UserPromptStep,
+    VariableMapping,
+    WaitForAsyncResponseStep,
+    WaitForTimerStep,
+    WaitStep,
 )
 from .labware.base import Labware
 
 if TYPE_CHECKING:
-    from .simulator.snapshots import Snapshot
     from .simulator.report import SimulationReport
+    from .simulator.snapshots import Snapshot
 
 
 
 @dataclass(frozen=True)
 class MoveAxisConfig:
-    available_id: Optional[str] = None
-    id_label: Optional[str] = None
-    position: Union[float, int, str, Expression] = 0
-    charge_condition: Union[str, Expression, None] = None
-    max_speed: Optional[str] = None
-    acceleration: Optional[str] = None
-    deceleration: Optional[str] = None
-    raw_xml: Optional[str] = None
+    available_id: str | None = None
+    id_label: str | None = None
+    position: float | int | str | Expression = 0
+    charge_condition: str | Expression | None = None
+    max_speed: str | None = None
+    acceleration: str | None = None
+    deceleration: str | None = None
+    raw_xml: str | None = None
 
 
 class Worktable:
@@ -76,21 +110,21 @@ class Worktable:
 
         # Optional valid-slot whitelist set by `from_workspace`. When non-empty,
         # `place()` raises `InvalidSlotError` for slots outside the set.
-        self.valid_slots: Optional[set[tuple[str, int]]] = None
-        self.workspace_name: Optional[str] = None
-        self.workspace_guid: Optional[str] = None
+        self.valid_slots: set[tuple[str, int]] | None = None
+        self.workspace_name: str | None = None
+        self.workspace_guid: str | None = None
         # Optional device bindings for compile/render (ZEIA/site). Empty → fail-closed
         # when a step template requires DeviceAlias/AvailableID.
-        self.device_alias: Optional[str] = None
-        self.available_id: Optional[str] = None
+        self.device_alias: str | None = None
+        self.available_id: str | None = None
         # RGA ApplicationDriverMacro ModuleName from ZEIA/recipe. Empty → fail-closed
         # on RGA transfer (never invent "RGA 1" in the renderer).
-        self.rga_module_name: Optional[str] = None
+        self.rga_module_name: str | None = None
 
         # Groups + steps collected as the author calls methods.
         self._groups: list[Group] = []
-        self._active_group: Optional[Group] = None
-        self.protocol_variables: dict[str, Union[float, int, str]] = {}
+        self._active_group: Group | None = None
+        self.protocol_variables: dict[str, float | int | str] = {}
         self.protocol_variable_metadata: dict[str, dict[str, str]] = {}
         # Workspace occupants that exist before the script begins. These are
         # simulation-only context, never emitted as AddLabware statements.
@@ -115,12 +149,12 @@ class Worktable:
         self._next_step_disabled = False
 
         # Filled by `simulate()`.
-        self.snapshots: list["Snapshot"] = []
-        self.simulation_report: Optional["SimulationReport"] = None
+        self.snapshots: list[Snapshot] = []
+        self.simulation_report: SimulationReport | None = None
 
         # Devices.
-        from .heads import FCAHead, LiHa, MCA96Head, MCA384Head
         from .gripper import Gripper
+        from .heads import FCAHead, LiHa, MCA96Head, MCA384Head
         self.mca96: MCA96Head = MCA96Head(self)
         self.mca384: MCA384Head = MCA384Head(self)
         self.liha: LiHa = LiHa(self)
@@ -143,13 +177,13 @@ class Worktable:
         cls,
         name: str,
         *,
-        workspace_guid: Optional[str] = None,
+        workspace_guid: str | None = None,
         auto_place: bool = True,
         seed_simulation: bool = False,
-        simulation_seed_labels: Optional[Collection[str]] = None,
+        simulation_seed_labels: Collection[str] | None = None,
         protocol_name: str = "",
         comment: str = "",
-    ) -> "Worktable":
+    ) -> Worktable:
         """Build a Worktable from a FluentControl workspace (`.xwsp`).
 
         - Registers the valid `(location, position)` slots from the workspace.
@@ -186,9 +220,10 @@ class Worktable:
         return wt
 
     @classmethod
-    def _resolve_workspace_file(cls, name: str, workspace_guid: Optional[str]) -> Any:
+    def _resolve_workspace_file(cls, name: str, workspace_guid: str | None) -> Any:
         from .catalog.catalog import (
-            index_exists, resolve_workspace_by_guid,
+            index_exists,
+            resolve_workspace_by_guid,
             resolve_workspace_by_name,
         )
         from .simulator.invariants import MissingSimValueError
@@ -267,7 +302,7 @@ class Worktable:
         ws: Any,
         auto_place: bool,
         seed_simulation: bool,
-        simulation_seed_labels: Optional[Collection[str]],
+        simulation_seed_labels: Collection[str] | None,
         default_loc: str,
         slot_position_by_site: dict[tuple[tuple[int, ...], str], int],
     ) -> None:
@@ -384,10 +419,10 @@ class Worktable:
 
     def add_labware(
         self,
-        labware_type: Union[str, FCVariableToken],
+        labware_type: str | FCVariableToken,
         label: str,
         location: str,
-        position: Union[int, str, Expression],
+        position: int | str | Expression,
         *,
         rotation: int = 0,
         has_lid: bool = False,
@@ -504,11 +539,11 @@ class Worktable:
     def set_variable(
         self,
         name: str | IndexExpression,
-        value: Union[float, int, str, Expression],
+        value: float | str | Expression,
     ) -> None:
         self._emit(SetVariableStep(variable_name=name, value=value))
 
-    def wait(self, duration_seconds: Union[int, float, str, Expression]) -> None:
+    def wait(self, duration_seconds: float | str | Expression) -> None:
         self._emit(WaitStep(duration_seconds=duration_seconds))
 
     def add_comment(self, text: str) -> None:
@@ -519,12 +554,12 @@ class Worktable:
         prompt: str,
         *,
         timeout: int = 0,
-        auto_close: Optional[bool] = None,
-        image_path: Optional[str] = None,
-        is_image_used: Optional[bool] = None,
-        screen_title: Optional[str] = None,
-        rup_kind: Optional[str] = None,
-        sound_path: Optional[str] = None,
+        auto_close: bool | None = None,
+        image_path: str | None = None,
+        is_image_used: bool | None = None,
+        screen_title: str | None = None,
+        rup_kind: str | None = None,
+        sound_path: str | None = None,
     ) -> None:
         """Emit an operator prompt.
 
@@ -574,15 +609,15 @@ class Worktable:
         *,
         prompt: str = "",
         timeout: int = 0,
-        auto_close: Optional[bool] = None,
-        image_path: Optional[str] = None,
-        screen_title: Optional[str] = None,
-        selected_labware_name: Optional[str] = None,
-        selected_labware_type: Optional[str] = None,
-        grid: Optional[int] = None,
-        site: Optional[int] = None,
-        sound_path: Optional[str] = None,
-        raw_xml: Optional[str] = None,
+        auto_close: bool | None = None,
+        image_path: str | None = None,
+        screen_title: str | None = None,
+        selected_labware_name: str | None = None,
+        selected_labware_type: str | None = None,
+        grid: int | None = None,
+        site: int | None = None,
+        sound_path: str | None = None,
+        raw_xml: str | None = None,
     ) -> None:
         """Emit a TouchTools RUP worktable-bound operator prompt."""
         self._emit(
@@ -607,7 +642,7 @@ class Worktable:
         vb_script: str = "",
         *,
         execution_mode: str = "Synchronous",
-        raw_xml: Optional[str] = None,
+        raw_xml: str | None = None,
     ) -> None:
         """Execute an external VB script (runtime side effect; simulator no-op)."""
         self._emit(ExecuteVbScriptStep(
@@ -620,9 +655,9 @@ class Worktable:
         self,
         *,
         pin_number: str = "",
-        duty_cycle: Union[int, str, Expression] = 0,
-        duration: Union[int, str, Expression] = 0,
-        raw_xml: Optional[str] = None,
+        duty_cycle: int | str | Expression = 0,
+        duration: int | str | Expression = 0,
+        raw_xml: str | None = None,
     ) -> None:
         """Set a TeGIO PWM output pin (hardware IO passthrough)."""
         self._emit(TeGioSetPwmOutputStep(
@@ -632,14 +667,14 @@ class Worktable:
             raw_xml=raw_xml,
         ))
 
-    def leave(self, *, raw_xml: Optional[str] = None) -> None:
+    def leave(self, *, raw_xml: str | None = None) -> None:
         """Exit the innermost loop/group (control-flow passthrough)."""
         self._emit(LeaveStep(raw_xml=raw_xml))
 
     def start_timer(self, timer: int = 1) -> None:
         self._emit(StartTimerStep(timer=timer))
 
-    def wait_for_timer(self, timer: int, duration_seconds: Union[int, float, str, Expression]) -> None:
+    def wait_for_timer(self, timer: int, duration_seconds: float | str | Expression) -> None:
         self._emit(WaitForTimerStep(timer=timer, duration_seconds=duration_seconds))
 
     def export_variables(
@@ -717,8 +752,8 @@ class Worktable:
     def initialize_device(
         self,
         *,
-        device_alias: Optional[str] = None,
-        available_id: Optional[str] = None,
+        device_alias: str | None = None,
+        available_id: str | None = None,
         init_type: str = "Initialize",
     ) -> None:
         """Initialize, home, reset, or prime a FluentControl device."""
@@ -735,8 +770,8 @@ class Worktable:
         path: str,
         *,
         execution_mode: str = "Synchronous",
-        variable_mappings_start: Optional[list[VariableMapping]] = None,
-        variable_mappings_end: Optional[list[VariableMapping]] = None,
+        variable_mappings_start: list[VariableMapping] | None = None,
+        variable_mappings_end: list[VariableMapping] | None = None,
     ) -> None:
         """Call a FluentControl subroutine by script path."""
         self._emit(SubRoutineStep(
@@ -762,9 +797,9 @@ class Worktable:
     def start_move_command(
         self,
         *,
-        available_id: Optional[str] = None,
-        id_label: Optional[str] = None,
-        raw_xml: Optional[str] = None,
+        available_id: str | None = None,
+        id_label: str | None = None,
+        raw_xml: str | None = None,
     ) -> None:
         """Start queued hardware driver axis moves (simulator no-op)."""
         self._emit(StartMoveCommandStep(
@@ -773,17 +808,17 @@ class Worktable:
             raw_xml=raw_xml,
         ))
 
-    def wait_for_async_response(self, *, raw_xml: Optional[str] = None) -> None:
+    def wait_for_async_response(self, *, raw_xml: str | None = None) -> None:
         """Wait for hardware driver async completion (simulator no-op)."""
         self._emit(WaitForAsyncResponseStep(raw_xml=raw_xml))
 
-    def end_script(self, *, return_code: str = "Success", raw_xml: Optional[str] = None) -> None:
+    def end_script(self, *, return_code: str = "Success", raw_xml: str | None = None) -> None:
         """Terminate script execution early with a return code (simulator no-op)."""
         self._emit(EndScriptStep(return_code=return_code, raw_xml=raw_xml))
 
     def set_location(
         self,
-        labware: Union[Labware, str],
+        labware: Labware | str,
         location: str,
         site: int,
         *,
@@ -810,10 +845,10 @@ class Worktable:
 
     def detect_liquid(
         self,
-        labware: Union[Labware, str],
+        labware: Labware | str,
         *,
-        sensitivity: Optional[float] = None,
-        detection_speed: Optional[float] = None,
+        sensitivity: float | None = None,
+        detection_speed: float | None = None,
     ) -> None:
         """Emit a LiHa liquid-detection step (simulator no-op)."""
         label = labware.label if isinstance(labware, Labware) else labware
@@ -844,11 +879,11 @@ class Worktable:
         macro_name: str,
         *,
         module_name: str = "",
-        available_id: Optional[str] = None,
+        available_id: str | None = None,
         execution_settings: str = "",
-        parameters: Optional[dict[str, str]] = None,
+        parameters: dict[str, str] | None = None,
         recovery_policy: DriverRecoveryPolicy | dict[str, Any] | None = None,
-        raw_xml: Optional[str] = None,
+        raw_xml: str | None = None,
     ) -> None:
         """Emit a driver macro with optional source-backed recovery policy.
 
@@ -869,9 +904,9 @@ class Worktable:
     def loop(
         self,
         *,
-        times: Union[int, str],
+        times: int | str,
         name: str = "Loop",
-        loop_variable: Optional[str] = None,
+        loop_variable: str | None = None,
         disabled: bool = False,
     ) -> Iterator[LoopStep]:
         """Emit a `LoopStep` whose body is everything authored inside the
@@ -906,10 +941,10 @@ class Worktable:
         *,
         left: str = "",
         op: str = "==",
-        right: Union[int, float, str, bool, Expression] = True,
+        right: float | str | bool | Expression = True,
         right_is_variable: bool = False,
         name: str = "If",
-        condition: Union[str, Expression, None] = None,
+        condition: str | Expression | None = None,
         disabled: bool = False,
     ) -> Iterator[ConditionalStep]:
         """Emit a `ConditionalStep` whose then-branch is everything authored
@@ -952,7 +987,7 @@ class Worktable:
         self,
         labware: Labware,
         location: str,
-        position: Union[int, str, Expression],
+        position: int | str | Expression,
         *,
         rotation: int = 0,
         allow_occupied: bool = False,
@@ -1006,7 +1041,7 @@ class Worktable:
         ))
         return labware
 
-    def _cover_site_slot(self, location: str, position: Union[int, str, Expression]) -> Optional[tuple[str, int]]:
+    def _cover_site_slot(self, location: str, position: int | str | Expression) -> tuple[str, int] | None:
         """Resolve GetCoverSiteName/Index("Label") helpers for simulation bookkeeping."""
         if not isinstance(location, str):
             return None
@@ -1020,7 +1055,7 @@ class Worktable:
         else:
             try:
                 numeric_position = int(expression_python_value(coerce_source_expression(position)))
-            except Exception:
+            except Exception:  # noqa: BLE001  # invalid location expressions use the established fallback
                 return None
             if numeric_position < 1:
                 return None
@@ -1036,17 +1071,17 @@ class Worktable:
         return None
 
     @staticmethod
-    def _slot_position_key(position: Union[int, str, Expression]) -> Union[int, str]:
+    def _slot_position_key(position: int | str | Expression) -> int | str:
         try:
             expression = coerce_source_expression(position)
             value = expression_python_value(expression)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 return int(value)
             return render_expression(expression)
-        except Exception:
+        except Exception:  # noqa: BLE001  # invalid location expressions use the established fallback
             return str(position)
 
-    def remove(self, labware: Union[Labware, str]) -> None:
+    def remove(self, labware: Labware | str) -> None:
         """Remove labware from the worktable."""
         if isinstance(labware, str):
             self._emit(RemoveLabwareStep(labware_name=labware))
@@ -1084,13 +1119,13 @@ class Worktable:
 
     def compile(
         self,
-        out_path: Union[str, Path],
+        out_path: str | Path,
         *,
         deterministic: bool = False,
     ) -> Path:
         """Render the protocol to a `.xscr` file at `out_path`."""
-        from .compiler import render_protocol
         from .catalog import rewrite_checksum_in_place
+        from .compiler import render_protocol
 
         self._require_bound_workspace()
         protocol = self.to_protocol()
@@ -1102,7 +1137,7 @@ class Worktable:
 
     def simulate(
         self,
-        options: Optional["SimulationOptions"] = None,
+        options: SimulationOptions | None = None,
     ) -> None:
         """Replay the IR through the Simulator, populating `self.snapshots`.
 

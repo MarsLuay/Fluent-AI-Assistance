@@ -10,15 +10,19 @@ then surfaces mismatches in ``validation_diff.md``.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_lower as _native_ascii_lower,
+)
+from tecan_common.native_acceleration import (
     ascii_variable_name_is_valid as _native_ascii_variable_name_is_valid,
+)
+from tecan_common.native_acceleration import (
     parse_ascii_bool_text as _native_parse_ascii_bool_text,
 )
-
 
 QUERY_VARIABLE_AUDIT_VERSION = "tecan.query_variable_audit.v1"
 VARIABLE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")

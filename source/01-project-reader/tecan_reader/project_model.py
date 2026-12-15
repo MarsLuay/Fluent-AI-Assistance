@@ -7,20 +7,33 @@ existing consumers can migrate without learning an adapter's private types.
 
 from __future__ import annotations
 
+import json
 from collections import Counter
+from collections.abc import Mapping
 from copy import deepcopy as _python_deepcopy
 from dataclasses import dataclass, field
-import json
 from pathlib import Path, PurePosixPath
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     canonical_json_compact_required as _native_canonical_json_compact,
+)
+from tecan_common.native_acceleration import (
     deepcopy_json_required as _native_deepcopy_json,
+)
+from tecan_common.native_acceleration import (
     most_common_string_counts_required as _native_most_common_string_counts,
+)
+from tecan_common.native_acceleration import (
     project_model_entry_path_required as _native_project_model_entry_path,
+)
+from tecan_common.native_acceleration import (
     project_model_identifiers_required as _native_project_model_identifiers,
+)
+from tecan_common.native_acceleration import (
     sort_string_keys_required as _native_sort_string_keys,
+)
+from tecan_common.native_acceleration import (
     sorted_unique_strings_required as _native_sorted_unique_strings,
 )
 
@@ -407,7 +420,7 @@ class CanonicalProjectModel:
         source_archive: str | Path,
         adapter_id: str = "legacy-inspection",
         detection: Mapping[str, Any] | None = None,
-    ) -> "CanonicalProjectModel":
+    ) -> CanonicalProjectModel:
         """Lift a compatibility report into the canonical model.
 
         This fallback keeps old callers and test doubles safe while real archive

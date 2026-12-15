@@ -7,7 +7,8 @@ install catalog) — this facade does not invent Water Free Single / AcidExtract
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional, Sequence, Union
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from ..expressions import Expression
 from ..labware.base import Labware
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 class FCAHead:
     """Eight-channel FCA pipetting head. Delegates to LiHa IR steps."""
 
-    def __init__(self, worktable: "Worktable") -> None:
+    def __init__(self, worktable: Worktable) -> None:
         self._wt = worktable
 
     @property
@@ -29,24 +30,24 @@ class FCAHead:
 
     def get_tips(
         self,
-        labware: Optional[Union[Labware, str]] = None,
+        labware: Labware | str | None = None,
         *,
-        tip_channels: Optional[Sequence[int]] = None,
-        tip_index: Optional[int] = None,
+        tip_channels: Sequence[int] | None = None,
+        tip_index: int | None = None,
     ) -> None:
         self._liha.get_tips(labware, tip_channels=tip_channels, tip_index=tip_index)
 
     def drop_tips(
         self,
-        labware: Optional[Union[Labware, str]] = None,
+        labware: Labware | str | None = None,
         *,
-        tip_channels: Optional[Sequence[int]] = None,
+        tip_channels: Sequence[int] | None = None,
         skip_if_nothing_mounted: bool = False,
-        tip_mask: Optional[str] = None,
-        tip_offset: Optional[int] = None,
-        tip_spacing: Optional[float] = None,
-        device_alias: Optional[str] = None,
-        available_id: Optional[str] = None,
+        tip_mask: str | None = None,
+        tip_offset: int | None = None,
+        tip_spacing: float | None = None,
+        device_alias: str | None = None,
+        available_id: str | None = None,
     ) -> None:
         self._liha.drop_tips(
             labware,
@@ -61,11 +62,11 @@ class FCAHead:
 
     def aspirate(
         self,
-        labware: Union[Labware, str],
-        volume: Union[LihaVolume, Sequence[LihaVolume]],
+        labware: Labware | str,
+        volume: LihaVolume | Sequence[LihaVolume],
         *,
         liquid_class: str,
-        well_offset: Optional[Union[int, str, Expression]] = None,
+        well_offset: int | str | Expression | None = None,
     ) -> None:
         self._liha.aspirate(
             labware,
@@ -76,11 +77,11 @@ class FCAHead:
 
     def dispense(
         self,
-        labware: Union[Labware, str],
-        volume: Union[LihaVolume, Sequence[LihaVolume]],
+        labware: Labware | str,
+        volume: LihaVolume | Sequence[LihaVolume],
         *,
         liquid_class: str,
-        well_offset: Optional[Union[int, str, Expression]] = None,
+        well_offset: int | str | Expression | None = None,
     ) -> None:
         self._liha.dispense(
             labware,
@@ -91,12 +92,12 @@ class FCAHead:
 
     def mix(
         self,
-        labware: Union[Labware, str],
-        volume: Union[LihaVolume, Sequence[LihaVolume]],
+        labware: Labware | str,
+        volume: LihaVolume | Sequence[LihaVolume],
         *,
-        cycles: Union[int, str, Expression] = 10,
+        cycles: int | str | Expression = 10,
         liquid_class: str,
-        well_offset: Optional[Union[int, str, Expression]] = None,
+        well_offset: int | str | Expression | None = None,
     ) -> None:
         self._liha.mix(
             labware,
@@ -108,7 +109,7 @@ class FCAHead:
 
     def empty_tips(
         self,
-        labware: Union[Labware, str],
+        labware: Labware | str,
         volume: LihaVolume = 0,
         *,
         liquid_class: str,

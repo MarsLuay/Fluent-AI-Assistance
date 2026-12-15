@@ -14,12 +14,12 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.catalog import (  # noqa: E402
+from fluentcoder.catalog import (
     index_exists,
     load_xlqc,
     resolve_liquid_class_by_name,
 )
-from fluentcoder.catalog.paths import index_db_path_default  # noqa: E402
+from fluentcoder.catalog.paths import index_db_path_default
 
 
 @pytest.mark.skipif(not index_exists(), reason="catalog index empty")

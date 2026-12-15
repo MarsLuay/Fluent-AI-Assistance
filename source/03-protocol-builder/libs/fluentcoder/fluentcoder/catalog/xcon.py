@@ -10,12 +10,11 @@ connectors referenced by indexed ``.xsit`` files; opt in to a full
 
 from __future__ import annotations
 
-from .. import xml_compat as ET
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
 
+from .. import xml_compat as ET
 from .xcmp import _find, _findall, _text, _vec3
 
 
@@ -28,10 +27,10 @@ class XconConnector:
     component_guid: str
     site_guid: str
     file_path: Path
-    description: Optional[str] = None
+    description: str | None = None
     is_default: bool = False
-    position_mm: Optional[tuple[float, float, float]] = None
-    orientation: Optional[tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]] = None
+    position_mm: tuple[float, float, float] | None = None
+    orientation: tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]] | None = None
 
 
 def load_xcon(path: Path | str) -> XconConnector:
@@ -86,8 +85,8 @@ def _load_xcon_cached(path_str: str) -> XconConnector:
 
 
 def _parse_orientation(
-    orientation_el: Optional[ET.Element],
-) -> Optional[tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]]:
+    orientation_el: ET.Element | None,
+) -> tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]] | None:
     if orientation_el is None:
         return None
     matrix_el = _find(orientation_el, "Matrix")

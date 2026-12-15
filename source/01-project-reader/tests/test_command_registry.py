@@ -1,11 +1,12 @@
 import unittest
 
+import tecan_common.command_registry as shared_command_registry
 from tecan_reader.command_registry import (
     command_registry_path,
     load_command_registry,
     lookup_command,
-    registry_command_family,
     registry_command_approved_passthrough,
+    registry_command_family,
     registry_command_operation,
     registry_command_support_status,
     registry_command_supported,
@@ -15,7 +16,6 @@ from tecan_reader.command_registry import (
     registry_requires,
 )
 from tecan_reader.pattern_library import classify_command_pattern
-import tecan_common.command_registry as shared_command_registry
 
 
 class ReaderCommandRegistryTests(unittest.TestCase):

@@ -2,7 +2,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fluent_pipeline.protocol_ir import protocol_ir_from_gwl, protocol_ir_from_xscr, render_gwl
+from fluent_pipeline.protocol_ir import (
+    protocol_ir_from_gwl,
+    protocol_ir_from_xscr,
+    render_gwl,
+)
 
 
 def _xscr_with_worklists() -> str:

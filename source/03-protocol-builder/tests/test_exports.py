@@ -8,10 +8,10 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest import mock
 
-import fluent_pipeline.exports as exports
 import fluent_pipeline.subroutine_dependencies as subroutine_dependencies_module
-from fluent_pipeline.compiled_xscr_finalizer import FinalizationReport
+from fluent_pipeline import exports
 from fluent_pipeline.checksum import stamp_checksum
+from fluent_pipeline.compiled_xscr_finalizer import FinalizationReport
 from fluent_pipeline.runner import PipelineError
 from fluent_pipeline.subroutine_dependencies import resolve_subroutine_dependencies
 from fluent_pipeline.validation import scaffold_validation_report
@@ -50,23 +50,27 @@ class ReportKeyNormalizationNativeTests(unittest.TestCase):
             disabled = [exports._normalize_report_key(value) for value in values]
         self.assertEqual(disabled, expected)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [exports._normalize_report_key(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
-                native_call.assert_any_call("ẞ Report")
+            ) as native_call,
+        ):
+            enabled = [exports._normalize_report_key(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
+            native_call.assert_any_call("ẞ Report")
         self.assertEqual(enabled, expected)
         self.assertEqual(expected, ["compile_report", "repair_history", "ß_report", "case"])
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports, "_native_ascii_casefold_trim", return_value=None
-            ):
-                forced_fallback = [exports._normalize_report_key(value) for value in values]
+            ),
+        ):
+            forced_fallback = [exports._normalize_report_key(value) for value in values]
         self.assertEqual(forced_fallback, expected)
 
     def test_report_filename_classification_uses_rust_without_trimming_names(self):
@@ -81,23 +85,27 @@ class ReportKeyNormalizationNativeTests(unittest.TestCase):
             disabled = [exports._classify_report(path) for path in paths]
         self.assertEqual(disabled, expected)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [exports._classify_report(path) for path in paths]
-                self.assertEqual(native_call.call_count, 3)
-                native_call.assert_any_call("PROJECT_REPORT.JSON")
-                native_call.assert_any_call("REPAIR_ẞ_HISTORY.JSON")
+            ) as native_call,
+        ):
+            enabled = [exports._classify_report(path) for path in paths]
+            self.assertEqual(native_call.call_count, 3)
+            native_call.assert_any_call("PROJECT_REPORT.JSON")
+            native_call.assert_any_call("REPAIR_ẞ_HISTORY.JSON")
         self.assertEqual(enabled, expected)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports, "_native_ascii_casefold_trim", return_value=None
-            ):
-                forced_fallback = [exports._classify_report(path) for path in paths]
+            ),
+        ):
+            forced_fallback = [exports._classify_report(path) for path in paths]
         self.assertEqual(forced_fallback, expected)
 
 
@@ -116,26 +124,30 @@ class ArtifactTypeNativeTests(unittest.TestCase):
             disabled = [exports._artifact_type_for_path(path) for path in paths]
         self.assertEqual(disabled, expected)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [exports._artifact_type_for_path(path) for path in paths]
-                self.assertEqual(native_call.call_count, 4)
-                native_call.assert_any_call(".XSCR")
-                native_call.assert_any_call(".xſcr")
-                self.assertNotIn(mock.call(".xscr "), native_call.call_args_list)
+            ) as native_call,
+        ):
+            enabled = [exports._artifact_type_for_path(path) for path in paths]
+            self.assertEqual(native_call.call_count, 4)
+            native_call.assert_any_call(".XSCR")
+            native_call.assert_any_call(".xſcr")
+            self.assertNotIn(mock.call(".xscr "), native_call.call_args_list)
         self.assertEqual(enabled, expected)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports, "_native_ascii_casefold_trim", return_value=None
-            ):
-                forced_fallback = [
-                    exports._artifact_type_for_path(path) for path in paths
-                ]
+            ),
+        ):
+            forced_fallback = [
+                exports._artifact_type_for_path(path) for path in paths
+            ]
         self.assertEqual(forced_fallback, expected)
 
 
@@ -155,23 +167,27 @@ class DirectBooleanNativeTests(unittest.TestCase):
             disabled = [exports._direct_bool(root, "Enabled") for root in roots]
         self.assertEqual(disabled, expected)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_equals",
                 wraps=native_acceleration.ascii_casefold_equals,
-            ) as native_call:
-                enabled = [exports._direct_bool(root, "Enabled") for root in roots]
-                self.assertEqual(native_call.call_count, len(values))
-                native_call.assert_any_call("TRUE", "true")
-                native_call.assert_any_call("truſe", "true")
+            ) as native_call,
+        ):
+            enabled = [exports._direct_bool(root, "Enabled") for root in roots]
+            self.assertEqual(native_call.call_count, len(values))
+            native_call.assert_any_call("TRUE", "true")
+            native_call.assert_any_call("truſe", "true")
         self.assertEqual(enabled, expected)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports, "_native_ascii_casefold_equals", return_value=None
-            ):
-                forced_fallback = [exports._direct_bool(root, "Enabled") for root in roots]
+            ),
+        ):
+            forced_fallback = [exports._direct_bool(root, "Enabled") for root in roots]
         self.assertEqual(forced_fallback, expected)
 
 
@@ -182,26 +198,30 @@ class FriendlyDeviceNameNativeTests(unittest.TestCase):
             expected = [exports._friendly_device_name(value) for value in values]
         self.assertEqual(expected, ["MCA96 head", " LIHA ", "LIHſA", "FCA arm"])
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [exports._friendly_device_name(value) for value in values]
-                self.assertEqual(native_call.call_count, 3)
-                native_call.assert_any_call("MCA96")
-                native_call.assert_any_call("LIHſA")
-                self.assertNotIn(mock.call(" LIHA "), native_call.call_args_list)
+            ) as native_call,
+        ):
+            enabled = [exports._friendly_device_name(value) for value in values]
+            self.assertEqual(native_call.call_count, 3)
+            native_call.assert_any_call("MCA96")
+            native_call.assert_any_call("LIHſA")
+            self.assertNotIn(mock.call(" LIHA "), native_call.call_args_list)
         self.assertEqual(enabled, expected)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports, "_native_ascii_casefold_trim", return_value=None
-            ):
-                forced_fallback = [
-                    exports._friendly_device_name(value) for value in values
-                ]
+            ),
+        ):
+            forced_fallback = [
+                exports._friendly_device_name(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
 
@@ -221,23 +241,27 @@ class DraftManualDeviceAttributeNativeTests(unittest.TestCase):
             expected_names = [item["name"] for item in expected["selected_items"]]
             self.assertEqual(expected_names, ["MCA96 head", "LiHa arm", "FCA arm"])
 
-            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(
+            with (
+                mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(
                     exports,
                     "_native_ascii_casefold_trim",
                     wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_call:
-                    enabled = exports._extract_draft_manual_details(draft_path)
-                    self.assertGreaterEqual(native_call.call_count, 4)
-                    native_call.assert_any_call("MCA96")
-                    native_call.assert_any_call("Mca384")
+                ) as native_call,
+            ):
+                enabled = exports._extract_draft_manual_details(draft_path)
+                self.assertGreaterEqual(native_call.call_count, 4)
+                native_call.assert_any_call("MCA96")
+                native_call.assert_any_call("Mca384")
             self.assertEqual(enabled, expected)
 
-            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(
+            with (
+                mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(
                     exports, "_native_ascii_casefold_trim", return_value=None
-                ):
-                    forced_fallback = exports._extract_draft_manual_details(draft_path)
+                ),
+            ):
+                forced_fallback = exports._extract_draft_manual_details(draft_path)
             self.assertEqual(forced_fallback, expected)
 
 
@@ -271,29 +295,33 @@ class SourceTreeCopyNormalizationNativeTests(unittest.TestCase):
             self.assertEqual(expected, ["KEEP.TXT", "folder/inner.txt"])
 
             native_destination = root / "native-destination"
-            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(
+            with (
+                mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(
                     exports,
                     "_native_ascii_casefold_trim",
                     wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_call:
-                    exports._copy_v2_source_tree(source, native_destination)
-                    actual = sorted(
-                        path.relative_to(native_destination).as_posix()
-                        for path in native_destination.rglob("*")
-                        if path.is_file()
-                    )
-                    self.assertGreater(native_call.call_count, 0)
+                ) as native_call,
+            ):
+                exports._copy_v2_source_tree(source, native_destination)
+                actual = sorted(
+                    path.relative_to(native_destination).as_posix()
+                    for path in native_destination.rglob("*")
+                    if path.is_file()
+                )
+                self.assertGreater(native_call.call_count, 0)
             self.assertEqual(actual, expected)
 
             fallback_destination = root / "fallback-destination"
-            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(
+            with (
+                mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(
                     exports,
                     "_native_ascii_casefold_trim",
                     return_value=None,
-                ):
-                    exports._copy_v2_source_tree(source, fallback_destination)
+                ),
+            ):
+                exports._copy_v2_source_tree(source, fallback_destination)
             fallback = sorted(
                 path.relative_to(fallback_destination).as_posix()
                 for path in fallback_destination.rglob("*")
@@ -322,29 +350,33 @@ class FullZeiaCopyFlagNativeTests(unittest.TestCase):
         expected = evaluate(disabled=True)
         self.assertEqual(expected, [True, True, True, True, False, False, False, False])
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                actual = []
-                for value in values:
-                    with mock.patch.dict(
-                        os.environ, {"TECAN_PACKAGE_FULL_ZEIA_COPY": value}
-                    ):
-                        actual.append(exports._force_full_zeia_copy())
-                self.assertEqual(native_call.call_count, len(values))
+            ) as native_call,
+        ):
+            actual = []
+            for value in values:
+                with mock.patch.dict(
+                    os.environ, {"TECAN_PACKAGE_FULL_ZEIA_COPY": value}
+                ):
+                    actual.append(exports._force_full_zeia_copy())
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertIsNone(native_acceleration.ascii_casefold_trim("Straße"))
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                self.assertEqual(evaluate(disabled=False), expected)
+            ),
+        ):
+            self.assertEqual(evaluate(disabled=False), expected)
 
 
 class TouchToolsTargetNormalizationNativeTests(unittest.TestCase):
@@ -361,24 +393,28 @@ class TouchToolsTargetNormalizationNativeTests(unittest.TestCase):
             expected = [exports._is_touchtools_media_target(path) for path in paths]
         self.assertEqual(expected, [True, True, True, False, False, True])
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                actual = [exports._is_touchtools_media_target(path) for path in paths]
-                self.assertEqual(native_call.call_count, 5)
+            ) as native_call,
+        ):
+            actual = [exports._is_touchtools_media_target(path) for path in paths]
+            self.assertEqual(native_call.call_count, 5)
             self.assertIsNone(native_acceleration.ascii_casefold_trim("Straße"))
         self.assertEqual(actual, expected)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = [exports._is_touchtools_media_target(path) for path in paths]
+            ),
+        ):
+            fallback = [exports._is_touchtools_media_target(path) for path in paths]
         self.assertEqual(fallback, expected)
 
 
@@ -393,25 +429,29 @@ class SourcePathWhitespaceNativeTests(unittest.TestCase):
             fallback = exports._source_path(draft_name, current_group, source, node)
         self.assertEqual(fallback, expected_path)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_collapse_ascii_whitespace",
                 wraps=native_acceleration.collapse_ascii_whitespace,
-            ) as native_call:
-                actual = exports._source_path(draft_name, current_group, source, node)
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            actual = exports._source_path(draft_name, current_group, source, node)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected_path)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_collapse_ascii_whitespace",
                 return_value=None,
-            ):
-                unsupported_fallback = exports._source_path(
-                    draft_name, current_group, source, node
-                )
+            ),
+        ):
+            unsupported_fallback = exports._source_path(
+                draft_name, current_group, source, node
+            )
         self.assertEqual(unsupported_fallback, expected_path)
 
 
@@ -428,7 +468,9 @@ class ArchiveEntryNormalizationNativeTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [exports._normalize_archive_entry(entry) for entry in entries]
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+        with mock.patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ):  # Keep the mock scoped to the native-call assertions.
             with mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
@@ -442,13 +484,15 @@ class ArchiveEntryNormalizationNativeTests(unittest.TestCase):
         self.assertEqual(actual[2], " strasse/x ")
         self.assertEqual(actual[4], "datastore/folder")
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = [exports._normalize_archive_entry(entry) for entry in entries]
+            ),
+        ):
+            fallback = [exports._normalize_archive_entry(entry) for entry in entries]
         self.assertEqual(fallback, expected)
 
 
@@ -489,13 +533,15 @@ class DatastorePrefixNativeTests(unittest.TestCase):
             ],
         )
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_equals",
                 return_value=None,
-            ):
-                fallback = [exports._datastore_relative_entry(entry) for entry in entries]
+            ),
+        ):
+            fallback = [exports._datastore_relative_entry(entry) for entry in entries]
         self.assertEqual(fallback, expected)
 
 
@@ -518,7 +564,9 @@ class DatastoreGuidIndexNativeTests(unittest.TestCase):
                 for guid in ("Straße", "ABC", " AbC ", "missing")
             ]
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+        with mock.patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ):  # The outer assertion intentionally follows the inner mock.
             with mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
@@ -558,22 +606,24 @@ class DatastoreGuidIndexNativeTests(unittest.TestCase):
             ],
         )
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                with mock.patch.object(
-                    exports,
-                    "_native_ascii_casefold_equals",
-                    return_value=None,
-                ):
-                    fallback = exports._datastore_entries_by_guid(archive_data)
-                    fallback_matches = [
-                        exports._find_datastore_entry_for_guid(archive_data, guid)
-                        for guid in ("Straße", "ABC", " AbC ", "missing")
-                    ]
+            ),
+            mock.patch.object(
+                exports,
+                "_native_ascii_casefold_equals",
+                return_value=None,
+            ),
+        ):
+            fallback = exports._datastore_entries_by_guid(archive_data)
+            fallback_matches = [
+                exports._find_datastore_entry_for_guid(archive_data, guid)
+                for guid in ("Straße", "ABC", " AbC ", "missing")
+            ]
         self.assertEqual(fallback, expected)
         self.assertEqual(fallback_matches, expected_matches)
 
@@ -584,7 +634,9 @@ class CasefoldDedupNativeTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = exports._unique_preserving_order(values)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+        with mock.patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ):  # Keep the mock scoped to the native-call assertions.
             with mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
@@ -596,13 +648,15 @@ class CasefoldDedupNativeTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["Alpha", "Straße", "東京"])
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = exports._unique_preserving_order(values)
+            ),
+        ):
+            fallback = exports._unique_preserving_order(values)
         self.assertEqual(fallback, expected)
 
 
@@ -611,7 +665,9 @@ class ConnectorPinNormalizationTests(unittest.TestCase):
         values = ["WorktablePin_A-12", "Straße", "ſcript", "東京"]
         with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [exports._pin_norm(value) for value in values]
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+        with mock.patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ):  # Keep the patched helper closed before the fallback assertion.
             with mock.patch.object(
                 exports,
                 "_native_ascii_lower_alnum_compact",
@@ -627,14 +683,16 @@ class ConnectorPinNormalizationTests(unittest.TestCase):
         values = ["WorktablePin_A_12", "PinFoo-Bar", "NoPin"]
         with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [exports._pin_suffix(value) for value in values]
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_ascii_lower_alnum_compact",
                 wraps=native_acceleration.ascii_lower_alnum_compact,
-            ) as native_call:
-                actual = [exports._pin_suffix(value) for value in values]
-                self.assertEqual(native_call.call_count, 2)
+            ) as native_call,
+        ):
+            actual = [exports._pin_suffix(value) for value in values]
+            self.assertEqual(native_call.call_count, 2)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["a12", "foo", ""])
 
@@ -655,7 +713,9 @@ class TouchToolsRequestTests(unittest.TestCase):
                     expected.append(exports._request_mentions_touchtools(request))
             self.assertEqual(expected, [expected_value for _, expected_value in cases])
 
-            with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            with mock.patch.dict(
+                "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+            ):  # Keep the helper mock closed before fallback probing.
                 with mock.patch.object(
                     exports,
                     "_native_ascii_substring_match_groups",
@@ -696,37 +756,43 @@ class XscrPromptSelectorTests(unittest.TestCase):
                 exports._first_xml_text_from_text(text, "Missing"), ""
             )
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_collapse_ascii_whitespace",
                 wraps=native_acceleration.collapse_ascii_whitespace,
-            ) as native_call:
-                actual = exports._first_xml_text_from_text(text, "ObjectName")
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            actual = exports._first_xml_text_from_text(text, "ObjectName")
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
 
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_collapse_ascii_whitespace",
                 return_value=None,
-            ):
-                fallback = exports._first_xml_text_from_text(text, "ObjectName")
+            ),
+        ):
+            fallback = exports._first_xml_text_from_text(text, "ObjectName")
         self.assertEqual(fallback, expected)
 
     def test_local_name_uses_native_helper_and_custom_python_fallback(self):
         tag = "{urn:example}RUPScreenTitle"
         with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = exports._local_name(tag)
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_xml_local_name",
                 wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = exports._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            actual = exports._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "RUPScreenTitle")
 
@@ -756,14 +822,16 @@ class XscrPromptSelectorTests(unittest.TestCase):
         ]
         with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [exports._text(node) for node in nodes]
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_xml_clean_text",
                 wraps=native_acceleration.xml_clean_text,
-            ) as native_call:
-                actual = [exports._text(node) for node in nodes]
-                self.assertEqual(native_call.call_count, len(nodes))
+            ) as native_call,
+        ):
+            actual = [exports._text(node) for node in nodes]
+            self.assertEqual(native_call.call_count, len(nodes))
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["value", "value", None, None])
 
@@ -772,14 +840,16 @@ class XscrPromptSelectorTests(unittest.TestCase):
                 return "python-custom-strip"
 
         custom_node = TextNode(CustomText(" raw "))
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_xml_clean_text",
                 wraps=native_acceleration.xml_clean_text,
-            ) as native_call:
-                self.assertEqual(exports._text(custom_node), "python-custom-strip")
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            self.assertEqual(exports._text(custom_node), "python-custom-strip")
+            self.assertEqual(native_call.call_count, 1)
 
     def test_readiness_titles_use_native_selector_and_python_fallback(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -793,14 +863,16 @@ class XscrPromptSelectorTests(unittest.TestCase):
             )
             with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                 expected = exports._xscr_readiness_evidence(path, role="test")
-            with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(
+            with (
+                mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(
                     exports,
                     "_native_xml_elements_by_name",
                     wraps=native_acceleration.xml_elements_by_name,
-                ) as native_call:
-                    actual = exports._xscr_readiness_evidence(path, role="test")
-                    self.assertEqual(native_call.call_count, 2)
+                ) as native_call,
+            ):
+                actual = exports._xscr_readiness_evidence(path, role="test")
+                self.assertEqual(native_call.call_count, 2)
         self.assertEqual(actual, expected)
         self.assertEqual(actual["touchtools_titles"], ["Alpha", "Beta"])
 
@@ -819,15 +891,17 @@ class XscrPromptSelectorTests(unittest.TestCase):
         with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_prompts = exports._xscr_operator_prompts(root)
             expected_items = exports._xscr_rup_variable_items(root[0])
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
-                actual_prompts = exports._xscr_operator_prompts(root)
-                actual_items = exports._xscr_rup_variable_items(root[0])
-                self.assertEqual(native_call.call_count, 4)
+            ) as native_call,
+        ):
+            actual_prompts = exports._xscr_operator_prompts(root)
+            actual_items = exports._xscr_rup_variable_items(root[0])
+            self.assertEqual(native_call.call_count, 4)
         self.assertEqual(actual_prompts, expected_prompts)
         self.assertEqual(actual_items, expected_items)
         self.assertEqual(
@@ -880,14 +954,16 @@ class XscrPromptSelectorTests(unittest.TestCase):
         )
         with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = exports._first_descendant(root, "Name")
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_xml_first_element_by_name",
                 wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_call:
-                actual = exports._first_descendant(root, "Name")
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            actual = exports._first_descendant(root, "Name")
+            self.assertEqual(native_call.call_count, 1)
         self.assertIs(actual, expected)
         self.assertIs(actual, root[0])
         self.assertIsNone(exports._first_descendant(root, "Missing"))
@@ -920,26 +996,30 @@ class XscrPromptSelectorTests(unittest.TestCase):
             expected_child = exports._direct_child(root, "Object")
             expected_children = exports._direct_children(root, "Object")
             expected_iter = list(exports._iter_local(root, "Object"))
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 exports,
                 "_native_xml_first_direct_child_by_name",
                 wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as first_call, mock.patch.object(
+            ) as first_call,
+            mock.patch.object(
                 exports,
                 "_native_xml_direct_elements_by_name",
                 wraps=native_acceleration.xml_direct_elements_by_name,
-            ) as direct_call, mock.patch.object(
+            ) as direct_call,
+            mock.patch.object(
                 exports,
                 "_native_xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
-            ) as elements_call:
-                actual_child = exports._direct_child(root, "Object")
-                actual_children = exports._direct_children(root, "Object")
-                actual_iter = list(exports._iter_local(root, "Object"))
-                self.assertEqual(first_call.call_count, 1)
-                self.assertEqual(direct_call.call_count, 1)
-                self.assertEqual(elements_call.call_count, 1)
+            ) as elements_call,
+        ):
+            actual_child = exports._direct_child(root, "Object")
+            actual_children = exports._direct_children(root, "Object")
+            actual_iter = list(exports._iter_local(root, "Object"))
+            self.assertEqual(first_call.call_count, 1)
+            self.assertEqual(direct_call.call_count, 1)
+            self.assertEqual(elements_call.call_count, 1)
         self.assertIs(actual_child, expected_child)
         self.assertEqual(actual_children, expected_children)
         self.assertEqual(actual_iter, expected_iter)
@@ -994,14 +1074,16 @@ class XscrPromptSelectorTests(unittest.TestCase):
             path.write_text(xml, encoding="utf-8")
             with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                 expected = exports._xscr_readiness_evidence(path, role="sample")
-            with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(
+            with (
+                mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(
                     exports,
                     "_native_xml_elements_by_name",
                     wraps=native_acceleration.xml_elements_by_name,
-                ) as native_call:
-                    actual = exports._xscr_readiness_evidence(path, role="sample")
-                    self.assertTrue(
+                ) as native_call,
+            ):
+                actual = exports._xscr_readiness_evidence(path, role="sample")
+                self.assertTrue(
                         any(
                             call.args[1] == ("RUPScreenTitle",)
                             for call in native_call.call_args_list
@@ -1292,16 +1374,18 @@ class ExportFinalizationTests(unittest.TestCase):
                 output.writestr("fs/16/shared.png", b"same payload")
                 output.writestr("fs/17/shared.png", b"same payload")
 
-            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(
+            with (
+                mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(
                     exports,
                     "_native_ascii_casefold_trim",
                     wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_call:
-                    deployments = exports._stage_external_file_deployments(
-                        archive, bundle_dir=bundle
-                    )
-                    folded_inputs = [call.args[0] for call in native_call.call_args_list]
+                ) as native_call,
+            ):
+                deployments = exports._stage_external_file_deployments(
+                    archive, bundle_dir=bundle
+                )
+                folded_inputs = [call.args[0] for call in native_call.call_args_list]
 
             target_path = r"C:\Tecan\Straße\shared.png"
             self.assertEqual(len(deployments), 1)
@@ -1322,15 +1406,17 @@ class ExportFinalizationTests(unittest.TestCase):
 
             fallback_bundle = root / "fallback-bundle"
             fallback_bundle.mkdir()
-            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(
+            with (
+                mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(
                     exports,
                     "_native_ascii_casefold_trim",
                     return_value=None,
-                ):
-                    fallback = exports._stage_external_file_deployments(
-                        archive, bundle_dir=fallback_bundle
-                    )
+                ),
+            ):
+                fallback = exports._stage_external_file_deployments(
+                    archive, bundle_dir=fallback_bundle
+                )
             self.assertEqual(fallback, deployments)
 
     def test_external_payload_archive_casefold_handles_unicode_equivalents(self):
@@ -1355,16 +1441,18 @@ class ExportFinalizationTests(unittest.TestCase):
 
             native_bundle = root / "native-bundle"
             native_bundle.mkdir()
-            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(
+            with (
+                mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(
                     exports,
                     "_native_ascii_casefold_trim",
                     wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_call:
-                    actual = exports._stage_external_file_deployments(
-                        archive, bundle_dir=native_bundle
-                    )
-                    native_inputs = [call.args[0] for call in native_call.call_args_list]
+                ) as native_call,
+            ):
+                actual = exports._stage_external_file_deployments(
+                    archive, bundle_dir=native_bundle
+                )
+                native_inputs = [call.args[0] for call in native_call.call_args_list]
             self.assertEqual(actual, expected)
             self.assertIn("fſ/mapping.xml", native_inputs)
             self.assertIn("fſ/16/shared.png", native_inputs)
@@ -1376,15 +1464,17 @@ class ExportFinalizationTests(unittest.TestCase):
 
             fallback_bundle = root / "fallback-bundle"
             fallback_bundle.mkdir()
-            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(
+            with (
+                mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(
                     exports,
                     "_native_ascii_casefold_trim",
                     return_value=None,
-                ):
-                    fallback = exports._stage_external_file_deployments(
-                        archive, bundle_dir=fallback_bundle
-                    )
+                ),
+            ):
+                fallback = exports._stage_external_file_deployments(
+                    archive, bundle_dir=fallback_bundle
+                )
             self.assertEqual(fallback, expected)
 
     def test_export_ready_to_import_runs_compiled_xscr_finalizer_first(self):
@@ -1403,17 +1493,22 @@ class ExportFinalizationTests(unittest.TestCase):
                 generic_command_validation={"failure_count": 0},
             )
 
-            with mock.patch.object(exports, "finalize_compiled_xscr", return_value=finalization_report) as finalize_mock, mock.patch.object(
-                exports,
-                "validate_ready_to_import",
-                return_value=scaffold_validation_report("synthetic validation stop"),
+            with (
+                mock.patch.object(
+                    exports, "finalize_compiled_xscr", return_value=finalization_report
+                ) as finalize_mock,
+                mock.patch.object(
+                    exports,
+                    "validate_ready_to_import",
+                    return_value=scaffold_validation_report("synthetic validation stop"),
+                ),
+                self.assertRaises(PipelineError),
             ):
-                with self.assertRaises(PipelineError):
-                    exports.export_ready_to_import(
-                        compiled_xscr,
-                        draft_path=draft_path,
-                        source_manifest={},
-                    )
+                exports.export_ready_to_import(
+                    compiled_xscr,
+                    draft_path=draft_path,
+                    source_manifest={},
+                )
 
             finalize_mock.assert_called_once_with(
                 compiled_xscr,
@@ -1756,13 +1851,17 @@ class ExportFinalizationTests(unittest.TestCase):
                     raise OSError("swap failed")
                 return real_move(source, destination)
 
-            with mock.patch.object(exports, "_move_protocol_directory", side_effect=fail_new_publish):
-                with self.assertRaisesRegex(PipelineError, "swap failed"):
-                    exports._publish_protocol_folder_replacement(
-                        staged,
-                        published,
-                        backup_dir=backup,
-                    )
+            with (
+                mock.patch.object(
+                    exports, "_move_protocol_directory", side_effect=fail_new_publish
+                ),
+                self.assertRaisesRegex(PipelineError, "swap failed"),
+            ):
+                exports._publish_protocol_folder_replacement(
+                    staged,
+                    published,
+                    backup_dir=backup,
+                )
 
             self.assertEqual((published / "demo.zeia").read_bytes(), b"old zeia")
             self.assertFalse(backup.exists())
@@ -1886,7 +1985,7 @@ class UnresolvedReferenceTests(unittest.TestCase):
             "<ObjectName>Water Free Single</ObjectName></Reference>"
             f"<Script>{usage}</Script>"
             "</Payload></VxData>"
-        ).encode("utf-8")
+        ).encode()
 
     def test_unused_unresolved_liquid_class_is_removed_and_reported(self):
         data, findings = exports._strip_unavailable_optional_references(
@@ -1907,7 +2006,7 @@ class UnresolvedReferenceTests(unittest.TestCase):
 
     def test_resolved_reference_is_left_untouched(self):
         archive = {f"DataStore/SystemSpecific/LiquidClasses/{self.LC_GUID}.xlqc": b"<x/>"}
-        data, findings = exports._strip_unavailable_optional_references(
+        _, findings = exports._strip_unavailable_optional_references(
             self._payload(use_liquid_class=True), archive
         )
         self.assertEqual(findings, [])
@@ -1919,7 +2018,7 @@ class UnresolvedReferenceTests(unittest.TestCase):
             f"<Reference><Guid>{wt_guid}</Guid><TypeId>WorktableWorkspace</TypeId>"
             "<ObjectName>Demo_WT</ObjectName></Reference>"
             "<Script></Script></Payload></VxData>"
-        ).encode("utf-8")
+        ).encode()
         data, findings = exports._strip_unavailable_optional_references(
             payload, {}, source_label="MainScript"
         )
@@ -2225,7 +2324,13 @@ class PortableArchiveWriterPackagingTests(unittest.TestCase):
                 names = [name.replace("/", "\\") for name in zf.namelist()]
                 self.assertTrue(any(name.startswith("DataStore\\UserSpecific\\") for name in names))
                 self.assertTrue(any(name.endswith("nodedescription.xml") for name in names))
-                self.assertTrue(any(name.endswith("meta\\content.xml") or name.endswith("meta/content.xml") for name in names) or any("meta" in n and "content.xml" in n for n in names))
+                self.assertTrue(
+                    any(
+                        name.endswith(("meta\\content.xml", "meta/content.xml"))
+                        for name in names
+                    )
+                    or any("meta" in n and "content.xml" in n for n in names)
+                )
                 self.assertNotIn(
                     f"DataStore\\SystemSpecific\\Worktable\\Workspaces\\{workspace_guid}.xwsp",
                     names,
@@ -3550,14 +3655,18 @@ def build_worktable():
                     raise OSError("generation manifest creation failed")
                 real_copy(source, destination)
 
-            with mock.patch.object(exports, "_copy", side_effect=fail_generation_manifest_copy):
-                with self.assertRaises(PipelineError) as raised:
-                    exports.attach_generation_reports_to_ready_bundles(
-                        [item.destination for item in published_artifacts],
-                        ready_root=fixture["ready_root"],
-                        generation_manifest=generation_manifest,
-                        workflow_report=workflow_report,
-                    )
+            with (
+                mock.patch.object(
+                    exports, "_copy", side_effect=fail_generation_manifest_copy
+                ),
+                self.assertRaises(PipelineError) as raised,
+            ):
+                exports.attach_generation_reports_to_ready_bundles(
+                    [item.destination for item in published_artifacts],
+                    ready_root=fixture["ready_root"],
+                    generation_manifest=generation_manifest,
+                    workflow_report=workflow_report,
+                )
             self.assertIn("generation manifest creation failed", str(raised.exception))
             self.assertTrue(bundle_dir.exists())
             self.assertEqual(bundle_metadata.read_text(encoding="utf-8"), metadata_before)
@@ -3650,38 +3759,43 @@ def build_worktable():
                     "validation_version": "test",
                 }
 
-                with mock.patch.object(
-                    exports,
-                    "validate_ready_to_import",
-                    side_effect=[preflight_report, failed_report],
-                ), mock.patch.object(exports.os, "rename", side_effect=spy_replace):
-                    with self.assertRaisesRegex(PipelineError, "failed package moved to"):
-                        exports.export_ready_to_import(
-                            xscr,
-                            context_name="My Project",
-                            draft_path=draft,
-                            source_projects=[source_project],
-                            source_scripts=[source_script],
-                            source_manifest={
-                                "name": "My Project",
-                                "root": str(tmp_path),
-                                "errors": [],
-                                "workspaces": [{"object_name": "780_Empty", "guids": ["workspace-guid"]}],
-                                "labware_names": [],
-                                "liquid_classes": [],
-                                "rack_types": [],
-                                "worklist_paths": [],
-                                "scripts": [
-                                    {
-                                        "object_name": "SourceScript",
-                                        "entry": "Scripts/source_script.xscr",
-                                        "extracted_path": str(source_script),
-                                        "dependencies": {},
-                                    }
-                                ],
-                                "objects": [],
-                            },
-                        )
+                with (
+                    mock.patch.object(
+                        exports,
+                        "validate_ready_to_import",
+                        side_effect=[preflight_report, failed_report],
+                    ),
+                    mock.patch.object(
+                        exports.os, "rename", side_effect=spy_replace
+                    ),
+                    self.assertRaisesRegex(PipelineError, "failed package moved to"),
+                ):
+                    exports.export_ready_to_import(
+                        xscr,
+                        context_name="My Project",
+                        draft_path=draft,
+                        source_projects=[source_project],
+                        source_scripts=[source_script],
+                        source_manifest={
+                            "name": "My Project",
+                            "root": str(tmp_path),
+                            "errors": [],
+                            "workspaces": [{"object_name": "780_Empty", "guids": ["workspace-guid"]}],
+                            "labware_names": [],
+                            "liquid_classes": [],
+                            "rack_types": [],
+                            "worklist_paths": [],
+                            "scripts": [
+                                {
+                                    "object_name": "SourceScript",
+                                    "entry": "Scripts/source_script.xscr",
+                                    "extracted_path": str(source_script),
+                                    "dependencies": {},
+                                }
+                            ],
+                            "objects": [],
+                        },
+                    )
 
                 self.assertEqual(len(replace_calls), 1)
                 self.assertEqual(exports.READY_TO_IMPORT_DIR.resolve(), ready_root)
@@ -3960,10 +4074,10 @@ class ArchiveScriptIdentityAuditTests(unittest.TestCase):
 
     def _write_archive(self, path: Path, *, node_folder: str) -> None:
         script = stamp_checksum(
-            f"""<sd:VxData><Payload>
+            b"""<sd:VxData><Payload>
 <ObjectName>Verification_Script2</ObjectName>
 <ObjectSubfolderPath>Demo</ObjectSubfolderPath>
-</Payload><Checksum></Checksum></sd:VxData>""".encode()
+</Payload><Checksum></Checksum></sd:VxData>"""
         )
         assert script is not None
         with zipfile.ZipFile(path, "w") as archive:

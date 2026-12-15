@@ -15,7 +15,6 @@ from .protocol_ir import is_ir_bundle, protocol_ir_from_path, render_recreate_ma
 from .runner import PipelineError, write_json
 from .worktable_diff import diff_worktable_requirements
 
-
 SCRIPT_ANALYSIS_VERSION = "tecan.script_analysis.v1"
 
 
@@ -389,8 +388,8 @@ def _custom_parts(ctx: ProjectLike, dependencies: dict[str, Any]) -> dict[str, A
     summary = ctx.manifest.get("custom_part_summary") or {}
     return {
         "pin_refs": sorted(
-            set(str(value) for value in dependencies.get("pin_refs") or [] if value)
-            | set(str(value) for value in dependencies.get("worktable_pin_locations") or [] if value)
+            {str(value) for value in dependencies.get("pin_refs") or [] if value}
+            | {str(value) for value in dependencies.get("worktable_pin_locations") or [] if value}
         ),
         "custom_asset_refs": sorted(str(value) for value in dependencies.get("custom_asset_refs") or [] if value),
         "barcode_refs": sorted(str(value) for value in dependencies.get("barcode_refs") or [] if value),

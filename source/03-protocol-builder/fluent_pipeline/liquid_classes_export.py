@@ -10,24 +10,45 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     parse_f64_decimal_text as _native_parse_f64_decimal_text,
+)
+from tecan_common.native_acceleration import (
     parse_i64_text as _native_parse_i64_text,
-    xml_clean_text as _native_xml_clean_text,
-    xml_direct_elements_by_ascii_casefolded_name
-    as _native_xml_direct_elements_by_ascii_casefolded_name,
-    xml_elements_by_ascii_casefolded_name
-    as _native_xml_elements_by_ascii_casefolded_name,
-    xml_direct_elements_by_name as _native_xml_direct_elements_by_name,
-    xml_elements_by_name as _native_xml_elements_by_name,
-    xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
-    xml_first_element_by_name as _native_xml_first_element_by_name,
-    xml_local_name as _native_xml_local_name,
+)
+from tecan_common.native_acceleration import (
     strip_fluent_instance_suffix,
+)
+from tecan_common.native_acceleration import (
+    xml_clean_text as _native_xml_clean_text,
+)
+from tecan_common.native_acceleration import (
+    xml_direct_elements_by_ascii_casefolded_name as _native_xml_direct_elements_by_ascii_casefolded_name,
+)
+from tecan_common.native_acceleration import (
+    xml_direct_elements_by_name as _native_xml_direct_elements_by_name,
+)
+from tecan_common.native_acceleration import (
+    xml_elements_by_ascii_casefolded_name as _native_xml_elements_by_ascii_casefolded_name,
+)
+from tecan_common.native_acceleration import (
+    xml_elements_by_name as _native_xml_elements_by_name,
+)
+from tecan_common.native_acceleration import (
+    xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
+)
+from tecan_common.native_acceleration import (
+    xml_first_element_by_name as _native_xml_first_element_by_name,
+)
+from tecan_common.native_acceleration import (
+    xml_local_name as _native_xml_local_name,
 )
 
 from . import xml_compat as ET
@@ -1021,11 +1042,7 @@ def _merge_microscript(left: list[dict[str, Any]], right: list[dict[str, Any]]) 
         right_cmds = list(item.get("commands") or [])
         left_records = list(existing.get("command_records") or [])
         right_records = list(item.get("command_records") or [])
-        if len(right_records) > len(left_records) or len(right_cmds) > len(left_cmds):
-            by_name[name] = dict(item)
-        elif not left_cmds and right_cmds:
-            by_name[name] = dict(item)
-        elif not left_records and right_records:
+        if len(right_records) > len(left_records) or len(right_cmds) > len(left_cmds) or not left_cmds and right_cmds or not left_records and right_records:
             by_name[name] = dict(item)
     return [by_name[name] for name in order]
 

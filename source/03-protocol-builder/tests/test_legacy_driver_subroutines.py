@@ -8,12 +8,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.legacy_driver_subroutines as legacy_driver_subroutines_module
-from tecan_common import native_acceleration
 from fluent_pipeline.legacy_driver_subroutines import (
     LEGACY_DRIVER_COMMENT_REASON,
     annotate_legacy_driver_subroutine_comments,
     validation_diff_check_for_legacy_driver_subroutines,
 )
+from tecan_common import native_acceleration
 
 
 class LegacyDriverSubroutineAnnotationTests(unittest.TestCase):
@@ -25,14 +25,16 @@ class LegacyDriverSubroutineAnnotationTests(unittest.TestCase):
         tag = CustomTag()
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = legacy_driver_subroutines_module._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 legacy_driver_subroutines_module,
                 "_native_xml_local_name",
                 wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = legacy_driver_subroutines_module._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            actual = legacy_driver_subroutines_module._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "LegacyDriverMacro")
 

@@ -7,14 +7,15 @@ language or accelerator handled it.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from dataclasses import dataclass
 import json
 import math
 import os
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from time import perf_counter_ns
-from typing import Any, Iterator
+from typing import Any
 
 _ENABLED_VALUES = frozenset({"1", "true", "yes", "on"})
 

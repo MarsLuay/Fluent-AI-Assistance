@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING, Mapping, Optional, Union
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 
 from .expressions import Expression
 from .ir.schema import (
-    CgaGetFingersStep, CgaDropFingersStep, RgaTransferLabwareStep,
+    CgaDropFingersStep,
+    CgaGetFingersStep,
+    RgaTransferLabwareStep,
 )
 from .labware.base import Labware
 
@@ -22,17 +25,17 @@ class Gripper:
     labware that is already on the worktable (e.g. a magnet rack).
     """
 
-    def __init__(self, worktable: "Worktable") -> None:
+    def __init__(self, worktable: Worktable) -> None:
         self._wt = worktable
 
     def move(
         self,
-        labware: Union[Labware, str],
+        labware: Labware | str,
         *,
-        to: Optional[tuple[str, Union[int, str, Expression]]] = None,
-        onto: Optional[Labware] = None,
-        module_name: Optional[str] = None,
-        available_id: Optional[str] = None,
+        to: tuple[str, int | str | Expression] | None = None,
+        onto: Labware | None = None,
+        module_name: str | None = None,
+        available_id: str | None = None,
         rga_route_assessment: Mapping[str, Any] | None = None,
         rga_topology_transition: Mapping[str, Any] | None = None,
         rga_logical_occupancy: Mapping[str, Any] | None = None,
@@ -80,9 +83,9 @@ class Gripper:
     def get_fingers(
         self,
         *,
-        labware_name: Optional[str] = None,
-        device_alias: Optional[str] = None,
-        available_id: Optional[str] = None,
+        labware_name: str | None = None,
+        device_alias: str | None = None,
+        available_id: str | None = None,
     ) -> None:
         """Emit a standalone CGA get-fingers command without an RGA move."""
         self._wt._emit(CgaGetFingersStep(
@@ -94,9 +97,9 @@ class Gripper:
     def drop_fingers(
         self,
         *,
-        labware_name: Optional[str] = None,
-        device_alias: Optional[str] = None,
-        available_id: Optional[str] = None,
+        labware_name: str | None = None,
+        device_alias: str | None = None,
+        available_id: str | None = None,
         use_source_as_back_position: str = "BackToPosition",
     ) -> None:
         """Emit a standalone CGA drop-fingers command without an RGA move."""

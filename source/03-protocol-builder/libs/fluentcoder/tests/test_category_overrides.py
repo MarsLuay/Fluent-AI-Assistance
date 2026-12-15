@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from fluentcoder.catalog.catalog import resolve_by_name
 from fluentcoder.catalog.category_overrides import (
     clear_category_overrides_cache,

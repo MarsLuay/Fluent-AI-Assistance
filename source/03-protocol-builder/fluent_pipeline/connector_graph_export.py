@@ -16,11 +16,14 @@ than a host rebuild from the same DataStore.
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timezone
+from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
-from tecan_common.native_acceleration import ascii_casefold_trim as _native_ascii_casefold_trim
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
 
 from .runner import write_json
 from .worktable_datastore import (
@@ -136,7 +139,7 @@ def build_connector_graph_from_datastore(
                 break
             try:
                 component = parse_component(path, max_xml_bytes=max_xml_bytes)
-            except Exception:
+            except Exception:  # noqa: BLE001, S112  # malformed optional component is skipped
                 continue
             guid = _norm_guid(component.get("guid"))
             name = str(component.get("name") or component.get("object_name") or "").strip()
@@ -406,7 +409,7 @@ def _assemble_connector_graph(
     return {
         "schemaVersion": CONNECTOR_GRAPH_SCHEMA_VERSION,
         "kind": CONNECTOR_GRAPH_KIND,
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "generatedAt": datetime.now(UTC).isoformat(),
         "sources": {
             "installPath": install_path,
             "installSourceType": install_source_type,

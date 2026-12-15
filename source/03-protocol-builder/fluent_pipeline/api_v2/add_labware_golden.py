@@ -7,16 +7,24 @@ against compiled XSCR blocks for every ``verification_recipe`` setup step.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
-from .. import xml_compat as ET
+from typing import Any
+
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_element_by_name as _native_xml_first_element_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
 )
 
+from .. import xml_compat as ET
 from .commands import AddLabware, command_from_ir_step, command_to_xml
 from .golden_compare import compare_xscr_commands_to_native_xml, golden_compare_summary
 from .native_provider import NativeToXmlProvider

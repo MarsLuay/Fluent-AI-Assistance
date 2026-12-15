@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from tecan_common import native_acceleration
-import tecan_reader.render as render
+from tecan_reader import render
 
 
 class RenderListTests(unittest.TestCase):
@@ -663,14 +663,13 @@ class RenderListTests(unittest.TestCase):
         reports = [build_report, summary_report]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [render.render_markdown(report) for report in reports]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                render,
-                "_native_render_project_index_summary",
-                wraps=render._native_render_project_index_summary,
-            ) as native_call:
-                actual = [render.render_markdown(report) for report in reports]
-                self.assertEqual(native_call.call_count, len(reports))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            render,
+            "_native_render_project_index_summary",
+            wraps=render._native_render_project_index_summary,
+        ) as native_call:
+            actual = [render.render_markdown(report) for report in reports]
+            self.assertEqual(native_call.call_count, len(reports))
         self.assertEqual(actual, expected)
         self.assertIn("# Tecan Project Index Build", actual[0])
         self.assertIn("- ... 2 more", actual[0])
@@ -836,14 +835,13 @@ class RenderListTests(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [render.render_markdown(report) for report in reports]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                render,
-                "_native_render_script_pattern_summary",
-                wraps=render._native_render_script_pattern_summary,
-            ) as native_call:
-                actual = [render.render_markdown(report) for report in reports]
-                self.assertEqual(native_call.call_count, len(reports))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            render,
+            "_native_render_script_pattern_summary",
+            wraps=render._native_render_script_pattern_summary,
+        ) as native_call:
+            actual = [render.render_markdown(report) for report in reports]
+            self.assertEqual(native_call.call_count, len(reports))
         self.assertEqual(actual, expected)
         self.assertIn("- ... 2 more", actual[0])
         self.assertNotIn("Mined this run", actual[1])

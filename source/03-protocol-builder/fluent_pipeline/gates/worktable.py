@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
-from tecan_common.native_acceleration import ascii_casefold_trim as _native_ascii_casefold_trim
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
 
 from ..readiness_gates import readiness_gate, readiness_gate_approval_context_keys
 from .models import GateRecord, ValidationContext
-
 
 DECK_LAYOUT_GATE = readiness_gate("deck_layout_consistent")
 DECK_LAYOUT_APPROVAL_KEYS = readiness_gate_approval_context_keys("deck_layout_consistent")

@@ -10,8 +10,9 @@ instead of scraping FluentControl window text with pywinauto regex alone.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, MutableSequence, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Mapping, MutableSequence, Sequence
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
@@ -235,8 +236,8 @@ def write_button_index(button_index: Any, value: int) -> None:
             button_index.append(int(value))
         return
     try:
-        setattr(button_index, "value", int(value))
-    except Exception:
+        button_index.value = int(value)
+    except Exception:  # noqa: BLE001, S110  # optional managed property update
         pass
 
 
@@ -279,7 +280,7 @@ def subscribe_common_error_dialog(
                 runtime_events.__setattr__(attr, ced_handler.invoke)
                 subscription = attr
                 break
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # unavailable provider property is skipped
             continue
     return ced_handler, subscription
 
@@ -327,6 +328,6 @@ def _dotnet_attr(obj: Any, name: str, *aliases: str, default: Any = None) -> Any
     for candidate in (name, *aliases):
         try:
             return getattr(obj, candidate)
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # unavailable provider property is skipped
             continue
     return default

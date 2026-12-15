@@ -1,19 +1,19 @@
 from __future__ import annotations
 
-from collections import Counter
 import json
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
 from tecan_common import native_acceleration
 from tecan_reader import project_model
 from tecan_reader.project_model import (
-    build_completeness_metadata,
     CANONICAL_PROJECT_MODEL_SCHEMA_VERSION,
     CanonicalProjectModel,
     SourceProvenance,
+    build_completeness_metadata,
     normalize_record,
 )
 
@@ -32,28 +32,26 @@ class ProjectModelTests(unittest.TestCase):
             "summarized_counts": {"scripts": 4, "objects": 3},
             "oversized_members": ("zeta", "alpha", "zeta"),
         }
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                project_model, "_native_sort_string_keys", return_value=None
-            ), patch.object(
-                project_model, "_native_sorted_unique_strings", return_value=None
-            ):
-                expected = build_completeness_metadata(**arguments)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "sort_string_keys",
-                wraps=native_acceleration._native.sort_string_keys,
-            ) as rust_call, patch.object(
-                native_acceleration._native,
-                "sorted_unique_strings",
-                wraps=native_acceleration._native.sorted_unique_strings,
-            ) as unique_rust_call:
-                actual = build_completeness_metadata(**arguments)
-                self.assertEqual(rust_call.call_count, 2)
-                unique_rust_call.assert_called_once_with(
-                    [list(arguments["oversized_members"])]
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            project_model, "_native_sort_string_keys", return_value=None
+        ), patch.object(
+            project_model, "_native_sorted_unique_strings", return_value=None
+        ):
+            expected = build_completeness_metadata(**arguments)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "sort_string_keys",
+            wraps=native_acceleration._native.sort_string_keys,
+        ) as rust_call, patch.object(
+            native_acceleration._native,
+            "sorted_unique_strings",
+            wraps=native_acceleration._native.sorted_unique_strings,
+        ) as unique_rust_call:
+            actual = build_completeness_metadata(**arguments)
+            self.assertEqual(rust_call.call_count, 2)
+            unique_rust_call.assert_called_once_with(
+                [list(arguments["oversized_members"])]
+            )
         self.assertEqual(actual, expected)
         self.assertEqual(actual["oversized_members"], ["alpha", "zeta"])
         self.assertEqual(
@@ -89,27 +87,25 @@ class ProjectModelTests(unittest.TestCase):
             self.skipTest("optional Rust unique-string sorter is not built")
         values = ["zeta", "alpha", "zeta"]
         expected = sorted(set(values))
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "sorted_unique_strings",
-                wraps=native_acceleration._native.sorted_unique_strings,
-            ) as rust_call:
-                actual = project_model._sorted_unique_strings(values)
-                rust_call.assert_called_once_with([values])
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "sorted_unique_strings",
+            wraps=native_acceleration._native.sorted_unique_strings,
+        ) as rust_call:
+            actual = project_model._sorted_unique_strings(values)
+            rust_call.assert_called_once_with([values])
         self.assertEqual(actual, expected)
 
         surrogate_values = ["\ud800", "a", "a"]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "sorted_unique_strings",
-                wraps=native_acceleration._native.sorted_unique_strings,
-            ) as rust_call:
-                surrogate_actual = project_model._sorted_unique_strings(
-                    surrogate_values
-                )
-                rust_call.assert_called_once_with([surrogate_values])
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "sorted_unique_strings",
+            wraps=native_acceleration._native.sorted_unique_strings,
+        ) as rust_call:
+            surrogate_actual = project_model._sorted_unique_strings(
+                surrogate_values
+            )
+            rust_call.assert_called_once_with([surrogate_values])
         self.assertEqual(surrogate_actual, sorted(set(surrogate_values)))
 
         with patch.object(native_acceleration, "_native", None):
@@ -138,14 +134,13 @@ class ProjectModelTests(unittest.TestCase):
         self.assertEqual(list(actual), list(expected))
         self.assertEqual(actual, expected)
         self.assertIs(actual["𝄞"], marker)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "sort_string_keys",
-                wraps=native_acceleration._native.sort_string_keys,
-            ) as rust_call:
-                required_actual = project_model._sorted_string_mapping(mapping)
-                rust_call.assert_called_once_with(mapping)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "sort_string_keys",
+            wraps=native_acceleration._native.sort_string_keys,
+        ) as rust_call:
+            required_actual = project_model._sorted_string_mapping(mapping)
+            rust_call.assert_called_once_with(mapping)
         self.assertEqual(list(required_actual), list(expected))
         self.assertIs(required_actual["𝄞"], marker)
         with patch.object(native_acceleration, "_native", None):
@@ -154,16 +149,15 @@ class ProjectModelTests(unittest.TestCase):
         surrogate_mapping = {chr(0xD800): "surrogate", "a": "ascii"}
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             self.assertIsNone(native_acceleration.sort_string_keys(surrogate_mapping))
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "sort_string_keys",
-                wraps=native_acceleration._native.sort_string_keys,
-            ) as rust_call:
-                surrogate_actual = project_model._sorted_string_mapping(
-                    surrogate_mapping
-                )
-                rust_call.assert_called_once_with(surrogate_mapping)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "sort_string_keys",
+            wraps=native_acceleration._native.sort_string_keys,
+        ) as rust_call:
+            surrogate_actual = project_model._sorted_string_mapping(
+                surrogate_mapping
+            )
+            rust_call.assert_called_once_with(surrogate_mapping)
         self.assertEqual(surrogate_actual, dict(sorted(surrogate_mapping.items())))
 
     def test_inspection_counter_aggregation_uses_native_stable_order(self) -> None:
@@ -196,19 +190,17 @@ class ProjectModelTests(unittest.TestCase):
             errors=[],
             source_metadata={},
         )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                project_model, "_native_most_common_string_counts", return_value=None
-            ):
-                expected = model.inspection_report()
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "most_common_string_counts",
-                wraps=native_acceleration._native.most_common_string_counts,
-            ) as rust_call:
-                actual = model.inspection_report()
-                self.assertEqual(rust_call.call_count, 3)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            project_model, "_native_most_common_string_counts", return_value=None
+        ):
+            expected = model.inspection_report()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "most_common_string_counts",
+            wraps=native_acceleration._native.most_common_string_counts,
+        ) as rust_call:
+            actual = model.inspection_report()
+            self.assertEqual(rust_call.call_count, 3)
         self.assertEqual(actual, expected)
         self.assertEqual(
             list(actual["family_counts"].items()),
@@ -233,16 +225,15 @@ class ProjectModelTests(unittest.TestCase):
             self.assertIsNone(
                 native_acceleration.most_common_string_counts({chr(0xD800): 1})
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "most_common_string_counts",
-                wraps=native_acceleration._native.most_common_string_counts,
-            ) as rust_call:
-                required_unicode_counts = project_model._most_common_counts(
-                    unicode_counts
-                )
-                rust_call.assert_called_once_with(dict(unicode_counts), None)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "most_common_string_counts",
+            wraps=native_acceleration._native.most_common_string_counts,
+        ) as rust_call:
+            required_unicode_counts = project_model._most_common_counts(
+                unicode_counts
+            )
+            rust_call.assert_called_once_with(dict(unicode_counts), None)
         self.assertEqual(required_unicode_counts, dict(unicode_counts.most_common()))
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(
@@ -251,14 +242,13 @@ class ProjectModelTests(unittest.TestCase):
             )
 
         surrogate_counts = Counter({chr(0xD800): 1, "a": 1})
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "most_common_string_counts",
-                wraps=native_acceleration._native.most_common_string_counts,
-            ) as rust_call:
-                surrogate_actual = project_model._most_common_counts(surrogate_counts)
-                rust_call.assert_called_once_with(dict(surrogate_counts), None)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "most_common_string_counts",
+            wraps=native_acceleration._native.most_common_string_counts,
+        ) as rust_call:
+            surrogate_actual = project_model._most_common_counts(surrogate_counts)
+            rust_call.assert_called_once_with(dict(surrogate_counts), None)
         self.assertEqual(surrogate_actual, dict(surrogate_counts.most_common()))
 
     def test_model_json_compact_rust_and_python_fallback(self) -> None:
@@ -276,26 +266,24 @@ class ProjectModelTests(unittest.TestCase):
             errors=[],
             source_metadata={"nested": {"z": 1, "a": "μ"}},
         )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                project_model,
-                "_native_canonical_json_compact",
-                return_value=None,
-            ):
-                expected = json.dumps(
-                    model.to_dict(),
-                    ensure_ascii=False,
-                    sort_keys=True,
-                    separators=(",", ":"),
-                )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "canonical_json_compact",
-                wraps=native_acceleration._native.canonical_json_compact,
-            ) as rust_call:
-                actual = model.to_json()
-                rust_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            project_model,
+            "_native_canonical_json_compact",
+            return_value=None,
+        ):
+            expected = json.dumps(
+                model.to_dict(),
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "canonical_json_compact",
+            wraps=native_acceleration._native.canonical_json_compact,
+        ) as rust_call:
+            actual = model.to_json()
+            rust_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertNotIn(": ", actual)
         with patch.object(native_acceleration, "_native", None):
@@ -311,32 +299,30 @@ class ProjectModelTests(unittest.TestCase):
             errors=[],
             source_metadata={},
         )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                project_model,
-                "_native_canonical_json_compact",
-                return_value=None,
-            ):
-                nonfinite_expected = json.dumps(
-                    nonfinite_model.to_dict(),
-                    ensure_ascii=False,
-                    sort_keys=True,
-                    separators=(",", ":"),
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            project_model,
+            "_native_canonical_json_compact",
+            return_value=None,
+        ):
+            nonfinite_expected = json.dumps(
+                nonfinite_model.to_dict(),
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             self.assertIsNone(
                 native_acceleration.canonical_json_compact(
                     nonfinite_model.to_dict()
                 )
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "canonical_json_compact",
-                wraps=native_acceleration._native.canonical_json_compact,
-            ) as rust_call:
-                self.assertEqual(nonfinite_model.to_json(), nonfinite_expected)
-                rust_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "canonical_json_compact",
+            wraps=native_acceleration._native.canonical_json_compact,
+        ) as rust_call:
+            self.assertEqual(nonfinite_model.to_json(), nonfinite_expected)
+            rust_call.assert_called_once()
 
     def test_native_project_model_entry_path_matches_selection_and_fallback(self) -> None:
         if not native_acceleration.available() or not hasattr(
@@ -350,19 +336,17 @@ class ProjectModelTests(unittest.TestCase):
             {},
             {"entry": "", "source": ""},
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                project_model, "_native_project_model_entry_path", return_value=None
-            ):
-                expected = [project_model._entry_path(record) for record in records]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "project_model_entry_path",
-                wraps=native_acceleration._native.project_model_entry_path,
-            ) as rust_call:
-                actual = [project_model._entry_path(record) for record in records]
-                self.assertEqual(rust_call.call_count, len(records))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            project_model, "_native_project_model_entry_path", return_value=None
+        ):
+            expected = [project_model._entry_path(record) for record in records]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "project_model_entry_path",
+            wraps=native_acceleration._native.project_model_entry_path,
+        ) as rust_call:
+            actual = [project_model._entry_path(record) for record in records]
+            self.assertEqual(rust_call.call_count, len(records))
         self.assertEqual(actual, expected)
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(
@@ -388,13 +372,12 @@ class ProjectModelTests(unittest.TestCase):
             {"entry": StringSubclass("Scripts\\subclass.xscr")},
             {"entry": Path("Scripts\\path.xscr")},
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                project_model, "_native_project_model_entry_path", return_value=None
-            ):
-                expected_fallback = [
-                    project_model._entry_path(record) for record in unsupported
-                ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            project_model, "_native_project_model_entry_path", return_value=None
+        ):
+            expected_fallback = [
+                project_model._entry_path(record) for record in unsupported
+            ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             self.assertTrue(
                 all(
@@ -402,16 +385,15 @@ class ProjectModelTests(unittest.TestCase):
                     for record in unsupported
                 )
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "project_model_entry_path",
-                wraps=native_acceleration._native.project_model_entry_path,
-            ) as rust_call:
-                actual_fallback = [
-                    project_model._entry_path(record) for record in unsupported
-                ]
-                self.assertEqual(rust_call.call_count, len(unsupported))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "project_model_entry_path",
+            wraps=native_acceleration._native.project_model_entry_path,
+        ) as rust_call:
+            actual_fallback = [
+                project_model._entry_path(record) for record in unsupported
+            ]
+            self.assertEqual(rust_call.call_count, len(unsupported))
         self.assertEqual(actual_fallback, expected_fallback)
         self.assertEqual(
             actual_fallback,
@@ -441,19 +423,17 @@ class ProjectModelTests(unittest.TestCase):
             "base_worktable_guid": "guid-b",
             "extra": "ignored",
         }
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                project_model, "_native_project_model_identifiers", return_value=None
-            ):
-                expected = project_model._identifiers(record)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "project_model_identifiers",
-                wraps=native_acceleration._native.project_model_identifiers,
-            ) as rust_call:
-                actual = project_model._identifiers(record)
-                rust_call.assert_called_once_with(record)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            project_model, "_native_project_model_identifiers", return_value=None
+        ):
+            expected = project_model._identifiers(record)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "project_model_identifiers",
+            wraps=native_acceleration._native.project_model_identifiers,
+        ) as rust_call:
+            actual = project_model._identifiers(record)
+            rust_call.assert_called_once_with(record)
         self.assertEqual(actual, expected)
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(project_model._identifiers(record), expected)
@@ -484,14 +464,13 @@ class ProjectModelTests(unittest.TestCase):
         }
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             self.assertIsNone(native_acceleration.project_model_identifiers(unsupported))
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "project_model_identifiers",
-                wraps=native_acceleration._native.project_model_identifiers,
-            ) as rust_call:
-                fallback = project_model._identifiers(unsupported)
-                rust_call.assert_called_once_with(unsupported)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "project_model_identifiers",
+            wraps=native_acceleration._native.project_model_identifiers,
+        ) as rust_call:
+            fallback = project_model._identifiers(unsupported)
+            rust_call.assert_called_once_with(unsupported)
         self.assertEqual(
             fallback,
             {
@@ -554,14 +533,13 @@ class ProjectModelTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = provenance.to_dict()
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                project_model,
-                "_native_sort_string_keys",
-                wraps=native_acceleration.sort_string_keys,
-            ) as native_call:
-                actual = provenance.to_dict()
-                native_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            project_model,
+            "_native_sort_string_keys",
+            wraps=native_acceleration.sort_string_keys,
+        ) as native_call:
+            actual = provenance.to_dict()
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(list(actual["original_identifiers"]), ["guid", "object_name"])
 

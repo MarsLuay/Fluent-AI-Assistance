@@ -3,9 +3,12 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
-from fluent_pipeline.protocol_ir import protocol_ir_from_python, protocol_ir_from_xscr, render_python_draft
+from fluent_pipeline.protocol_ir import (
+    protocol_ir_from_python,
+    protocol_ir_from_xscr,
+    render_python_draft,
+)
 from fluent_pipeline.protocol_ir_schema import validate_protocol_ir_document
-
 
 MOTION_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <VxData>

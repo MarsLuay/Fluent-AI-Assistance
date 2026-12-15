@@ -10,27 +10,52 @@ Runtime path: ``NativeApiV2CommandValidateProvider`` reserved for VisionX COM
 from __future__ import annotations
 
 import re
-from .. import xml_compat as ET
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Protocol
+from typing import Any, Protocol
 
 from tecan_common.native_acceleration import (
-    ascii_casefold_trim as _native_ascii_casefold_trim,
-    collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
-    parse_ascii_bool_text as _native_parse_ascii_bool_text,
     ascii_casefold_equals as _native_ascii_casefold_equals,
+)
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     bracket_variable_names as _native_bracket_variable_names,
+)
+from tecan_common.native_acceleration import (
     clean_subroutine_name_ascii as _native_clean_subroutine_name_ascii,
+)
+from tecan_common.native_acceleration import (
+    collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
+)
+from tecan_common.native_acceleration import (
     extract_line_number_ascii as _native_extract_line_number_ascii,
+)
+from tecan_common.native_acceleration import (
     normalize_ascii_name as _native_normalize_ascii_name,
+)
+from tecan_common.native_acceleration import (
+    parse_ascii_bool_text as _native_parse_ascii_bool_text,
+)
+from tecan_common.native_acceleration import (
     subroutine_reference_matches_ascii as _native_subroutine_reference_matches_ascii,
+)
+from tecan_common.native_acceleration import (
     xml_clean_text as _native_xml_clean_text,
+)
+from tecan_common.native_acceleration import (
     xml_elements_by_name as _native_xml_elements_by_name,
-    xml_local_name as _native_xml_local_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_element_by_name as _native_xml_first_element_by_name,
 )
+from tecan_common.native_acceleration import (
+    xml_local_name as _native_xml_local_name,
+)
 
+from .. import xml_compat as ET
 from .commands import AddLabware, GetFingers, command_from_xscr_object, validate_command
 from .types import ApiV2ValidationError
 from .xml_compare import NON_EXECUTABLE_OBJECT_TYPES, extract_command_objects_from_xscr
@@ -163,7 +188,7 @@ class OfflineCommandValidateProvider:
             text = ""
         try:
             root = ET.parse(path).getroot()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # parse errors are returned in the validation result
             failure = CommandValidationFailure(
                 command_index=-1,
                 command_type="Script",
@@ -292,7 +317,10 @@ def validate_typed_commands(
             if isinstance(command, AddLabware):
                 if not _clean_text(str(command.location or "")):
                     continue
-                from ..api_v2_add_labware_validate import AddLabwareFields, validate_add_labware_fields
+                from ..api_v2_add_labware_validate import (
+                    AddLabwareFields,
+                    validate_add_labware_fields,
+                )
 
                 result = validate_add_labware_fields(
                     AddLabwareFields(

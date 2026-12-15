@@ -8,7 +8,6 @@ from pathlib import Path
 
 from fluent_pipeline.worktable_geometry import parse_component
 
-
 RGA_XCMP = """<?xml version="1.0" encoding="utf-8"?>
 <VxData>
   <Payload>

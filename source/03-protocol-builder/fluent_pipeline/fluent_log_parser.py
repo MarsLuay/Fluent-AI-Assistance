@@ -2,22 +2,26 @@
 
 from __future__ import annotations
 
-from bisect import bisect_left, bisect_right
 import json
 import re
-from datetime import datetime, timedelta
+from bisect import bisect_left, bisect_right
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
-    collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
+)
+from tecan_common.native_acceleration import (
     ascii_script_name_key as _native_ascii_script_name_key,
+)
+from tecan_common.native_acceleration import (
+    collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
 )
 
 from .audit_import_context import import_for_error, read_audit_import_events
-
 
 LOG_DIAGNOSTIC_VERSION = "tecan.fluent_log_diagnostics.v1"
 CURRENT_RUNTIME_DIAGNOSTIC_WINDOW_SECONDS = 900.0
@@ -996,7 +1000,7 @@ def _enrich_pressure_out_of_range(
     if liquid_classes_catalog:
         try:
             from .liquid_classes_export import find_liquid_class_entry
-        except Exception:  # pragma: no cover - import cycle guard
+        except Exception:  # noqa: BLE001  # avoid import cycles while enabling optional enrichment
             find_liquid_class_entry = None  # type: ignore[assignment]
         for hinted in unique_names[:4]:
             entry = find_liquid_class_entry(liquid_classes_catalog, hinted) if find_liquid_class_entry else None
@@ -1712,8 +1716,7 @@ def _diagnostic_recency_key(diagnostic: FluentLogDiagnostic) -> tuple[float, int
     latest = (0.0, 0)
     for record in diagnostic.records:
         key = (_timestamp_to_epoch(str(record.get("timestamp") or "")), int(record.get("line_number") or 0))
-        if key > latest:
-            latest = key
+        latest = max(latest, key)
     return latest
 
 

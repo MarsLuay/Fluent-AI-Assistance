@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Optional
+from typing import Any
 
 from .base import Labware, well_grid_addresses
 
@@ -15,7 +16,7 @@ class TipLocation:
     address: str
     capacity_ul: float
     occupied: bool = True
-    position_mm: Optional[tuple[float, float, float]] = None
+    position_mm: tuple[float, float, float] | None = None
     geometry: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -136,10 +137,10 @@ class TipBox(Labware):
     def addresses_for_pickup(
         self,
         *,
-        tip_columns: Optional[list[int]] = None,
-        tip_count: Optional[int] = None,
-        partial_columns: Optional[int] = None,
-        partial_rows: Optional[int] = None,
+        tip_columns: list[int] | None = None,
+        tip_count: int | None = None,
+        partial_columns: int | None = None,
+        partial_rows: int | None = None,
     ) -> list[str]:
         """Resolve which tip positions a pickup step should mount."""
         rows, cols = self._tip_grid()

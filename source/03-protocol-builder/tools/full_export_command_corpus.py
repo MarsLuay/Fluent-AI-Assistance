@@ -10,9 +10,10 @@ import shutil
 import tempfile
 import zipfile
 from collections import Counter, OrderedDict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 
 from fluent_pipeline import xml_compat as ET
@@ -28,16 +29,16 @@ from fluent_pipeline.delivery_bundle import (
     READY_BUNDLE_SCHEMA_VERSION,
     validate_v2_delivery_bundle,
 )
-from fluent_pipeline.external_file_dependencies import (
-    audit_external_file_dependencies,
-    stage_found_external_files,
-    write_external_file_dependency_artifacts,
-)
 from fluent_pipeline.exports import (
     _copy_v2_setup_script,
     _publish_protocol_folder_replacement,
     _write_generated_project_archive,
     plan_ready_to_import_publish,
+)
+from fluent_pipeline.external_file_dependencies import (
+    audit_external_file_dependencies,
+    stage_found_external_files,
+    write_external_file_dependency_artifacts,
 )
 from fluent_pipeline.runner import PipelineError
 
@@ -121,7 +122,7 @@ def collect_command_samples(project_root: Path) -> tuple[list[CommandSample], li
     for path in sorted(extracted.rglob("*.xscr")):
         try:
             root = ET.parse(path, max_bytes=-1).getroot()
-        except Exception as exc:
+        except (ET.ParseError, OSError) as exc:
             parse_errors.append({"path": str(path), "error": str(exc)})
             continue
         for group_object in _script_group_objects(root):
@@ -171,7 +172,7 @@ def verify_samples(samples: Iterable[CommandSample]) -> list[dict[str, Any]]:
                 compare = compare_command_xml(sample.xml, rendered)
                 row["ok"] = compare.equal
                 row["diff_hint"] = compare.diff_hint
-        except Exception as exc:
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
             row["error"] = f"{type(exc).__name__}: {exc}"
         if not row["registry_support_status"] and not row["registry_operation"]:
             row["ok"] = False
@@ -188,7 +189,7 @@ def collect_variable_declarations(samples: Iterable[CommandSample]) -> list[Vari
         path = Path(source_path)
         try:
             root = ET.parse(path, max_bytes=-1).getroot()
-        except Exception:
+        except (ET.ParseError, OSError):
             continue
         for element in root.iter():
             if not _is_variable_declaration_element(element):

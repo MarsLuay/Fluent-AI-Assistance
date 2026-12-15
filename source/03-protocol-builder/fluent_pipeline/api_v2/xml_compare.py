@@ -2,19 +2,30 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import html
 import re
-from .. import xml_compat as ET
+from dataclasses import dataclass
+
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     xml_compare_diff_hint_ascii as _native_xml_compare_diff_hint_ascii,
+)
+from tecan_common.native_acceleration import (
     xml_elements_by_name as _native_xml_elements_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
+)
+from tecan_common.native_acceleration import (
     xml_normalize_ascii_tail as _native_xml_normalize_ascii_tail,
+)
+from tecan_common.native_acceleration import (
     xml_normalize_line_numbers_ascii as _native_xml_normalize_line_numbers_ascii,
 )
 
+from .. import xml_compat as ET
 
 LINE_NUMBER_RE = re.compile(r"<LineNumber>\s*\d+\s*</LineNumber>", re.IGNORECASE)
 WHITESPACE_RE = re.compile(r">\s+<")
@@ -112,8 +123,10 @@ def extract_command_objects_from_xscr(xscr_text: str) -> list[dict[str, str]]:
         object_type = str(element.attrib.get("Type") or "")
         if object_type.rsplit(".", 1)[-1] in NON_EXECUTABLE_OBJECT_TYPES:
             continue
-        if ".Commands." not in object_type and "AddLabwareDataV1" not in object_type:
-            if not any(
+        if (
+            ".Commands." not in object_type
+            and "AddLabwareDataV1" not in object_type
+            and not any(
                 marker in object_type
                 for marker in (
                     "UserPromptStatement",
@@ -130,7 +143,8 @@ def extract_command_objects_from_xscr(xscr_text: str) -> list[dict[str, str]]:
                     "RemoveLabwareDataV1",
                     "SetLocationStatement",
                 )
-            ):
+            )
+        ):
                 continue
         command_id = object_type.rsplit(".", 1)[-1] if object_type else ""
         records.append(

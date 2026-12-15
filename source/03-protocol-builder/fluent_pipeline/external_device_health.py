@@ -13,9 +13,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Sequence
-
+from typing import Any
 
 EXTERNAL_DEVICE_HEALTH_SCHEMA_VERSION = "tecan.external_device_health.v1"
 
@@ -92,7 +92,7 @@ class CommandRoleEvidence:
             raise ValueError("unknown command roles cannot declare a result state")
 
     @classmethod
-    def from_mapping(cls, value: Mapping[str, Any]) -> "CommandRoleEvidence":
+    def from_mapping(cls, value: Mapping[str, Any]) -> CommandRoleEvidence:
         return cls(
             role=str(value.get("role") or "unknown"),
             provenance=str(value.get("provenance") or ""),
@@ -161,7 +161,7 @@ class ExternalDeviceIntegrationProfile:
         source_contracts: Sequence[Mapping[str, Any]] = (),
         host_environment: Mapping[str, Any] | None = None,
         explicit_evidence: Mapping[str, Any] | None = None,
-    ) -> "ExternalDeviceIntegrationProfile":
+    ) -> ExternalDeviceIntegrationProfile:
         """Build a profile without creating a second host/environment authority."""
         host = host_environment or {}
         explicit = explicit_evidence or {}
@@ -379,9 +379,7 @@ def correlate_external_device_logs(
     for index, record in enumerate(records):
         module = _record_value(record, "module")
         device_id = _record_value(record, "device_id")
-        if module and module.casefold() == profile.module_name.casefold():
-            matched.append((index, record))
-        elif profile.device_identity and device_id == profile.device_identity:
+        if module and module.casefold() == profile.module_name.casefold() or profile.device_identity and device_id == profile.device_identity:
             matched.append((index, record))
         elif not module and not device_id:
             ambiguous += 1

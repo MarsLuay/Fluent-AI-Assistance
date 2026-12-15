@@ -8,13 +8,18 @@ contents) from scratch — head methods themselves don't mutate twin state.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Optional, Union
+from typing import TYPE_CHECKING
 
 from ..expressions import Expression
 from ..ir.schema import (
-    GetHeadAdapterStep, DropHeadAdapterStep,
-    PickUpTipsStep, SetTipsBackStep,
-    AspirateStep, DispenseStep, Mca384EmptyTipsStep, Mca384MixStep,
+    AspirateStep,
+    DispenseStep,
+    DropHeadAdapterStep,
+    GetHeadAdapterStep,
+    Mca384EmptyTipsStep,
+    Mca384MixStep,
+    PickUpTipsStep,
+    SetTipsBackStep,
 )
 from ..labware.adapters import EvaAdapter
 from ..labware.base import Labware
@@ -45,12 +50,12 @@ _DEFAULT_MCA_ADAPTER = "EVA[001]"
 class MCA96Head:
     """The MCA-96 pipetting head. Bound to a Worktable on construction."""
 
-    def __init__(self, worktable: "Worktable") -> None:
+    def __init__(self, worktable: Worktable) -> None:
         self._wt = worktable
 
     # ── Adapter ─────────────────────────────────────────────────────
 
-    def mount_adapter(self, adapter: Optional[EvaAdapter] = None) -> None:
+    def mount_adapter(self, adapter: EvaAdapter | None = None) -> None:
         """Mount a head adapter.
 
         With no argument, references the default EVA catalog name directly —
@@ -61,40 +66,40 @@ class MCA96Head:
         labware_name = adapter.catalog_name if adapter is not None else _DEFAULT_MCA_ADAPTER
         self._wt._emit(GetHeadAdapterStep(labware_name=labware_name))
 
-    def drop_adapter(self, adapter: Optional[EvaAdapter] = None) -> None:
+    def drop_adapter(self, adapter: EvaAdapter | None = None) -> None:
         labware_name = adapter.catalog_name if adapter is not None else _DEFAULT_MCA_ADAPTER
         self._wt._emit(DropHeadAdapterStep(labware_name=labware_name))
 
     # ── Tips ────────────────────────────────────────────────────────
 
-    def _label(self, labware: Union[Labware, str]) -> str:
+    def _label(self, labware: Labware | str) -> str:
         return labware.label if isinstance(labware, Labware) else labware
 
     def pick_up(
         self,
-        tip_box: Union[Labware, str],
+        tip_box: Labware | str,
         *,
-        tip_columns: Optional[list[int]] = None,
-        tip_count: Optional[int] = None,
-        partial_columns: Optional[int] = None,
-        partial_rows: Optional[int] = None,
-        partial_column_offset: Union[int, float, str, Expression] = 0,
-        partial_rows_offset: Union[int, float, str, Expression] = 0,
-        well_offset: Union[int, float, str, Expression] = 0,
-        position_first_tip_x: Union[int, float, str, Expression] = 0,
-        position_first_tip_y: Union[int, float, str, Expression] = 0,
+        tip_columns: list[int] | None = None,
+        tip_count: int | None = None,
+        partial_columns: int | None = None,
+        partial_rows: int | None = None,
+        partial_column_offset: float | str | Expression = 0,
+        partial_rows_offset: float | str | Expression = 0,
+        well_offset: float | str | Expression = 0,
+        position_first_tip_x: float | str | Expression = 0,
+        position_first_tip_y: float | str | Expression = 0,
         compartment: int = 1,
-        first_tip_x_position: Union[int, float, str, Expression] = 1,
-        first_tip_y_position: Union[int, float, str, Expression] = 1,
-        last_tip_x_position: Optional[Union[int, float, str, Expression]] = None,
-        last_tip_y_position: Optional[Union[int, float, str, Expression]] = None,
-        column: Union[int, float, str, Expression] = 0,
-        row: Union[int, float, str, Expression] = 0,
-        row_offset: Union[int, float, str, Expression] = 0,
-        column_offset: Union[int, float, str, Expression] = 0,
-        orientation_phi: Union[int, float, str, Expression] = 0,
-        orientation_psi: Union[int, float, str, Expression] = 0,
-        orientation_theta: Union[int, float, str, Expression] = 0,
+        first_tip_x_position: float | str | Expression = 1,
+        first_tip_y_position: float | str | Expression = 1,
+        last_tip_x_position: float | str | Expression | None = None,
+        last_tip_y_position: float | str | Expression | None = None,
+        column: float | str | Expression = 0,
+        row: float | str | Expression = 0,
+        row_offset: float | str | Expression = 0,
+        column_offset: float | str | Expression = 0,
+        orientation_phi: float | str | Expression = 0,
+        orientation_psi: float | str | Expression = 0,
+        orientation_theta: float | str | Expression = 0,
         remove_rack: bool = False,
         subsequent_pipetting_direction_is_row: bool = False,
         blowout_airgap: int = 0,
@@ -138,7 +143,7 @@ class MCA96Head:
             kwargs.pop("last_tip_y_position")
         self._wt._emit(PickUpTipsStep(**kwargs))
 
-    def return_tips(self, tip_box: Optional[Union[Labware, str]] = None) -> None:
+    def return_tips(self, tip_box: Labware | str | None = None) -> None:
         labware_name = self._label(tip_box) if tip_box is not None else None
         self._wt._emit(SetTipsBackStep(labware_name=labware_name))
 
@@ -146,8 +151,8 @@ class MCA96Head:
 
     def aspirate(
         self,
-        target: Union[Labware, str],
-        volume_ul: Union[float, int, str, Expression],
+        target: Labware | str,
+        volume_ul: float | str | Expression,
         *,
         liquid_class: str,
     ) -> None:
@@ -164,8 +169,8 @@ class MCA96Head:
 
     def dispense(
         self,
-        target: Union[Labware, str],
-        volume_ul: Union[float, int, str, Expression],
+        target: Labware | str,
+        volume_ul: float | str | Expression,
         *,
         liquid_class: str,
     ) -> None:
@@ -177,10 +182,10 @@ class MCA96Head:
 
     def mix(
         self,
-        target: Union[Labware, str],
-        volume_ul: Union[float, int, str, Expression],
+        target: Labware | str,
+        volume_ul: float | str | Expression,
         *,
-        cycles: Union[int, str, Expression] = 10,
+        cycles: int | str | Expression = 10,
         liquid_class: str,
     ) -> None:
         self._wt._emit(Mca384MixStep(
@@ -192,8 +197,8 @@ class MCA96Head:
 
     def empty_tips(
         self,
-        target: Union[Labware, str],
-        volume_ul: Union[float, int, str, Expression],
+        target: Labware | str,
+        volume_ul: float | str | Expression,
         *,
         liquid_class: str | None = None,
     ) -> None:

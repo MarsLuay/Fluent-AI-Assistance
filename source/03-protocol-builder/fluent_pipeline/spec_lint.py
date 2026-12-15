@@ -14,9 +14,10 @@ so the linter cannot drift from the recipe-to-IR builder in
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from .labware_contracts import (
     recipe_label_catalog_issues,
@@ -28,9 +29,9 @@ from .protocol_ir import (
     prompt_looks_like_external_initialization_check,
 )
 from .request_spec import (
-    REQUEST_SPEC_VERSION,
     RECIPE_STEP_SHORTHAND_KEYS,
     RECIPE_STEP_TYPES,
+    REQUEST_SPEC_VERSION,
     _load_simple_yaml,
     _yaml_module,
     is_meta_verification_group_comment,

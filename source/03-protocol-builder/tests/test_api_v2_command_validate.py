@@ -7,16 +7,18 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
-import fluent_pipeline.api_v2.command_validate as command_validate
+from fluent_pipeline.api_v2 import command_validate
 from fluent_pipeline.api_v2.command_validate import (
     API_V2_ISSUE_ID,
     OfflineCommandValidateProvider,
     validate_compiled_xscr_commands,
 )
 from fluent_pipeline.api_v2_preflight import preflight_command_validation
-from fluent_pipeline.validation import _compiled_command_inventory, _gate_post_compile_xscr, validate_ready_to_import
-
+from fluent_pipeline.validation import (
+    _compiled_command_inventory,
+    _gate_post_compile_xscr,
+)
+from tecan_common import native_acceleration
 
 BAD_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <VxData>
@@ -94,29 +96,31 @@ class ApiV2CommandValidateTests(unittest.TestCase):
         expected = [matched for _, _, matched in cases]
         self.assertEqual(disabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [
-                    command_validate._contains_casefolded(value, needle)
-                    for value, needle, _ in cases
-                ]
-                self.assertEqual(native_call.call_count, len(cases))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            enabled = [
+                command_validate._contains_casefolded(value, needle)
+                for value, needle, _ in cases
+            ]
+            self.assertEqual(native_call.call_count, len(cases))
         self.assertEqual(enabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_ascii_casefold_trim",
-                return_value=None,
-            ):
-                fallback = [
-                    command_validate._contains_casefolded(value, needle)
-                    for value, needle, _ in cases
-                ]
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_ascii_casefold_trim",
+            return_value=None,
+        ):
+            fallback = [
+                command_validate._contains_casefolded(value, needle)
+                for value, needle, _ in cases
+            ]
         self.assertEqual(fallback, expected)
 
     def test_configure_data_labware_boolean_casing_uses_rust_with_fallback(self):
@@ -127,10 +131,12 @@ class ApiV2CommandValidateTests(unittest.TestCase):
             "</ConfigureDataLabwareDataModel>"
         )
         expected = (
-            "<ConfigureDataLabwareDataModel>"
-            "<IsLabwareExistenceMandatory>true</IsLabwareExistenceMandatory>"
-            "<IsCustomDetailImageUsed>false</IsCustomDetailImageUsed>"
-            "</ConfigureDataLabwareDataModel>",
+            (
+                "<ConfigureDataLabwareDataModel>"
+                "<IsLabwareExistenceMandatory>true</IsLabwareExistenceMandatory>"
+                "<IsCustomDetailImageUsed>false</IsCustomDetailImageUsed>"
+                "</ConfigureDataLabwareDataModel>"
+            ),
             [
                 {"field": "IsLabwareExistenceMandatory", "from": "True", "to": "true"},
                 {"field": "IsCustomDetailImageUsed", "from": "False", "to": "false"},
@@ -140,23 +146,25 @@ class ApiV2CommandValidateTests(unittest.TestCase):
             disabled = command_validate.normalize_configure_data_labware_boolean_casing(text)
         self.assertEqual(disabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = command_validate.normalize_configure_data_labware_boolean_casing(text)
-                self.assertEqual(native_call.call_count, 2)
-                native_call.assert_any_call("True")
-                native_call.assert_any_call("False")
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            enabled = command_validate.normalize_configure_data_labware_boolean_casing(text)
+            self.assertEqual(native_call.call_count, 2)
+            native_call.assert_any_call("True")
+            native_call.assert_any_call("False")
         self.assertEqual(enabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate, "_native_ascii_casefold_trim", return_value=None
-            ):
-                fallback = command_validate.normalize_configure_data_labware_boolean_casing(text)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate, "_native_ascii_casefold_trim", return_value=None
+        ):
+            fallback = command_validate.normalize_configure_data_labware_boolean_casing(text)
         self.assertEqual(fallback, expected)
 
     def test_text_true_uses_native_ascii_parser_and_python_lower_fallback(self):
@@ -166,33 +174,35 @@ class ApiV2CommandValidateTests(unittest.TestCase):
             disabled = [command_validate._text_is_true(value) for value in values]
         self.assertEqual(disabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_parse_ascii_bool_text",
-                wraps=native_acceleration.parse_ascii_bool_text,
-            ) as native_call, patch.object(
-                command_validate,
-                "_native_ascii_casefold_equals",
-                wraps=native_acceleration.ascii_casefold_equals,
-            ) as native_equals:
-                actual = [command_validate._text_is_true(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
-                self.assertEqual(native_equals.call_count, 3)
-                native_equals.assert_any_call("truſe", "true")
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_parse_ascii_bool_text",
+            wraps=native_acceleration.parse_ascii_bool_text,
+        ) as native_call, patch.object(
+            command_validate,
+            "_native_ascii_casefold_equals",
+            wraps=native_acceleration.ascii_casefold_equals,
+        ) as native_equals:
+            actual = [command_validate._text_is_true(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
+            self.assertEqual(native_equals.call_count, 3)
+            native_equals.assert_any_call("truſe", "true")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_parse_ascii_bool_text",
-                return_value=None,
-            ), patch.object(
-                command_validate, "_native_ascii_casefold_equals", return_value=None
-            ):
-                forced_fallback = [
-                    command_validate._text_is_true(value) for value in values
-                ]
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_parse_ascii_bool_text",
+            return_value=None,
+        ), patch.object(
+            command_validate, "_native_ascii_casefold_equals", return_value=None
+        ):
+            forced_fallback = [
+                command_validate._text_is_true(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_variable_labware_index_whitespace_uses_rust_with_python_fallback(self):
@@ -207,27 +217,29 @@ class ApiV2CommandValidateTests(unittest.TestCase):
             )
         self.assertEqual(expected[0]["labware_name"], "Tray[LoopIndex]")
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_collapse_ascii_whitespace",
-                wraps=native_acceleration.collapse_ascii_whitespace,
-            ) as native_call:
-                actual = (
-                    command_validate._rup_configure_data_labware_variable_index_findings(text)
-                )
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_collapse_ascii_whitespace",
+            wraps=native_acceleration.collapse_ascii_whitespace,
+        ) as native_call:
+            actual = (
+                command_validate._rup_configure_data_labware_variable_index_findings(text)
+            )
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_collapse_ascii_whitespace",
-                return_value=None,
-            ):
-                fallback = (
-                    command_validate._rup_configure_data_labware_variable_index_findings(text)
-                )
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_collapse_ascii_whitespace",
+            return_value=None,
+        ):
+            fallback = (
+                command_validate._rup_configure_data_labware_variable_index_findings(text)
+            )
         self.assertEqual(fallback, expected)
 
     def test_bracket_variable_names_use_rust_with_python_fallback(self):
@@ -245,16 +257,17 @@ class ApiV2CommandValidateTests(unittest.TestCase):
             expected = [
                 command_validate._bracket_variable_names(value) for value in values
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_bracket_variable_names",
-                wraps=native_acceleration.bracket_variable_names,
-            ) as native_call:
-                actual = [
-                    command_validate._bracket_variable_names(value) for value in values
-                ]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_bracket_variable_names",
+            wraps=native_acceleration.bracket_variable_names,
+        ) as native_call:
+            actual = [
+                command_validate._bracket_variable_names(value) for value in values
+            ]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(actual[0], {"A", "b_2", "_x", "nested"})
         self.assertEqual(actual[1], {"name9"})
@@ -286,16 +299,17 @@ class ApiV2CommandValidateTests(unittest.TestCase):
             expected = [
                 command_validate._clean_subroutine_name(value) for value in values
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_clean_subroutine_name_ascii",
-                wraps=native_acceleration.clean_subroutine_name_ascii,
-            ) as native_call:
-                actual = [
-                    command_validate._clean_subroutine_name(value) for value in values
-                ]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_clean_subroutine_name_ascii",
+            wraps=native_acceleration.clean_subroutine_name_ascii,
+        ) as native_call:
+            actual = [
+                command_validate._clean_subroutine_name(value) for value in values
+            ]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual, ["Macro\\Sub", " foo ", "", "", "UPPER\\Path"]
@@ -340,17 +354,18 @@ class ApiV2CommandValidateTests(unittest.TestCase):
                 command_validate._extract_line_number_from_xml(value)
                 for value in values
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_extract_line_number_ascii",
-                wraps=native_acceleration.extract_line_number_ascii,
-            ) as native_call:
-                actual = [
-                    command_validate._extract_line_number_from_xml(value)
-                    for value in values
-                ]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_extract_line_number_ascii",
+            wraps=native_acceleration.extract_line_number_ascii,
+        ) as native_call:
+            actual = [
+                command_validate._extract_line_number_from_xml(value)
+                for value in values
+            ]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual, ["123", "42", "42", "", "", "7", "١٢", "", ""]
@@ -376,19 +391,20 @@ class ApiV2CommandValidateTests(unittest.TestCase):
                 command_validate._subroutine_reference_matches(subroutine, references)
                 for subroutine, references in cases
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_subroutine_reference_matches_ascii",
-                wraps=native_acceleration.subroutine_reference_matches_ascii,
-            ) as native_call:
-                actual = [
-                    command_validate._subroutine_reference_matches(
-                        subroutine, references
-                    )
-                    for subroutine, references in cases
-                ]
-                self.assertEqual(native_call.call_count, len(cases))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_subroutine_reference_matches_ascii",
+            wraps=native_acceleration.subroutine_reference_matches_ascii,
+        ) as native_call:
+            actual = [
+                command_validate._subroutine_reference_matches(
+                    subroutine, references
+                )
+                for subroutine, references in cases
+            ]
+            self.assertEqual(native_call.call_count, len(cases))
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [True, True, True, False, True, True, True, True])
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
@@ -418,14 +434,15 @@ class ApiV2CommandValidateTests(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [command_validate._norm_name(value) for value in values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_normalize_ascii_name",
-                wraps=native_acceleration.normalize_ascii_name,
-            ) as native_call:
-                actual = [command_validate._norm_name(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_normalize_ascii_name",
+            wraps=native_acceleration.normalize_ascii_name,
+        ) as native_call:
+            actual = [command_validate._norm_name(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual, ["hello", "mixed", "", "", "strasse", "word"]
@@ -464,14 +481,15 @@ class ApiV2CommandValidateTests(unittest.TestCase):
             ]
         self.assertEqual(custom.string_calls, 1)
         custom.string_calls = 0
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_xml_local_name",
-                wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = [command_validate._local_name(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_xml_local_name",
+            wraps=native_acceleration.xml_local_name,
+        ) as native_call:
+            actual = [command_validate._local_name(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual, ["Object", "Name", "Object", "42", "\ud800", "Custom"]
@@ -509,38 +527,39 @@ class ApiV2CommandValidateTests(unittest.TestCase):
                 command_validate._first_text(root, "Value", "fallback")
                 for root in roots
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_xml_clean_text",
-                wraps=native_acceleration.xml_clean_text,
-            ) as native_clean:
-                actual = [
-                    command_validate._first_text(root, "Value", "fallback")
-                    for root in roots
-                ]
-                self.assertEqual(native_clean.call_count, len(roots))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_xml_clean_text",
+            wraps=native_acceleration.xml_clean_text,
+        ) as native_clean:
+            actual = [
+                command_validate._first_text(root, "Value", "fallback")
+                for root in roots
+            ]
+            self.assertEqual(native_clean.call_count, len(roots))
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual, ["Value", "Wide", "fallback", "subclass", "fallback"]
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_xml_first_element_by_name",
-                return_value=None,
-            ):
-                with patch.object(
-                    command_validate,
-                    "_native_xml_clean_text",
-                    wraps=native_acceleration.xml_clean_text,
-                ) as native_clean:
-                    fallback_selection = [
-                        command_validate._first_text(root, "Value", "fallback")
-                        for root in roots
-                    ]
-                    self.assertEqual(native_clean.call_count, len(roots))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_xml_first_element_by_name",
+            return_value=None,
+        ), patch.object(
+            command_validate,
+            "_native_xml_clean_text",
+            wraps=native_acceleration.xml_clean_text,
+        ) as native_clean:
+            fallback_selection = [
+                command_validate._first_text(root, "Value", "fallback")
+                for root in roots
+            ]
+            self.assertEqual(native_clean.call_count, len(roots))
         self.assertEqual(fallback_selection, expected)
 
     def test_disabled_flag_uses_ascii_casefold_kernel(self):
@@ -560,16 +579,17 @@ class ApiV2CommandValidateTests(unittest.TestCase):
             expected = [
                 command_validate._compiled_element_disabled(root) for root in roots
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_ascii_casefold_equals",
-                wraps=native_acceleration.ascii_casefold_equals,
-            ) as native_call:
-                actual = [
-                    command_validate._compiled_element_disabled(root) for root in roots
-                ]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_ascii_casefold_equals",
+            wraps=native_acceleration.ascii_casefold_equals,
+        ) as native_call:
+            actual = [
+                command_validate._compiled_element_disabled(root) for root in roots
+            ]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [True, False, True, False, False])
 
@@ -588,16 +608,17 @@ class ApiV2CommandValidateTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = command_validate._records_from_root(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
-                actual = command_validate._records_from_root(root)
-                native_call.assert_called_once_with(
-                    root, ("Object",), command_validate.ET.Element
-                )
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as native_call:
+            actual = command_validate._records_from_root(root)
+            native_call.assert_called_once_with(
+                root, ("Object",), command_validate.ET.Element
+            )
         self.assertEqual(actual, expected)
         self.assertEqual(
             [record["command_id"] for record in actual], ["First", "Second"]
@@ -630,23 +651,22 @@ class ApiV2CommandValidateTests(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_variables = command_validate._compiled_variable_declarations(root)
             expected_labware = command_validate._compiled_labware_name_fields(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call, patch.object(
-                command_validate,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as first_call:
-                actual_variables = command_validate._compiled_variable_declarations(
-                    root
-                )
-                actual_labware = command_validate._compiled_labware_name_fields(root)
-                actual_first_text = command_validate._first_text(root, "Name")
-                self.assertEqual(native_call.call_count, 2)
-                self.assertEqual(first_call.call_count, 3)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as native_call, patch.object(
+            command_validate,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as first_call:
+            actual_variables = command_validate._compiled_variable_declarations(root)
+            actual_labware = command_validate._compiled_labware_name_fields(root)
+            actual_first_text = command_validate._first_text(root, "Name")
+            self.assertEqual(native_call.call_count, 2)
+            self.assertEqual(first_call.call_count, 3)
         self.assertEqual(actual_variables, expected_variables)
         self.assertEqual(actual_variables, {"first", "second"})
         self.assertEqual(actual_labware, expected_labware)
@@ -686,14 +706,15 @@ class ApiV2CommandValidateTests(unittest.TestCase):
         blank_records = [{"xml": "\u2007", "command_id": "ignored"}]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_blank = command_validate.validate_typed_commands(blank_records)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_xml_clean_text",
-                wraps=native_acceleration.xml_clean_text,
-            ) as native_clean:
-                actual_blank = command_validate.validate_typed_commands(blank_records)
-                native_clean.assert_called_once_with("\u2007")
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_xml_clean_text",
+            wraps=native_acceleration.xml_clean_text,
+        ) as native_clean:
+            actual_blank = command_validate.validate_typed_commands(blank_records)
+            native_clean.assert_called_once_with("\u2007")
         self.assertEqual(actual_blank, expected_blank)
         self.assertEqual(actual_blank, [])
 
@@ -706,17 +727,18 @@ class ApiV2CommandValidateTests(unittest.TestCase):
         ):
             with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                 expected_location = command_validate.validate_typed_commands(records)
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
-                    command_validate,
-                    "_native_xml_clean_text",
-                    wraps=native_acceleration.xml_clean_text,
-                ) as native_clean:
-                    actual_location = command_validate.validate_typed_commands(records)
-                    self.assertEqual(
-                        [call.args for call in native_clean.call_args_list],
-                        [("<Root />",), ("\u2007",)],
-                    )
+            with patch.dict(
+                "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+            ), patch.object(
+                command_validate,
+                "_native_xml_clean_text",
+                wraps=native_acceleration.xml_clean_text,
+            ) as native_clean:
+                actual_location = command_validate.validate_typed_commands(records)
+                self.assertEqual(
+                    [call.args for call in native_clean.call_args_list],
+                    [("<Root />",), ("\u2007",)],
+                )
         self.assertEqual(actual_location, expected_location)
         self.assertEqual(actual_location, [])
 
@@ -742,38 +764,39 @@ class ApiV2CommandValidateTests(unittest.TestCase):
             command_validate.ET.SubElement(root, tag).text = value
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = command_validate._compiled_labware_name_fields(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate,
-                "_native_xml_clean_text",
-                wraps=native_acceleration.xml_clean_text,
-            ) as native_clean:
-                actual = command_validate._compiled_labware_name_fields(root)
-                self.assertEqual(native_clean.call_count, len(fields))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate,
+            "_native_xml_clean_text",
+            wraps=native_acceleration.xml_clean_text,
+        ) as native_clean:
+            actual = command_validate._compiled_labware_name_fields(root)
+            self.assertEqual(native_clean.call_count, len(fields))
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["PlateA", "PlateB", "custom"])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                command_validate, "_native_xml_elements_by_name", return_value=None
-            ):
-                fallback_selection = command_validate._compiled_labware_name_fields(
-                    root
-                )
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            command_validate, "_native_xml_elements_by_name", return_value=None
+        ):
+            fallback_selection = command_validate._compiled_labware_name_fields(root)
         self.assertEqual(fallback_selection, expected)
 
     def test_structured_failures_for_bad_xscr(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.xscr"
             path.write_text(BAD_XSCR, encoding="utf-8")
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
-                    command_validate,
-                    "_native_ascii_casefold_trim",
-                    wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_call:
-                    report = validate_compiled_xscr_commands(path)
-                    self.assertGreater(native_call.call_count, 0)
+            with patch.dict(
+                "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+            ), patch.object(
+                command_validate,
+                "_native_ascii_casefold_trim",
+                wraps=native_acceleration.ascii_casefold_trim,
+            ) as native_call:
+                report = validate_compiled_xscr_commands(path)
+                self.assertGreater(native_call.call_count, 0)
 
         self.assertFalse(report.ok)
         self.assertGreater(report.failure_count, 0)

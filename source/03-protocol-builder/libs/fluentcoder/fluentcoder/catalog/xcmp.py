@@ -19,14 +19,13 @@ namespace-prefix drift across FC versions.
 from __future__ import annotations
 
 import math
-from .. import xml_compat as ET
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
 
 from tecan_common import native_acceleration
 
+from .. import xml_compat as ET
 
 # ── XML helpers (namespace-agnostic) ───────────────────────────────
 
@@ -39,7 +38,7 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1] if "}" in tag else tag
 
 
-def _find(elem: Optional[ET.Element], local_name: str) -> Optional[ET.Element]:
+def _find(elem: ET.Element | None, local_name: str) -> ET.Element | None:
     """Find first descendant with the given local-name (BFS, namespace-agnostic)."""
     if elem is None:
         return None
@@ -54,7 +53,7 @@ def _find(elem: Optional[ET.Element], local_name: str) -> Optional[ET.Element]:
     return None
 
 
-def _findall(elem: Optional[ET.Element], local_name: str) -> list[ET.Element]:
+def _findall(elem: ET.Element | None, local_name: str) -> list[ET.Element]:
     if elem is None:
         return []
     native = native_acceleration.xml_elements_by_name(
@@ -68,7 +67,7 @@ def _findall(elem: Optional[ET.Element], local_name: str) -> list[ET.Element]:
     ]
 
 
-def _direct_children(elem: Optional[ET.Element], local_name: str) -> list[ET.Element]:
+def _direct_children(elem: ET.Element | None, local_name: str) -> list[ET.Element]:
     if elem is None:
         return []
     native = native_acceleration.xml_direct_elements_by_name(
@@ -80,7 +79,7 @@ def _direct_children(elem: Optional[ET.Element], local_name: str) -> list[ET.Ele
 
 
 def _direct_children_with_prefix(
-    elem: Optional[ET.Element], prefix: str
+    elem: ET.Element | None, prefix: str
 ) -> list[ET.Element]:
     if elem is None:
         return []
@@ -96,7 +95,7 @@ def _direct_children_with_prefix(
     ]
 
 
-def _direct_child(elem: Optional[ET.Element], local_name: str) -> Optional[ET.Element]:
+def _direct_child(elem: ET.Element | None, local_name: str) -> ET.Element | None:
     if elem is None:
         return None
     native = native_acceleration.xml_first_direct_element_by_name(
@@ -107,12 +106,12 @@ def _direct_child(elem: Optional[ET.Element], local_name: str) -> Optional[ET.El
     return next(iter(_direct_children(elem, local_name)), None)
 
 
-def _direct_child_text(elem: Optional[ET.Element], local_name: str) -> Optional[str]:
+def _direct_child_text(elem: ET.Element | None, local_name: str) -> str | None:
     return _text(_direct_child(elem, local_name))
 
 
 
-def _text(elem: Optional[ET.Element]) -> Optional[str]:
+def _text(elem: ET.Element | None) -> str | None:
     if elem is None:
         return None
     text = elem.text
@@ -122,7 +121,7 @@ def _text(elem: Optional[ET.Element]) -> Optional[str]:
     return text.strip() if isinstance(text, str) and text.strip() else None
 
 
-def _vec3(elem: Optional[ET.Element]) -> Optional[tuple[float, float, float]]:
+def _vec3(elem: ET.Element | None) -> tuple[float, float, float] | None:
     """Read an X/Y/Z vector from an element (children with local-name X, Y, Z)."""
     if elem is None:
         return None
@@ -144,7 +143,7 @@ def _vec3(elem: Optional[ET.Element]) -> Optional[tuple[float, float, float]]:
     return None
 
 
-def _int_text(elem: Optional[ET.Element]) -> Optional[int]:
+def _int_text(elem: ET.Element | None) -> int | None:
     txt = _text(elem)
     if txt is None:
         return None
@@ -157,7 +156,7 @@ def _int_text(elem: Optional[ET.Element]) -> Optional[int]:
         return None
 
 
-def _float_text(elem: Optional[ET.Element]) -> Optional[float]:
+def _float_text(elem: ET.Element | None) -> float | None:
     txt = _text(elem)
     if txt is None:
         return None
@@ -178,18 +177,18 @@ class XcmpCavity:
     """One well's geometric cavity (truncated cone is the common case)."""
 
     shape: str                              # 'TruncatedCone' | 'Cylinder' | 'Cuboid' | …
-    height_mm: Optional[float] = None
-    diameter_top_mm: Optional[float] = None
-    diameter_bottom_mm: Optional[float] = None
-    length_mm: Optional[float] = None
-    width_mm: Optional[float] = None
-    area_top_mm2: Optional[float] = None
-    area_bottom_mm2: Optional[float] = None
-    width_top_mm: Optional[float] = None
-    width_base_mm: Optional[float] = None
+    height_mm: float | None = None
+    diameter_top_mm: float | None = None
+    diameter_bottom_mm: float | None = None
+    length_mm: float | None = None
+    width_mm: float | None = None
+    area_top_mm2: float | None = None
+    area_bottom_mm2: float | None = None
+    width_top_mm: float | None = None
+    width_base_mm: float | None = None
 
     @property
-    def volume_ul(self) -> Optional[float]:
+    def volume_ul(self) -> float | None:
         """Geometric cavity volume (microliters = mm³)."""
         if (
             self.shape == "TruncatedCone"
@@ -266,7 +265,7 @@ class XcmpPipettable:
     x_spacing_mm: float
     y_spacing_mm: float                                       # may be negative
     first_well_mm: tuple[float, float, float]                 # A1 position
-    cavity: Optional[XcmpCavity] = None
+    cavity: XcmpCavity | None = None
     cavity_shapes: tuple[XcmpCavity, ...] = ()
     z_heights: dict[str, float] = field(default_factory=dict) # ZTravel/ZStart/etc.
 
@@ -275,7 +274,7 @@ class XcmpPipettable:
         return self.x_wells * self.y_wells
 
     @property
-    def cavity_volume_ul(self) -> Optional[float]:
+    def cavity_volume_ul(self) -> float | None:
         shapes = self.cavity_shapes or ((self.cavity,) if self.cavity else ())
         volumes = [shape.volume_ul for shape in shapes if shape is not None and shape.volume_ul is not None]
         if volumes:
@@ -283,7 +282,7 @@ class XcmpPipettable:
         return None
 
     @property
-    def primary_cavity(self) -> Optional[XcmpCavity]:
+    def primary_cavity(self) -> XcmpCavity | None:
         shapes = self.cavity_shapes or ((self.cavity,) if self.cavity else ())
         real_shapes = [shape for shape in shapes if shape is not None]
         if not real_shapes:
@@ -297,7 +296,7 @@ class XcmpPipettable:
         )
 
     @property
-    def well_height_mm(self) -> Optional[float]:
+    def well_height_mm(self) -> float | None:
         shapes = self.cavity_shapes or ((self.cavity,) if self.cavity else ())
         heights = [shape.height_mm for shape in shapes if shape is not None and shape.height_mm is not None]
         if heights:
@@ -351,13 +350,13 @@ class XcmpComponent:
     guid: str
     name: str
     file_path: Path
-    dim_mm: Optional[tuple[float, float, float]] = None
-    functional_group: Optional[str] = None
-    footprint: Optional[str] = None
-    renderer: Optional[str] = None
+    dim_mm: tuple[float, float, float] | None = None
+    functional_group: str | None = None
+    footprint: str | None = None
+    renderer: str | None = None
     is_lid: bool = False
-    arrangement: Optional[XcmpArrangement] = None
-    pipettable: Optional[XcmpPipettable] = None
+    arrangement: XcmpArrangement | None = None
+    pipettable: XcmpPipettable | None = None
     sub_component_names: tuple[str, ...] = ()
     mesh_object_names: tuple[str, ...] = ()
     site_guids: tuple[str, ...] = ()
@@ -438,7 +437,7 @@ def _load_xcmp_cached(path_str: str) -> XcmpComponent:
     )
 
 
-def _parse_arrangement(template: Optional[ET.Element]) -> Optional[XcmpArrangement]:
+def _parse_arrangement(template: ET.Element | None) -> XcmpArrangement | None:
     if template is None:
         return None
     arrs = _find(template, "Arrangements")
@@ -500,7 +499,7 @@ def _parse_arrangement(template: Optional[ET.Element]) -> Optional[XcmpArrangeme
     )
 
 
-def _parse_pipettable(template: Optional[ET.Element]) -> Optional[XcmpPipettable]:
+def _parse_pipettable(template: ET.Element | None) -> XcmpPipettable | None:
     if template is None:
         return None
     pip = _find(template, "Pipettable")
@@ -567,7 +566,7 @@ def _parse_pipettable(template: Optional[ET.Element]) -> Optional[XcmpPipettable
     )
 
 
-def _parse_custom_attrs(template: Optional[ET.Element]) -> dict[str, str]:
+def _parse_custom_attrs(template: ET.Element | None) -> dict[str, str]:
     """Pull simple scalar custom attributes (Force, VendorName, PartNumber, …)."""
     if template is None:
         return {}
@@ -612,8 +611,8 @@ class XsitSite:
 
     guid: str
     file_path: Path
-    location_group_name: Optional[str]
-    type_name: Optional[str]
+    location_group_name: str | None
+    type_name: str | None
     connector_guids: tuple[str, ...] = ()
 
 
@@ -654,7 +653,7 @@ def _load_xsit_cached(path_str: str) -> XsitSite:
 
 
 @lru_cache(maxsize=4096)
-def _load_xsit_for_workspace_site(site_guid: str, sites_dir_str: str) -> Optional[XsitSite]:
+def _load_xsit_for_workspace_site(site_guid: str, sites_dir_str: str) -> XsitSite | None:
     if not site_guid or site_guid == ZERO_GUID:
         return None
     path = Path(sites_dir_str) / f"{site_guid}.xsit"
@@ -662,7 +661,7 @@ def _load_xsit_for_workspace_site(site_guid: str, sites_dir_str: str) -> Optiona
         return None
     try:
         return load_xsit(path)
-    except Exception:
+    except Exception:  # noqa: BLE001  # optional site metadata is unavailable for this component
         return None
 
 
@@ -733,8 +732,8 @@ class WorkspaceOccupant:
     site_path: tuple[int, ...]                # full nested site path
     site_index: int                           # leaf index
     catalog_name: str                         # the labware name (the `current_label`)
-    base_location_identifier: Optional[str]   # public logical location name
-    base_location_connector_identifier: Optional[str]
+    base_location_identifier: str | None   # public logical location name
+    base_location_connector_identifier: str | None
 
 
 @dataclass(frozen=True)
@@ -744,10 +743,10 @@ class XwspWorkspace:
     guid: str
     name: str
     file_path: Path
-    base_worktable_guid: Optional[str]
-    base_worktable_name: Optional[str]
+    base_worktable_guid: str | None
+    base_worktable_name: str | None
     occupants: tuple[WorkspaceOccupant, ...]
-    available_sites: tuple[tuple[tuple[int, ...], Optional[str]], ...]
+    available_sites: tuple[tuple[tuple[int, ...], str | None], ...]
     """All site frames visited in the walk, occupied or not.
 
     Each tuple is `(site_path, public_location_name)`. Use this to
@@ -801,7 +800,7 @@ def _load_xwsp_cached(path_str: str) -> XwspWorkspace:
 
 def _extract_base_worktable_reference(
     payload: ET.Element,
-) -> tuple[Optional[str], Optional[str]]:
+) -> tuple[str | None, str | None]:
     """Best-effort extraction of the workspace's base worktable component.
 
     Workspace document identity is the `.xwsp` file stem. Any referenced
@@ -824,8 +823,8 @@ def _extract_base_worktable_reference(
 def _walk_workspace_occupancy(
     root: ET.Element,
     *,
-    sites_dir: Optional[Path] = None,
-) -> tuple[list[WorkspaceOccupant], list[tuple[tuple[int, ...], Optional[str]]]]:
+    sites_dir: Path | None = None,
+) -> tuple[list[WorkspaceOccupant], list[tuple[tuple[int, ...], str | None]]]:
     """Walk the workspace's site tree.
 
     Returns `(occupants, available_sites)`:
@@ -835,10 +834,10 @@ def _walk_workspace_occupancy(
       before any labware is placed.
     """
     entries: list[WorkspaceOccupant] = []
-    available: list[tuple[tuple[int, ...], Optional[str]]] = []
+    available: list[tuple[tuple[int, ...], str | None]] = []
     sites_dir_str = str(sites_dir) if sites_dir is not None else ""
 
-    def _extract_label(elem: Optional[ET.Element]) -> Optional[str]:
+    def _extract_label(elem: ET.Element | None) -> str | None:
         if elem is None:
             return None
         labware_name_map: dict[str, str] = {}
@@ -856,7 +855,7 @@ def _walk_workspace_occupancy(
     def _resolve_public_location_name(
         value_node: ET.Element,
         component_node: ET.Element,
-    ) -> Optional[str]:
+    ) -> str | None:
         template_guid = _direct_child_text(value_node, "BaseTemplateGuid")
         if template_guid and sites_dir_str:
             site = _load_xsit_for_workspace_site(template_guid, sites_dir_str)
@@ -872,7 +871,7 @@ def _walk_workspace_occupancy(
             return raw_base_location
         return None
 
-    def _walk(container: Optional[ET.Element], site_path: tuple[int, ...]) -> None:
+    def _walk(container: ET.Element | None, site_path: tuple[int, ...]) -> None:
         if container is None:
             return
         for node in _direct_children_with_prefix(container, "KeyValueOfintSite"):
@@ -938,7 +937,7 @@ def _walk_workspace_occupancy(
             for arrangement in _direct_children(arrangements, "Arrangement"):
                 arr_sites = _find(arrangement, "Sites")
                 if arr_sites is not None:
-                    _walk(arr_sites, tuple())
+                    _walk(arr_sites, ())
     return entries, available
 
 

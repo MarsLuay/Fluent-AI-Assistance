@@ -8,8 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
-import fluent_pipeline.liquid_classes_export as liquid_classes_export
+from fluent_pipeline import liquid_classes_export
 from fluent_pipeline.liquid_classes_export import (
     LIQUID_CLASSES_SCHEMA_VERSION,
     alias_maps_from_liquid_classes_catalog,
@@ -20,6 +19,7 @@ from fluent_pipeline.liquid_classes_export import (
     resolve_liquid_class_guid,
     write_liquid_classes_catalog,
 )
+from tecan_common import native_acceleration
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 RICH_XLQC = FIXTURES / "water_free_single_slice.xlqc"
@@ -47,37 +47,43 @@ class LiquidClassesExportTests(unittest.TestCase):
             disabled = [liquid_classes_export._norm(value) for value in values]
         self.assertEqual(disabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [liquid_classes_export._norm(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+            ) as native_call,
+        ):
+            enabled = [liquid_classes_export._norm(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(enabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = [liquid_classes_export._norm(value) for value in values]
+            ),
+        ):
+            fallback = [liquid_classes_export._norm(value) for value in values]
         self.assertEqual(fallback, expected)
 
     def test_local_name_uses_native_helper_and_custom_tag_fallback(self) -> None:
         tag = "{urn:example}LiquidClass"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = liquid_classes_export._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_xml_local_name",
                 wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = liquid_classes_export._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            actual = liquid_classes_export._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "LiquidClass")
 
@@ -123,23 +129,25 @@ class LiquidClassesExportTests(unittest.TestCase):
             expected = [
                 liquid_classes_export._coerce_scalar(value) for value, _ in cases
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_parse_i64_text",
                 wraps=native_acceleration.parse_i64_text,
-            ) as native_int_call:
-                with patch.object(
-                    liquid_classes_export,
-                    "_native_parse_f64_decimal_text",
-                    wraps=native_acceleration.parse_f64_decimal_text,
-                ) as native_float_call:
-                    actual = [
-                        liquid_classes_export._coerce_scalar(value)
-                        for value, _ in cases
-                    ]
-                    self.assertEqual(native_int_call.call_count, 7)
-                    self.assertEqual(native_float_call.call_count, 3)
+            ) as native_int_call,
+            patch.object(
+                liquid_classes_export,
+                "_native_parse_f64_decimal_text",
+                wraps=native_acceleration.parse_f64_decimal_text,
+            ) as native_float_call,
+        ):
+            actual = [
+                liquid_classes_export._coerce_scalar(value)
+                for value, _ in cases
+            ]
+            self.assertEqual(native_int_call.call_count, 7)
+            self.assertEqual(native_float_call.call_count, 3)
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual, [expected_value for _, expected_value in cases]
@@ -157,27 +165,29 @@ class LiquidClassesExportTests(unittest.TestCase):
             '<Root xmlns:x="urn:test"><x:Target>  first value  </x:Target>'
             "<Target>later value</Target></Root>"
         )
-        first = list(root)[0]
+        first = next(iter(root))
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_element = liquid_classes_export._find(root, "Target")
             expected_text = liquid_classes_export._text(first)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_xml_first_element_by_name",
                 wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_find_call:
-                with patch.object(
-                    liquid_classes_export,
-                    "_native_xml_clean_text",
-                    wraps=native_acceleration.xml_clean_text,
-                ) as native_text_call:
-                    actual_element = liquid_classes_export._find(root, "Target")
-                    actual_text = liquid_classes_export._text(first)
-                    native_find_call.assert_called_once_with(
-                        root, "Target", liquid_classes_export.ET.Element
-                    )
-                    native_text_call.assert_called_once_with(first.text)
+            ) as native_find_call,
+            patch.object(
+                liquid_classes_export,
+                "_native_xml_clean_text",
+                wraps=native_acceleration.xml_clean_text,
+            ) as native_text_call,
+        ):
+            actual_element = liquid_classes_export._find(root, "Target")
+            actual_text = liquid_classes_export._text(first)
+            native_find_call.assert_called_once_with(
+                root, "Target", liquid_classes_export.ET.Element
+            )
+            native_text_call.assert_called_once_with(first.text)
         self.assertIs(actual_element, expected_element)
         self.assertEqual(actual_text, expected_text)
         self.assertEqual(actual_text, "first value")
@@ -223,17 +233,19 @@ class LiquidClassesExportTests(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = liquid_classes_export._child_text(root, "Target")
             expected_empty = liquid_classes_export._child_text(empty_first, "Target")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_xml_first_direct_child_by_name",
                 wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as native_call:
-                actual = liquid_classes_export._child_text(root, "Target")
-                actual_empty = liquid_classes_export._child_text(
-                    empty_first, "Target"
-                )
-                self.assertEqual(native_call.call_count, 2)
+            ) as native_call,
+        ):
+            actual = liquid_classes_export._child_text(root, "Target")
+            actual_empty = liquid_classes_export._child_text(
+                empty_first, "Target"
+            )
+            self.assertEqual(native_call.call_count, 2)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "first")
         self.assertEqual(actual_empty, expected_empty)
@@ -273,16 +285,18 @@ class LiquidClassesExportTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = liquid_classes_export._supported_heads(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
-                actual = liquid_classes_export._supported_heads(root)
-                native_call.assert_called_once_with(
-                    root, ("PipettingDeviceType",), liquid_classes_export.ET.Element
-                )
+            ) as native_call,
+        ):
+            actual = liquid_classes_export._supported_heads(root)
+            native_call.assert_called_once_with(
+                root, ("PipettingDeviceType",), liquid_classes_export.ET.Element
+            )
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["Primary", "Secondary"])
         self.assertEqual(liquid_classes_export._supported_heads(None), [])
@@ -331,22 +345,24 @@ class LiquidClassesExportTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = liquid_classes_export._profile_source_elements(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
-                actual = liquid_classes_export._profile_source_elements(root)
-                native_call.assert_called_once_with(
-                    root,
-                    (
-                        liquid_classes_export._EQ_SET_LOCAL,
-                        liquid_classes_export._DPS_SET_LOCAL,
-                        liquid_classes_export._SUBCLASS_LOCAL,
-                    ),
-                    liquid_classes_export.ET.Element,
-                )
+            ) as native_call,
+        ):
+            actual = liquid_classes_export._profile_source_elements(root)
+            native_call.assert_called_once_with(
+                root,
+                (
+                    liquid_classes_export._EQ_SET_LOCAL,
+                    liquid_classes_export._DPS_SET_LOCAL,
+                    liquid_classes_export._SUBCLASS_LOCAL,
+                ),
+                liquid_classes_export.ET.Element,
+            )
         self.assertEqual(len(actual), 3)
         self.assertTrue(all(a is e for a, e in zip(actual, expected)))
 
@@ -387,18 +403,20 @@ class LiquidClassesExportTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = liquid_classes_export._section_source_elements(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_xml_elements_by_ascii_casefolded_name",
                 wraps=native_acceleration.xml_elements_by_ascii_casefolded_name,
-            ) as native_call:
-                actual = liquid_classes_export._section_source_elements(root)
-                native_call.assert_called_once_with(
-                    root,
-                    tuple(liquid_classes_export._SECTION_KINDS),
-                    liquid_classes_export.ET.Element,
-                )
+            ) as native_call,
+        ):
+            actual = liquid_classes_export._section_source_elements(root)
+            native_call.assert_called_once_with(
+                root,
+                tuple(liquid_classes_export._SECTION_KINDS),
+                liquid_classes_export.ET.Element,
+            )
         self.assertTrue(all(a is e for a, e in zip(actual, expected)))
         self.assertEqual([e.tag for e in actual], ["ASPIRATE", "Mixing", "EMPTY_TIPS"])
 
@@ -440,12 +458,14 @@ class LiquidClassesExportTests(unittest.TestCase):
             expected = liquid_classes_export._direct_or_nested_text(
                 root, "PipettingDeviceType"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_xml_elements_by_ascii_casefolded_name",
                 wraps=native_acceleration.xml_elements_by_ascii_casefolded_name,
-            ) as native_call:
+            ) as native_call,
+        ):
                 actual = liquid_classes_export._direct_or_nested_text(
                     root, "PipettingDeviceType"
                 )
@@ -497,14 +517,16 @@ class LiquidClassesExportTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = liquid_classes_export._mine_microscript(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_xml_direct_elements_by_name",
                 wraps=native_acceleration.xml_direct_elements_by_name,
-            ) as native_call:
-                actual = liquid_classes_export._mine_microscript(root)
-                self.assertGreaterEqual(native_call.call_count, 5)
+            ) as native_call,
+        ):
+            actual = liquid_classes_export._mine_microscript(root)
+            self.assertGreaterEqual(native_call.call_count, 5)
         self.assertEqual(actual, expected)
         self.assertEqual([item["name"] for item in actual], ["First", "Second"])
         self.assertEqual(
@@ -569,22 +591,24 @@ class LiquidClassesExportTests(unittest.TestCase):
             "</LiquidClassValueVariableNamePair>"
             "</Container></SelectedPlld></Detection>"
         )
-        selected = list(root)[0]
-        selected_container = list(selected)[0]
+        selected = next(iter(root))
+        selected_container = next(iter(selected))
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = liquid_classes_export._detection_set_fields(selected)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
-                actual = liquid_classes_export._detection_set_fields(selected)
-                native_call.assert_called_once_with(
-                    selected_container,
-                    ("LiquidClassValueVariableNamePair",),
-                    liquid_classes_export.ET.Element,
-                )
+            ) as native_call,
+        ):
+            actual = liquid_classes_export._detection_set_fields(selected)
+            native_call.assert_called_once_with(
+                selected_container,
+                ("LiquidClassValueVariableNamePair",),
+                liquid_classes_export.ET.Element,
+            )
         self.assertEqual(actual, expected)
         self.assertEqual(actual, {"plld": True})
 
@@ -634,14 +658,16 @@ class LiquidClassesExportTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = liquid_classes_export._micro_command_payload(obj)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_xml_direct_elements_by_name",
                 wraps=native_acceleration.xml_direct_elements_by_name,
-            ) as native_call:
-                actual = liquid_classes_export._micro_command_payload(obj)
-                self.assertGreaterEqual(native_call.call_count, 3)
+            ) as native_call,
+        ):
+            actual = liquid_classes_export._micro_command_payload(obj)
+            self.assertGreaterEqual(native_call.call_count, 3)
         self.assertEqual(actual, expected)
         self.assertEqual(actual[0], {"DirectVariable": 12, "NestedVariable": 3})
 
@@ -680,12 +706,14 @@ class LiquidClassesExportTests(unittest.TestCase):
             expected = liquid_classes_export._direct_or_nested_text(
                 root, "PipettingDeviceType"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 liquid_classes_export,
                 "_native_xml_direct_elements_by_ascii_casefolded_name",
                 wraps=native_acceleration.xml_direct_elements_by_ascii_casefolded_name,
-            ) as native_call:
+            ) as native_call,
+        ):
                 actual = liquid_classes_export._direct_or_nested_text(
                     root, "PipettingDeviceType"
                 )
@@ -742,15 +770,17 @@ class LiquidClassesExportTests(unittest.TestCase):
             self.assertEqual(entry["guid"], guid)
             self.assertEqual(entry["name"], "Water Free Single")
             self.assertEqual(entry["supported_heads"], ["Fca", "Mca96"])
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
+            with (
+                patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                patch.object(
                     liquid_classes_export,
                     "_native_ascii_casefold_trim",
                     wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_call:
-                    resolved = resolve_liquid_class_guid("Water Free Single", catalog)
-                    missing = resolve_liquid_class_guid("Missing LC", catalog)
-                    self.assertGreater(native_call.call_count, 0)
+                ) as native_call,
+            ):
+                resolved = resolve_liquid_class_guid("Water Free Single", catalog)
+                missing = resolve_liquid_class_guid("Missing LC", catalog)
+                self.assertGreater(native_call.call_count, 0)
             self.assertEqual(resolved, guid)
             self.assertIsNone(missing)
 

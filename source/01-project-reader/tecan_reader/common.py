@@ -2,26 +2,47 @@
 
 from __future__ import annotations
 
-from collections import Counter
-from pathlib import Path
 import json
-import sqlite3
-from typing import Any, Iterable
 import re
+import sqlite3
+from collections import Counter
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
 
 from tecan_common import xml_compat as ET
 from tecan_common.native_acceleration import (
-    canonical_json_required as _native_canonical_json,
-    to_jsonable_containers_required as _native_to_jsonable_containers,
-    decode_text_bytes_required as _native_decode_text_bytes,
-    read_text_file_required as _native_read_text_file,
-    command_short_name_required as _native_command_short_name,
-    compact_list_required as _native_compact_list,
-    extension_counts_required as _native_extension_counts,
-    path_suffixes_required as _native_path_suffixes,
-    ascii_lower_required as _native_ascii_lower,
     ascii_casefold_trim_required as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
+    ascii_lower_required as _native_ascii_lower,
+)
+from tecan_common.native_acceleration import (
     ascii_variable_name_is_valid as _native_ascii_variable_name_is_valid,
+)
+from tecan_common.native_acceleration import (
+    canonical_json_required as _native_canonical_json,
+)
+from tecan_common.native_acceleration import (
+    command_short_name_required as _native_command_short_name,
+)
+from tecan_common.native_acceleration import (
+    compact_list_required as _native_compact_list,
+)
+from tecan_common.native_acceleration import (
+    decode_text_bytes_required as _native_decode_text_bytes,
+)
+from tecan_common.native_acceleration import (
+    extension_counts_required as _native_extension_counts,
+)
+from tecan_common.native_acceleration import (
+    path_suffixes_required as _native_path_suffixes,
+)
+from tecan_common.native_acceleration import (
+    read_text_file_required as _native_read_text_file,
+)
+from tecan_common.native_acceleration import (
+    to_jsonable_containers_required as _native_to_jsonable_containers,
 )
 
 from .command_registry import registry_command_family

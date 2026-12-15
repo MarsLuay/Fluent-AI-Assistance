@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import re
-from typing import Any
 
 from .xml_compat import ET
-
 
 ARRAYS_NAMESPACE = "http://schemas.microsoft.com/2003/10/Serialization/Arrays"
 SCRIPTING_ENGINE_NAMESPACE = "http://schemas.datacontract.org/2004/07/Tecan.VisionX.Scripting.Engine"
@@ -197,7 +195,6 @@ def localize_variable_declaration_namespaces(text: str) -> tuple[str, list[dict[
     if "VariableDefinitionHelper" not in text:
         return text, []
 
-    original = text
     span = variable_declaration_fragment_span(text)
     if span is None:
         return text, []

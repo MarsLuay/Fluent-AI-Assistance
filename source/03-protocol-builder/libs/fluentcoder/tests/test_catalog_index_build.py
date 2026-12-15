@@ -6,18 +6,22 @@ asserts the expected component counts and key catalog entries are present.
 
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.catalog.indexer import build_index, install_path_default  # noqa: E402
-from fluentcoder.catalog.catalog import (  # noqa: E402
-    category_counts, install_info, resolve_by_name,
-    resolve_workspace_by_guid, resolve_workspace_by_name,
+from fluentcoder.catalog.catalog import (
+    category_counts,
+    install_info,
+    resolve_by_name,
+    resolve_workspace_by_guid,
+    resolve_workspace_by_name,
 )
-from fluentcoder.catalog.xcmp import load_xwsp  # noqa: E402
+from fluentcoder.catalog.indexer import build_index, install_path_default
+from fluentcoder.catalog.xcmp import load_xwsp
 
 pytestmark = pytest.mark.fluentcontrol_shell
 
@@ -85,7 +89,7 @@ def test_workspace_rows_match_parseable_xwsp_files() -> None:
     for path in workspaces_dir.glob("*.xwsp"):
         try:
             load_xwsp(path)
-        except Exception:
+        except (ET.ParseError, OSError, ValueError):
             continue
         parseable += 1
     assert counts["workspaces"] == parseable

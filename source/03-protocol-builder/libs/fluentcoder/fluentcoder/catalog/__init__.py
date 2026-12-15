@@ -9,13 +9,28 @@ compatibility but is not used by v1.1's catalog-driven labware construction.
 """
 
 from .catalog import (
-    CatalogEntry, WorkspaceEntry, LiquidClassEntry, ConnectorEntry,
     DEFAULT_INDEX_PATH,
-    open_index, index_exists,
-    resolve_by_name, find_components, find_components_by_metadata, list_by_category,
-    category_counts, resolve_workspace_by_name, resolve_liquid_class_by_name,
-    resolve_connector_by_guid, resolve_connector_by_name,
+    CatalogEntry,
+    ConnectorEntry,
+    LiquidClassEntry,
+    WorkspaceEntry,
+    category_counts,
+    find_components,
+    find_components_by_metadata,
+    index_exists,
     install_info,
+    list_by_category,
+    open_index,
+    resolve_by_name,
+    resolve_connector_by_guid,
+    resolve_connector_by_name,
+    resolve_liquid_class_by_name,
+    resolve_workspace_by_name,
+)
+from .category_overrides import (
+    category_overrides_path_default,
+    clear_category_overrides_cache,
+    load_category_overrides,
 )
 from .database import TecanDatabase, get_database
 from .dsl_recipes import (
@@ -25,47 +40,82 @@ from .dsl_recipes import (
     seed_curated_dsl_recipes,
 )
 from .fc_install import default_install_bundle, rewrite_checksum_in_place
-from .indexer import build_index, install_path_default, fingerprint_matches, index_connector_paths
+from .indexer import (
+    build_index,
+    fingerprint_matches,
+    index_connector_paths,
+    install_path_default,
+)
 from .inference import CATEGORIES, infer_category
 from .paths import index_db_path_default
-from .category_overrides import (
-    category_overrides_path_default,
-    clear_category_overrides_cache,
-    load_category_overrides,
-)
 from .xcmp import (
-    XcmpComponent, XcmpArrangement, XcmpPipettable, XcmpCavity,
+    WorkspaceOccupant,
+    XcmpArrangement,
+    XcmpCavity,
+    XcmpComponent,
+    XcmpPipettable,
     XsitSite,
-    XwspWorkspace, WorkspaceOccupant,
-    load_xcmp, load_xsit, load_xwsp,
+    XwspWorkspace,
+    load_xcmp,
+    load_xsit,
+    load_xwsp,
 )
-from .xlqc import XlqcLiquidClass, load_xlqc
 from .xcon import XconConnector, load_xcon, parse_connector
+from .xlqc import XlqcLiquidClass, load_xlqc
 
 __all__ = [
-    # v1.1 catalog API
-    "CatalogEntry", "WorkspaceEntry", "LiquidClassEntry", "ConnectorEntry",
+    "CATEGORIES",
     "DEFAULT_INDEX_PATH",
-    "open_index", "index_exists",
-    "resolve_by_name", "find_components", "find_components_by_metadata", "list_by_category",
-    "category_counts", "resolve_workspace_by_name", "resolve_liquid_class_by_name",
-    "resolve_connector_by_guid", "resolve_connector_by_name",
-    "install_info",
-    "build_index", "install_path_default", "fingerprint_matches", "index_connector_paths",
-    "index_db_path_default",
-    "category_overrides_path_default", "load_category_overrides", "clear_category_overrides_cache",
-    "CATEGORIES", "infer_category",
-    "XcmpComponent", "XcmpArrangement", "XcmpPipettable", "XcmpCavity",
-    "XsitSite",
-    "XwspWorkspace", "WorkspaceOccupant",
-    "load_xcmp", "load_xsit", "load_xwsp",
-    "XlqcLiquidClass", "load_xlqc",
-    "XconConnector", "load_xcon", "parse_connector",
+    # v1.1 catalog API
+    "CatalogEntry",
+    "ConnectorEntry",
+    "FakeRecipeEmbedder",
+    "HashingRecipeEmbedder",
+    "LiquidClassEntry",
     # Legacy
-    "TecanDatabase", "get_database",
-    "FakeRecipeEmbedder", "HashingRecipeEmbedder",
-    "retrieve_dsl_recipes", "seed_curated_dsl_recipes",
-    "default_install_bundle", "rewrite_checksum_in_place",
+    "TecanDatabase",
+    "WorkspaceEntry",
+    "WorkspaceOccupant",
+    "XcmpArrangement",
+    "XcmpCavity",
+    "XcmpComponent",
+    "XcmpPipettable",
+    "XconConnector",
+    "XlqcLiquidClass",
+    "XsitSite",
+    "XwspWorkspace",
+    "build_index",
+    "category_counts",
+    "category_overrides_path_default",
+    "clear_category_overrides_cache",
+    "default_install_bundle",
+    "find_components",
+    "find_components_by_metadata",
+    "fingerprint_matches",
+    "get_database",
+    "index_connector_paths",
+    "index_db_path_default",
+    "index_exists",
+    "infer_category",
+    "install_info",
+    "install_path_default",
+    "list_by_category",
+    "load_category_overrides",
+    "load_xcmp",
+    "load_xcon",
+    "load_xlqc",
+    "load_xsit",
+    "load_xwsp",
+    "open_index",
+    "parse_connector",
+    "resolve_by_name",
+    "resolve_connector_by_guid",
+    "resolve_connector_by_name",
+    "resolve_liquid_class_by_name",
+    "resolve_workspace_by_name",
+    "retrieve_dsl_recipes",
+    "rewrite_checksum_in_place",
+    "seed_curated_dsl_recipes",
 ]
 
 
@@ -101,7 +151,7 @@ def ensure_index() -> None:
     if not index_exists(db_path=db_path):
         try:
             build_index(install_path=install, db_path=db_path)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110  # catalog auto-indexing is best-effort
             pass
         return
 
@@ -109,7 +159,7 @@ def ensure_index() -> None:
     try:
         if fingerprint_matches(install, db_path=db_path):
             return
-    except Exception:
+    except Exception:  # noqa: BLE001  # catalog auto-indexing remains best-effort
         return
 
     if os.environ.get("FLUENTCODER_NO_AUTO_REBUILD"):
@@ -123,5 +173,5 @@ def ensure_index() -> None:
 
     try:
         build_index(install_path=install, db_path=db_path)
-    except Exception:
+    except Exception:  # noqa: BLE001, S110  # catalog auto-indexing remains best-effort
         pass

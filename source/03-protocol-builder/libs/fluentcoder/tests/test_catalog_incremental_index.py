@@ -17,15 +17,13 @@ os.environ.setdefault("FLUENTCODER_FC_INSTALL", str(Path(__file__).resolve().par
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder import xml_compat as ET  # noqa: E402
-from tecan_common import native_acceleration  # noqa: E402
-
-from fluentcoder.catalog.indexer import (  # noqa: E402
+from fluentcoder import xml_compat as ET
+from fluentcoder.catalog.indexer import (
     _source_content_fingerprint,
     build_index,
     fingerprint_matches,
 )
-from fluentcoder.catalog.xcmp import (  # noqa: E402
+from fluentcoder.catalog.xcmp import (
     XcmpArrangement,
     XcmpComponent,
     XwspWorkspace,
@@ -39,6 +37,7 @@ from fluentcoder.catalog.xcmp import (  # noqa: E402
     _text,
     _vec3,
 )
+from tecan_common import native_acceleration
 
 
 def _make_install(root: Path, *, component_text: str = "<Component/>") -> Path:
@@ -105,8 +104,7 @@ class CatalogIncrementalIndexTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = collect()
             expected_nan = _float_text(nan)
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with ExitStack() as stack:
+        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), ExitStack() as stack:
                 calls = {
                     name: stack.enter_context(
                         mock.patch.object(
@@ -167,8 +165,7 @@ class CatalogIncrementalIndexTests(unittest.TestCase):
 
         with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [_vec3(vector) for vector in vectors]
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), mock.patch.object(
                 native_acceleration,
                 "xml_vec3_case_sensitive",
                 wraps=native_acceleration.xml_vec3_case_sensitive,

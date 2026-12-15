@@ -8,12 +8,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import fluent_pipeline.api_v2.subroutine_identity as subroutine_identity
 from fluent_pipeline import xml_compat as ET
-from tecan_common import native_acceleration
+from fluent_pipeline.api_v2 import subroutine_identity
 from fluent_pipeline.api_v2.commands import (
     Subroutine,
-    VariableMapping,
     command_from_xscr_object,
     subroutine_from_ir_step,
 )
@@ -22,6 +20,7 @@ from fluent_pipeline.api_v2.subroutine_identity import (
     compare_subroutine_step_to_compiled,
     subroutine_identity_summary,
 )
+from tecan_common import native_acceleration
 
 SUBROUTINE_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <VxData>
@@ -75,43 +74,46 @@ class ApiV2SubroutineIdentityTests(unittest.TestCase):
             ]
         self.assertEqual(disabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                subroutine_identity,
-                "_native_ascii_casefold_equals",
-                wraps=native_acceleration.ascii_casefold_equals,
-            ) as native_call:
-                enabled = [
-                    subroutine_identity._execution_modes_equal(left, right)
-                    for left, right, _ in pairs
-                ]
-                self.assertEqual(native_call.call_count, len(pairs))
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            subroutine_identity,
+            "_native_ascii_casefold_equals",
+            wraps=native_acceleration.ascii_casefold_equals,
+        ) as native_call:
+            enabled = [
+                subroutine_identity._execution_modes_equal(left, right)
+                for left, right, _ in pairs
+            ]
+            self.assertEqual(native_call.call_count, len(pairs))
         self.assertEqual(enabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                subroutine_identity,
-                "_native_ascii_casefold_equals",
-                return_value=None,
-            ):
-                fallback = [
-                    subroutine_identity._execution_modes_equal(left, right)
-                    for left, right, _ in pairs
-                ]
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            subroutine_identity,
+            "_native_ascii_casefold_equals",
+            return_value=None,
+        ):
+            fallback = [
+                subroutine_identity._execution_modes_equal(left, right)
+                for left, right, _ in pairs
+            ]
         self.assertEqual(fallback, expected)
 
     def test_local_name_uses_native_helper_and_custom_string_fallback(self):
         tag = "{urn:example}SubRoutineStatement"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = subroutine_identity._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                subroutine_identity,
-                "_native_xml_local_name",
-                wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = subroutine_identity._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            subroutine_identity,
+            "_native_xml_local_name",
+            wraps=native_acceleration.xml_local_name,
+        ) as native_call:
+            actual = subroutine_identity._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "SubRoutineStatement")
 
@@ -140,22 +142,23 @@ class ApiV2SubroutineIdentityTests(unittest.TestCase):
             expected_descendant = subroutine_identity._find_descendant(
                 root[1], "SubRoutineStatement"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                subroutine_identity,
-                "_native_xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call, patch.object(
-                subroutine_identity,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as first_call:
-                actual_objects = subroutine_identity._subroutine_statement_objects(root)
-                actual_descendant = subroutine_identity._find_descendant(
-                    root[1], "SubRoutineStatement"
-                )
-                self.assertEqual(native_call.call_count, 1)
-                self.assertEqual(first_call.call_count, 3)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            subroutine_identity,
+            "_native_xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as native_call, patch.object(
+            subroutine_identity,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as first_call:
+            actual_objects = subroutine_identity._subroutine_statement_objects(root)
+            actual_descendant = subroutine_identity._find_descendant(
+                root[1], "SubRoutineStatement"
+            )
+            self.assertEqual(native_call.call_count, 1)
+            self.assertEqual(first_call.call_count, 3)
         self.assertEqual(actual_objects, expected_objects)
         self.assertEqual(actual_objects, [root[0], root[1]])
         self.assertIs(actual_descendant, expected_descendant)
@@ -189,14 +192,15 @@ class ApiV2SubroutineIdentityTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = subroutine_identity._child_text(root, "Name", "default")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                subroutine_identity,
-                "_native_xml_first_direct_child_by_name",
-                wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as native_call:
-                actual = subroutine_identity._child_text(root, "Name", "default")
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            subroutine_identity,
+            "_native_xml_first_direct_child_by_name",
+            wraps=native_acceleration.xml_first_direct_child_by_name,
+        ) as native_call:
+            actual = subroutine_identity._child_text(root, "Name", "default")
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "")
         self.assertEqual(
@@ -264,14 +268,15 @@ class ApiV2SubroutineIdentityTests(unittest.TestCase):
                 "variable_mappings_start": [{"target": "FingerSelection", "source": "3"}],
             },
         }
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                subroutine_identity,
-                "_native_ascii_casefold_equals",
-                wraps=native_acceleration.ascii_casefold_equals,
-            ) as native_call:
-                result = compare_subroutine_step_to_compiled(step, obj)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            subroutine_identity,
+            "_native_ascii_casefold_equals",
+            wraps=native_acceleration.ascii_casefold_equals,
+        ) as native_call:
+            result = compare_subroutine_step_to_compiled(step, obj)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(result["status"], "matched")
 
     def test_audit_subroutine_identity_passes_with_manifest(self):

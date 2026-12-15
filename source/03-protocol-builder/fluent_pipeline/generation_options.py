@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-import re
-from typing import Any, Mapping
-
+from typing import Any
 
 DEFAULT_MAX_REPAIR_ITERATIONS = 1
 DEFAULT_FLUENT_PROVIDER = "auto"

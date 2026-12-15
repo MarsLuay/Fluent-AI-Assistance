@@ -57,8 +57,8 @@ class ProtocolIRSchemaTests(unittest.TestCase):
     def test_boolean_coercions_use_native_ascii_parser_with_python_fallback(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "parse_ascii_bool_text"
@@ -82,8 +82,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
                 [protocol_ir._bool_text(value) for value in values],
                 [protocol_ir._optional_bool(value) for value in values],
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "parse_ascii_bool_text",
                 wraps=native_acceleration.parse_ascii_bool_text,
@@ -108,8 +107,8 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         import math
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "parse_f64_decimal_text"
@@ -132,8 +131,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [protocol_ir._number_or_text(value) for value in values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "parse_f64_decimal_text",
                 wraps=native_acceleration.parse_f64_decimal_text,
@@ -152,8 +150,8 @@ class ProtocolIRSchemaTests(unittest.TestCase):
     def test_local_name_uses_native_xml_tag_helper_with_python_fallback(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_tag_local_name"
@@ -170,8 +168,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [protocol_ir._local_name(tag) for tag in tags]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_local_name",
                 wraps=native_acceleration.xml_local_name,
@@ -190,8 +187,8 @@ class ProtocolIRSchemaTests(unittest.TestCase):
     def test_iter_local_uses_native_xml_selector_with_custom_tag_fallback(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_elements_by_name"
@@ -211,8 +208,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [list(protocol_ir._iter_local(item, "Target")) for item in roots]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
@@ -227,8 +223,8 @@ class ProtocolIRSchemaTests(unittest.TestCase):
     def test_first_descendant_uses_native_selector_with_unsupported_tree_fallback(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_elements_by_name"
@@ -242,8 +238,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [protocol_ir._first_descendant(item, "Target") for item in roots]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
@@ -258,18 +253,16 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         commented = protocol_ir.ET.Element("Root")
         commented.append(protocol_ir.ET.Comment("before matching element"))
         protocol_ir.ET.SubElement(commented, "Target")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with self.assertRaises(AttributeError):
-                protocol_ir._first_descendant(commented, "Target")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with self.assertRaises(AttributeError):
-                protocol_ir._first_descendant(commented, "Target")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), self.assertRaises(AttributeError):
+            protocol_ir._first_descendant(commented, "Target")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), self.assertRaises(AttributeError):
+            protocol_ir._first_descendant(commented, "Target")
 
     def test_first_leaf_text_uses_native_selector_and_keeps_leaf_order(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_elements_by_name"
@@ -281,8 +274,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = protocol_ir._first_leaf_text(root, "Value")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
@@ -304,15 +296,14 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         comment_before.append(protocol_ir.ET.Comment("before first leaf"))
         protocol_ir.ET.SubElement(comment_before, "Value").text = "later"
         for disabled in ("1", "0"):
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": disabled}):
-                with self.assertRaises(AttributeError):
-                    protocol_ir._first_leaf_text(comment_before, "Value")
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": disabled}), self.assertRaises(AttributeError):
+                protocol_ir._first_leaf_text(comment_before, "Value")
 
     def test_direct_children_uses_native_selector_with_python_fallback(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_direct_elements_by_name"
@@ -332,8 +323,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [protocol_ir._direct_children(item, "Target") for item in roots]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_direct_elements_by_name",
                 wraps=native_acceleration.xml_direct_elements_by_name,
@@ -349,8 +339,8 @@ class ProtocolIRSchemaTests(unittest.TestCase):
     def test_direct_child_uses_native_selector_and_keeps_first_match_semantics(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_direct_elements_by_name"
@@ -360,14 +350,13 @@ class ProtocolIRSchemaTests(unittest.TestCase):
             '<Root xmlns="urn:test"><Target id="first"/><Branch><Target/></Branch>'
             '<Target id="last"/></Root>'
         )
-        first = list(root)[0]
+        first = next(iter(root))
         missing = protocol_ir.ET.fromstring("<Root><Other/></Root>")
         roots = [root, missing]
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [protocol_ir._direct_child(item, "Target") for item in roots]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_direct_elements_by_name",
                 wraps=native_acceleration.xml_direct_elements_by_name,
@@ -390,15 +379,14 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         comment_before.append(protocol_ir.ET.Comment("before first match"))
         protocol_ir.ET.SubElement(comment_before, "Target")
         for disabled in ("1", "0"):
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": disabled}):
-                with self.assertRaises(AttributeError):
-                    protocol_ir._direct_child(comment_before, "Target")
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": disabled}), self.assertRaises(AttributeError):
+                protocol_ir._direct_child(comment_before, "Target")
 
     def test_text_uses_native_cleaner_with_unicode_and_custom_fallbacks(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_clean_text"
@@ -424,8 +412,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [protocol_ir._text(node) for node in nodes]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_clean_text",
                 wraps=native_acceleration.xml_clean_text,
@@ -439,8 +426,8 @@ class ProtocolIRSchemaTests(unittest.TestCase):
     def test_xscr_variable_declarations_use_native_tag_filter_with_python_fallback(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_elements_by_name"
@@ -456,8 +443,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = protocol_ir._xscr_variable_declarations(root, "synthetic.xscr")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
@@ -478,8 +464,8 @@ class ProtocolIRSchemaTests(unittest.TestCase):
     def test_xscr_variable_values_use_native_direct_child_texts(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_direct_child_texts"
@@ -492,8 +478,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = protocol_ir._xscr_variable_values(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_direct_child_texts",
                 wraps=native_acceleration.xml_direct_child_texts,
@@ -508,8 +493,8 @@ class ProtocolIRSchemaTests(unittest.TestCase):
     def test_xscr_expression_field_paths_use_native_tag_selection(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_elements_by_name"
@@ -526,8 +511,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
             expected_path = protocol_ir._xscr_expression_field_values(
                 root, "Container/Value"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
@@ -556,8 +540,8 @@ class ProtocolIRSchemaTests(unittest.TestCase):
     def test_driver_recovery_macro_scan_uses_native_selector_with_fallback(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_elements_by_name"
@@ -573,8 +557,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         protocol_ir.ET.SubElement(commented, "LegacyDriverMacro")
         roots = [root, commented]
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
                 protocol_ir,
                 "parse_driver_recovery_policy",
                 side_effect=lambda element: element.tag,
@@ -582,17 +565,19 @@ class ProtocolIRSchemaTests(unittest.TestCase):
                 expected = [
                     protocol_ir._xscr_driver_recovery_policy(item) for item in roots
                 ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 protocol_ir,
                 "parse_driver_recovery_policy",
                 side_effect=lambda element: element.tag,
-            ):
-                with patch.object(
-                    native_acceleration,
-                    "xml_elements_by_name",
-                    wraps=native_acceleration.xml_elements_by_name,
-                ) as native_call:
+            ),
+            patch.object(
+                native_acceleration,
+                "xml_elements_by_name",
+                wraps=native_acceleration.xml_elements_by_name,
+            ) as native_call,
+        ):
                     actual = [
                         protocol_ir._xscr_driver_recovery_policy(item)
                         for item in roots
@@ -606,8 +591,8 @@ class ProtocolIRSchemaTests(unittest.TestCase):
     def test_selected_tip_channels_use_native_integer_tag_selection(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_elements_by_name"
@@ -619,8 +604,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = protocol_ir._xscr_selected_tip_channels(selected)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
@@ -644,15 +628,14 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         commented.append(protocol_ir.ET.Comment("unsupported tree"))
         protocol_ir.ET.SubElement(commented, "int").text = "6"
         for disabled in ("1", "0"):
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": disabled}):
-                with self.assertRaises(AttributeError):
-                    protocol_ir._xscr_selected_tip_channels(commented)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": disabled}), self.assertRaises(AttributeError):
+                protocol_ir._xscr_selected_tip_channels(commented)
 
     def test_first_nested_text_uses_native_selector_with_ordered_fallback(self):
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_elements_by_name"
@@ -666,8 +649,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [protocol_ir._first_nested_text(item, "Site") for item in roots]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
@@ -690,16 +672,15 @@ class ProtocolIRSchemaTests(unittest.TestCase):
         comment_before.append(protocol_ir.ET.Comment("before first match"))
         protocol_ir.ET.SubElement(comment_before, "Site").text = "later"
         for disabled in ("1", "0"):
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": disabled}):
-                with self.assertRaises(AttributeError):
-                    protocol_ir._first_nested_text(comment_before, "Site")
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": disabled}), self.assertRaises(AttributeError):
+                protocol_ir._first_nested_text(comment_before, "Site")
 
     def test_rga_transfer_fields_use_native_tag_filter_in_source_order(self):
         import html
         from unittest.mock import patch
 
-        from tecan_common import native_acceleration
         from fluent_pipeline import protocol_ir
+        from tecan_common import native_acceleration
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_elements_by_name"
@@ -717,8 +698,7 @@ class ProtocolIRSchemaTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = protocol_ir._rga_transfer_parameters(command)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
@@ -1483,8 +1463,7 @@ def _minimal_ir():
 def _contains_expression_field(value):
     if isinstance(value, dict):
         return any(
-            key.endswith("_expression")
-            or key.endswith("_expressions")
+            key.endswith(("_expression", "_expressions"))
             or _contains_expression_field(item)
             for key, item in value.items()
         )

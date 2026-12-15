@@ -1,5 +1,6 @@
 import os
 
+
 def main():
     root_dir = "source/03-protocol-builder/libs/fluentcoder"
 
@@ -29,7 +30,7 @@ def main():
                     if "from __future__" in line:
                         insert_idx = i + 1
                         break
-                    elif line.startswith("import ") or line.startswith("from "):
+                    elif line.startswith(("import ", "from ")):
                         insert_idx = i
                         break
 

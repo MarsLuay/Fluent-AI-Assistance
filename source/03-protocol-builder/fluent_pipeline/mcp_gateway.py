@@ -8,12 +8,11 @@ import io
 import json
 import os
 import platform
-import subprocess
 import threading
 from pathlib import Path
 from typing import Any
 
-from .authoring_status import AuthoringState
+from .agent_brief import AGENT_BRIEF_MODES, render_agent_brief, resolve_agent_brief_mode
 from .application_services import (
     BundleVerificationRequest,
     DeploymentPlanRequest,
@@ -21,21 +20,40 @@ from .application_services import (
     RepairApplyRequest,
     RepairPlanRequest,
     analyze_logs,
-    apply_repair as apply_repair_service,
-    create_request_spec as create_request_spec_service,
     explain_expression_symbol,
     generate_protocol,
     inspect_project,
+)
+from .application_services import (
+    apply_repair as apply_repair_service,
+)
+from .application_services import (
+    create_request_spec as create_request_spec_service,
+)
+from .application_services import (
     import_project as import_project_service,
+)
+from .application_services import (
     plan_deployment as plan_deployment_service,
+)
+from .application_services import (
     plan_repair as plan_repair_service,
+)
+from .application_services import (
     validate_request_spec as validate_request_spec_service,
+)
+from .application_services import (
     verify_bundle as verify_bundle_service,
 )
+from .authoring_status import AuthoringState
 from .bundle_media import process_prompt_media_captures
 from .checksums import checksum_backend_name
-from .config import PROJECT_DIR, PROJECTS_DIR, READY_TO_IMPORT_DIR, REPO_ROOT, SHARED_TEMP_DIR, TEMP_FILES_DIRNAME
-from .agent_brief import AGENT_BRIEF_MODES, render_agent_brief, resolve_agent_brief_mode
+from .config import (
+    PROJECT_DIR,
+    PROJECTS_DIR,
+    READY_TO_IMPORT_DIR,
+    TEMP_FILES_DIRNAME,
+)
 from .delivery_bundle import validate_v2_delivery_bundle
 from .diagnostics import diagnose_input
 from .exports import verify_generated_project_archive
@@ -73,7 +91,6 @@ from .worktable_diff import (
     render_worktable_changes_markdown,
     render_worktable_patch_json,
 )
-
 
 _MUTATION_LOCK = threading.Lock()
 
@@ -966,11 +983,8 @@ class ProtocolBuilderGateway:
         if mutates and not confirmed:
             raise PipelineError(f"{operation} requires {confirmation_name}=true")
 
-        try:
-            with _MUTATION_LOCK, contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-                result = parsed.func(parsed)
-        except PipelineError:
-            raise
+        with _MUTATION_LOCK, contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            result = parsed.func(parsed)
 
         exit_code = int(result) if isinstance(result, int) else 0
         return {

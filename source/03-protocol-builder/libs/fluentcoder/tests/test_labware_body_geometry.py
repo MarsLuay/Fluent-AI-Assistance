@@ -10,21 +10,20 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
-from fluentcoder import (  # noqa: E402
+from fluentcoder import (
     Adapter,
     FCA1000Box,
     FixedDeck,
     Hotel,
     Plate,
-    Plate384,
     Plate96Deep,
+    Plate384,
     TubeRack,
     WashStation,
     Worktable,
 )
-from fluentcoder.catalog import catalog as catalog_module  # noqa: E402
-from fluentcoder.catalog.xcmp import load_xcmp  # noqa: E402
-
+from fluentcoder.catalog import catalog as catalog_module
+from fluentcoder.catalog.xcmp import load_xcmp
 
 _READY = PROJECT_ROOT / "ready-to-import"
 

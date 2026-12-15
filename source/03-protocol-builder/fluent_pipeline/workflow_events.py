@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from contextvars import ContextVar
-from datetime import datetime, timezone
 import sys
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from contextlib import contextmanager
+from contextvars import ContextVar
+from datetime import UTC, datetime
+from typing import Any
 
 _EVENT_SINK: ContextVar[Callable[[dict[str, Any]], None] | None] = ContextVar(
     "workflow_event_sink",
@@ -51,13 +52,13 @@ def emit_workflow_event(payload: dict[str, Any]) -> None:
     if sink is None:
         return
     event = {
-        "ts": datetime.now(timezone.utc).isoformat(),
+        "ts": datetime.now(UTC).isoformat(),
         "elapsed_ms": elapsed_ms(),
         **payload,
     }
     try:
         sink(event)
-    except Exception:
+    except Exception:  # noqa: BLE001, S110  # telemetry failures must not abort workflow
         pass
 
 
@@ -141,5 +142,5 @@ def write_progress_line(message: str, *, use_stderr: bool = True) -> None:
             sys.stderr.flush()
         else:
             print(text, flush=True)
-    except Exception:
+    except Exception:  # noqa: BLE001, S110  # telemetry failures must not abort workflow
         pass

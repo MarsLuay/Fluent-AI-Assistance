@@ -8,12 +8,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.delivery_bundle as delivery_bundle_module
-from tecan_common import native_acceleration
 from fluent_pipeline.delivery_bundle import (
     DELIVERY_MANIFEST_SCHEMA_VERSION,
     READY_BUNDLE_SCHEMA_VERSION,
     validate_v2_delivery_bundle,
 )
+from tecan_common import native_acceleration
 
 
 def _write_valid_bundle(root: Path, protocol_name: str = "demo") -> Path:
@@ -150,24 +150,22 @@ class DeliveryBundleValidationTests(unittest.TestCase):
                 fallback_result = validate_v2_delivery_bundle(bundle)
             with patch.dict(
                 "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
-            ):
-                with patch.object(
-                    delivery_bundle_module,
-                    "_native_ascii_lower",
-                    wraps=native_acceleration.ascii_lower,
-                ) as native_call:
-                    accelerated_result = validate_v2_delivery_bundle(bundle)
-                    native_call.assert_any_call("debug.XSCR")
-                    native_call.assert_any_call("Dëbug.XSCR")
+            ), patch.object(
+                delivery_bundle_module,
+                "_native_ascii_lower",
+                wraps=native_acceleration.ascii_lower,
+            ) as native_call:
+                accelerated_result = validate_v2_delivery_bundle(bundle)
+                native_call.assert_any_call("debug.XSCR")
+                native_call.assert_any_call("Dëbug.XSCR")
             with patch.dict(
                 "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+            ), patch.object(
+                delivery_bundle_module,
+                "_native_ascii_lower",
+                return_value=None,
             ):
-                with patch.object(
-                    delivery_bundle_module,
-                    "_native_ascii_lower",
-                    return_value=None,
-                ):
-                    forced_fallback_result = validate_v2_delivery_bundle(bundle)
+                forced_fallback_result = validate_v2_delivery_bundle(bundle)
 
         for result in (fallback_result, accelerated_result, forced_fallback_result):
             self.assertIn(
@@ -200,23 +198,21 @@ class DeliveryBundleValidationTests(unittest.TestCase):
                 fallback_result = validate_v2_delivery_bundle(bundle)
             with patch.dict(
                 "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
-            ):
-                with patch.object(
-                    delivery_bundle_module,
-                    "_native_ascii_lower",
-                    wraps=native_acceleration.ascii_lower,
-                ) as native_call:
-                    accelerated_result = validate_v2_delivery_bundle(bundle)
-                    native_call.assert_any_call(digest)
+            ), patch.object(
+                delivery_bundle_module,
+                "_native_ascii_lower",
+                wraps=native_acceleration.ascii_lower,
+            ) as native_call:
+                accelerated_result = validate_v2_delivery_bundle(bundle)
+                native_call.assert_any_call(digest)
             with patch.dict(
                 "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+            ), patch.object(
+                delivery_bundle_module,
+                "_native_ascii_lower",
+                return_value=None,
             ):
-                with patch.object(
-                    delivery_bundle_module,
-                    "_native_ascii_lower",
-                    return_value=None,
-                ):
-                    forced_fallback_result = validate_v2_delivery_bundle(bundle)
+                forced_fallback_result = validate_v2_delivery_bundle(bundle)
 
         self.assertTrue(fallback_result.ok, fallback_result.to_dict())
         self.assertTrue(accelerated_result.ok, accelerated_result.to_dict())

@@ -1,10 +1,10 @@
+import sqlite3
 import tempfile
 import unittest
-import sqlite3
 from pathlib import Path
 
+from fluent_pipeline import repair
 from fluent_pipeline.project_context import ProjectContext
-import fluent_pipeline.repair as repair
 
 
 class RepairTests(unittest.TestCase):
@@ -194,16 +194,11 @@ class RepairTests(unittest.TestCase):
             output = Path(tmp) / "draft_repaired.py"
             simulation = Path(tmp) / "simulation.json"
             draft.write_text(
-                "\n".join(
-                    [
-                        "from fluentcoder import TipBox, Worktable",
-                        "def build_worktable():",
-                        "    wt = Worktable.from_workspace('Deck')",
-                        "    tips = wt.place(TipBox('Tips', catalog='MCA96, 100ul, Box'), 'Site', 1)",
-                        "    return wt",
-                    ]
-                )
-                + "\n",
+                "from fluentcoder import TipBox, Worktable\n"
+                "def build_worktable():\n"
+                "    wt = Worktable.from_workspace('Deck')\n"
+                "    tips = wt.place(TipBox('Tips', catalog='MCA96, 100ul, Box'), 'Site', 1)\n"
+                "    return wt\n",
                 encoding="utf-8",
             )
             simulation.write_text(

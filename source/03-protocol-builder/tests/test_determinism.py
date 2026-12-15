@@ -1,7 +1,7 @@
-from dataclasses import replace as dataclass_replace
 import tempfile
 import unittest
 import zipfile
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
 
 import fluent_pipeline.project_context as pc
@@ -11,8 +11,14 @@ from fluent_pipeline.determinism import (
     normalize_artifact_text,
     render_determinism_report,
 )
-from fluent_pipeline.generation_options import GenerationOptions, normalize_generation_options
-from fluent_pipeline.generation_workflow import ApprovalSet, GenerationRequest, run_generation_workflow as _run_generation_workflow
+from fluent_pipeline.generation_options import (
+    GenerationOptions,
+    normalize_generation_options,
+)
+from fluent_pipeline.generation_workflow import ApprovalSet, GenerationRequest
+from fluent_pipeline.generation_workflow import (
+    run_generation_workflow as _run_generation_workflow,
+)
 
 
 def run_generation_workflow(**kwargs):

@@ -11,7 +11,9 @@ from fluent_pipeline.application_services import DeploymentPlanRequest, plan_dep
 from fluent_pipeline.cli.commands.deployment import _cmd_plan_deployment
 from fluent_pipeline.cli.parser import _build_parser
 from fluent_pipeline.deployment_plan import render_deployment_plan_markdown
-from fluent_pipeline.target_datastore import build_target_datastore_profile, write_target_datastore_profile
+from fluent_pipeline.target_datastore import (
+    write_target_datastore_profile,
+)
 
 
 def _profile(*, guid: str = "a" * 36, content: str = "one") -> dict:

@@ -11,18 +11,17 @@ Currently uses SQLite for simplicity (no server required).
 Can migrate to PostgreSQL for multi-user scenarios.
 """
 
-import sqlite3
 import json
 import re
+import sqlite3
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, List, Dict, Any
-from contextlib import contextmanager
+from typing import Any
 
 from tecan_common.native_acceleration import (
     command_short_name as _native_command_short_name,
 )
-
 
 # Database path — bundled inside the catalog package.
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "tecan.db"
@@ -39,13 +38,13 @@ class TecanDatabase:
     - Parameter correlations
     """
 
-    def __init__(self, db_path: Optional[Path] = None):
+    def __init__(self, db_path: Path | None = None):
         self.db_path = db_path or DEFAULT_DB_PATH
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
         self._migrate_schema()
         self.seed_dsl_recipes()
-        self._liquid_classes_key_cols: Optional[List[str]] = None
+        self._liquid_classes_key_cols: list[str] | None = None
 
     def _validate_identifier(self, name: str) -> str:
         """Validate SQL identifier to prevent SQL injection."""
@@ -550,7 +549,7 @@ class TecanDatabase:
     # COMMAND OPERATIONS
     # =========================================================================
 
-    def upsert_command(self, command: Dict[str, Any]) -> bool:
+    def upsert_command(self, command: dict[str, Any]) -> bool:
         """Insert or update a command."""
         now = datetime.now().isoformat()
 
@@ -598,7 +597,7 @@ class TecanDatabase:
                 ))
                 return True  # Inserted
 
-    def get_command(self, command_id: str) -> Optional[Dict]:
+    def get_command(self, command_id: str) -> dict | None:
         """Get a command by ID."""
         with self._connection() as conn:
             row = conn.execute(
@@ -610,13 +609,13 @@ class TecanDatabase:
                 return dict(row)
         return None
 
-    def get_all_commands(self) -> List[Dict]:
+    def get_all_commands(self) -> list[dict]:
         """Get all commands."""
         with self._connection() as conn:
             rows = conn.execute("SELECT * FROM commands ORDER BY category, id").fetchall()
             return [dict(row) for row in rows]
 
-    def get_template(self, command_id: str) -> Optional[str]:
+    def get_template(self, command_id: str) -> str | None:
         """Get just the template for a command."""
         with self._connection() as conn:
             row = conn.execute(
@@ -629,7 +628,7 @@ class TecanDatabase:
     # PARAMETER OPERATIONS
     # =========================================================================
 
-    def add_parameter(self, command_id: str, param: Dict[str, Any]) -> int:
+    def add_parameter(self, command_id: str, param: dict[str, Any]) -> int:
         """Add a parameter to a command."""
         with self._connection() as conn:
             cursor = conn.execute("""
@@ -645,7 +644,7 @@ class TecanDatabase:
             ))
             return cursor.lastrowid
 
-    def add_observed_value(self, command_id: str, param_name: str, value: str, source_file: str = None):
+    def add_observed_value(self, command_id: str, param_name: str, value: str, source_file: str | None = None):
         """Record an observed value for a parameter."""
         with self._connection() as conn:
             # Get parameter ID
@@ -679,7 +678,7 @@ class TecanDatabase:
                     frequency = frequency + 1
             """, (category, value, datetime.now().isoformat()))
 
-    def get_global_values(self, category: str) -> List[str]:
+    def get_global_values(self, category: str) -> list[str]:
         """Get all values for a category."""
         with self._connection() as conn:
             rows = conn.execute(
@@ -692,7 +691,7 @@ class TecanDatabase:
     # LABWARE OPERATIONS
     # =========================================================================
 
-    def upsert_labware(self, labware: Dict[str, Any]) -> bool:
+    def upsert_labware(self, labware: dict[str, Any]) -> bool:
         """Insert or update a labware definition."""
         now = datetime.now().isoformat()
         props = labware.get("properties", {})
@@ -765,7 +764,7 @@ class TecanDatabase:
                 )
                 return True
 
-    def get_labware(self, name: str) -> Optional[Dict]:
+    def get_labware(self, name: str) -> dict | None:
         """Get labware by name."""
         with self._connection() as conn:
             row = conn.execute(
@@ -779,7 +778,7 @@ class TecanDatabase:
                 return result
         return None
 
-    def get_all_labware(self, category: str = None) -> List[Dict]:
+    def get_all_labware(self, category: str | None = None) -> list[dict]:
         """Get all labware, optionally filtered by category."""
         with self._connection() as conn:
             if category:
@@ -798,7 +797,7 @@ class TecanDatabase:
                 results.append(result)
             return results
 
-    def get_labware_by_category(self) -> Dict[str, List[Dict]]:
+    def get_labware_by_category(self) -> dict[str, list[dict]]:
         """Get all labware grouped by category."""
         labware = self.get_all_labware()
         by_category = {}
@@ -813,7 +812,7 @@ class TecanDatabase:
     # LIQUID CLASS OPERATIONS
     # =========================================================================
 
-    def upsert_liquid_class(self, lc: Dict[str, Any]) -> bool:
+    def upsert_liquid_class(self, lc: dict[str, Any]) -> bool:
         """Insert or update a liquid class definition."""
         now = datetime.now().isoformat()
 
@@ -859,7 +858,7 @@ class TecanDatabase:
                         if "name" in cols:
                             key_cols = [c for c in cols if c in columns]
                             break
-                except Exception:
+                except Exception:  # noqa: BLE001  # older SQLite falls back when pragma features are unavailable
                     # Fallback for older SQLite versions that don't support table-valued PRAGMA functions (pre-3.16.0)
                     try:
                         indexes = conn.execute("PRAGMA index_list(liquid_classes)").fetchall()
@@ -869,7 +868,7 @@ class TecanDatabase:
                                 if "name" in idx_cols:
                                     key_cols = [c for c in idx_cols if c in columns]
                                     break
-                    except Exception:
+                    except Exception:  # noqa: BLE001  # older SQLite falls back when pragma features are unavailable
                         key_cols = None
 
                 if not key_cols:
@@ -951,7 +950,7 @@ class TecanDatabase:
                 )
                 return True
 
-    def get_liquid_class(self, name: str, device_type: str = None) -> Optional[Dict]:
+    def get_liquid_class(self, name: str, device_type: str | None = None) -> dict | None:
         """Get liquid class by name and optionally device type."""
         with self._connection() as conn:
             if device_type:
@@ -972,7 +971,7 @@ class TecanDatabase:
                 return result
         return None
 
-    def get_all_liquid_classes(self, device_type: str = None) -> List[Dict]:
+    def get_all_liquid_classes(self, device_type: str | None = None) -> list[dict]:
         """Get all liquid classes, optionally filtered by device type."""
         with self._connection() as conn:
             if device_type:
@@ -992,7 +991,7 @@ class TecanDatabase:
                 results.append(result)
             return results
 
-    def get_liquid_classes_by_device(self) -> Dict[str, List[Dict]]:
+    def get_liquid_classes_by_device(self) -> dict[str, list[dict]]:
         """Get all liquid classes grouped by device type."""
         classes = self.get_all_liquid_classes()
         by_device = {}
@@ -1007,7 +1006,7 @@ class TecanDatabase:
     # SEQUENCE OPERATIONS (Logic Extraction)
     # =========================================================================
 
-    def record_sequence(self, from_cmd: str, to_cmd: str, context: Dict = None):
+    def record_sequence(self, from_cmd: str, to_cmd: str, context: dict | None = None):
         """Record that one command follows another."""
         with self._connection() as conn:
             conn.execute("""
@@ -1017,7 +1016,7 @@ class TecanDatabase:
                     frequency = frequency + 1
             """, (from_cmd, to_cmd, json.dumps(context) if context else None))
 
-    def get_next_commands(self, command_id: str, limit: int = 5) -> List[Dict]:
+    def get_next_commands(self, command_id: str, limit: int = 5) -> list[dict]:
         """Get most common commands that follow a given command."""
         with self._connection() as conn:
             rows = conn.execute("""
@@ -1029,7 +1028,7 @@ class TecanDatabase:
             """, (command_id, limit)).fetchall()
             return [{"command": row["to_command_id"], "frequency": row["frequency"]} for row in rows]
 
-    def get_sequence_graph(self) -> List[Dict]:
+    def get_sequence_graph(self) -> list[dict]:
         """Get all sequences as a graph edge list."""
         with self._connection() as conn:
             rows = conn.execute("""
@@ -1043,7 +1042,7 @@ class TecanDatabase:
     # PATTERN OPERATIONS
     # =========================================================================
 
-    def upsert_pattern(self, pattern: Dict[str, Any]) -> bool:
+    def upsert_pattern(self, pattern: dict[str, Any]) -> bool:
         """
         Insert or update a pattern.
 
@@ -1115,8 +1114,8 @@ class TecanDatabase:
             print(f"ERROR in upsert_pattern for '{pattern.get('name', 'unknown')}': {e}")
             raise
 
-    def save_pattern(self, name: str, steps: List[str], description: str = None,
-                     pattern_type: str = "sequence", parameters: Dict = None):
+    def save_pattern(self, name: str, steps: list[str], description: str | None = None,
+                     pattern_type: str = "sequence", parameters: dict | None = None):
         """Save a named pattern (convenience wrapper)."""
         return self.upsert_pattern({
             "name": name,
@@ -1126,7 +1125,7 @@ class TecanDatabase:
             "parameters": parameters
         })
 
-    def get_pattern(self, name: str) -> Optional[Dict]:
+    def get_pattern(self, name: str) -> dict | None:
         """Get a pattern by name."""
         with self._connection() as conn:
             row = conn.execute(
@@ -1141,7 +1140,7 @@ class TecanDatabase:
                 return result
         return None
 
-    def get_all_patterns(self) -> List[Dict]:
+    def get_all_patterns(self) -> list[dict]:
         """Get all patterns."""
         with self._connection() as conn:
             rows = conn.execute(
@@ -1156,7 +1155,7 @@ class TecanDatabase:
                 results.append(result)
             return results
 
-    def find_patterns(self, min_frequency: int = 2) -> List[Dict]:
+    def find_patterns(self, min_frequency: int = 2) -> list[dict]:
         """Find all patterns with minimum frequency."""
         with self._connection() as conn:
             rows = conn.execute(
@@ -1172,7 +1171,7 @@ class TecanDatabase:
                 results.append(result)
             return results
 
-    def get_patterns_by_type(self, pattern_type: str) -> List[Dict]:
+    def get_patterns_by_type(self, pattern_type: str) -> list[dict]:
         """Get patterns by type (sequence, loop, conditional)."""
         with self._connection() as conn:
             rows = conn.execute(
@@ -1198,7 +1197,7 @@ class TecanDatabase:
     # RULES OPERATIONS
     # =========================================================================
 
-    def upsert_rule(self, rule: Dict[str, Any]) -> bool:
+    def upsert_rule(self, rule: dict[str, Any]) -> bool:
         """
         Insert or update a rule.
 
@@ -1278,7 +1277,7 @@ class TecanDatabase:
                 ))
                 return True
 
-    def get_rule(self, name: str) -> Optional[Dict]:
+    def get_rule(self, name: str) -> dict | None:
         """Get a rule by name."""
         with self._connection() as conn:
             row = conn.execute(
@@ -1298,7 +1297,7 @@ class TecanDatabase:
                 return result
         return None
 
-    def get_all_rules(self, active_only: bool = True, protocol_type: Optional[str] = None) -> List[Dict]:
+    def get_all_rules(self, active_only: bool = True, protocol_type: str | None = None) -> list[dict]:
         """Get rules with optional active/protocol-type filtering.
 
         protocol_type filter semantics:
@@ -1335,7 +1334,7 @@ class TecanDatabase:
                 results.append(result)
             return results
 
-    def get_rules_by_type(self, rule_type: str, protocol_type: Optional[str] = None) -> List[Dict]:
+    def get_rules_by_type(self, rule_type: str, protocol_type: str | None = None) -> list[dict]:
         """Get active rules of a specific type with optional protocol-type filtering."""
         with self._connection() as conn:
             sql = "SELECT * FROM rules WHERE rule_type = ? AND active = 1"
@@ -1361,7 +1360,7 @@ class TecanDatabase:
                 results.append(result)
             return results
 
-    def get_rules_by_category(self, category: str, protocol_type: Optional[str] = None) -> List[Dict]:
+    def get_rules_by_category(self, category: str, protocol_type: str | None = None) -> list[dict]:
         """Get active rules in a specific category with optional protocol-type filtering."""
         with self._connection() as conn:
             sql = "SELECT * FROM rules WHERE category = ? AND active = 1"
@@ -1387,7 +1386,7 @@ class TecanDatabase:
                 results.append(result)
             return results
 
-    def get_rules_grouped(self) -> Dict[str, Dict[str, List[Dict]]]:
+    def get_rules_grouped(self) -> dict[str, dict[str, list[dict]]]:
         """Get all active rules grouped by type and category."""
         rules = self.get_all_rules(active_only=True)
         grouped = {}
@@ -1427,7 +1426,7 @@ class TecanDatabase:
     # MODULES OPERATIONS
     # =========================================================================
 
-    def upsert_module(self, module: Dict[str, Any]) -> bool:
+    def upsert_module(self, module: dict[str, Any]) -> bool:
         """
         Insert or update a semantic module definition.
 
@@ -1485,7 +1484,7 @@ class TecanDatabase:
             ))
             return True
 
-    def get_module(self, name: str) -> Optional[Dict]:
+    def get_module(self, name: str) -> dict | None:
         """Get one module by name."""
         with self._connection() as conn:
             row = conn.execute("SELECT * FROM modules WHERE name = ?", (name,)).fetchone()
@@ -1500,7 +1499,7 @@ class TecanDatabase:
                         pass
             return result
 
-    def get_all_modules(self, active_only: bool = True) -> List[Dict]:
+    def get_all_modules(self, active_only: bool = True) -> list[dict]:
         """Get all module definitions."""
         with self._connection() as conn:
             if active_only:
@@ -1545,7 +1544,7 @@ class TecanDatabase:
     # RULE EVIDENCE OPERATIONS
     # =========================================================================
 
-    def upsert_rule_evidence(self, evidence: Dict[str, Any]) -> bool:
+    def upsert_rule_evidence(self, evidence: dict[str, Any]) -> bool:
         """
         Insert a rule evidence record.
 
@@ -1590,7 +1589,7 @@ class TecanDatabase:
             )
             return True
 
-    def get_rule_evidence(self, rule_name: Optional[str] = None, limit: int = 200) -> List[Dict]:
+    def get_rule_evidence(self, rule_name: str | None = None, limit: int = 200) -> list[dict]:
         """Get evidence rows, optionally filtered by rule name."""
         with self._connection() as conn:
             if rule_name:
@@ -1619,7 +1618,7 @@ class TecanDatabase:
     # =========================================================================
 
     def upsert_worktable_position(self, location: str, position: int,
-                                   example_labware: str = None, notes: str = None) -> bool:
+                                   example_labware: str | None = None, notes: str | None = None) -> bool:
         """
         Insert or update a worktable position.
 
@@ -1658,7 +1657,7 @@ class TecanDatabase:
                 """, (location, position, example_labware, notes, now, now))
                 return True
 
-    def get_valid_positions(self, location: str) -> List[int]:
+    def get_valid_positions(self, location: str) -> list[int]:
         """Get all valid positions for a location."""
         with self._connection() as conn:
             rows = conn.execute(
@@ -1667,7 +1666,7 @@ class TecanDatabase:
             ).fetchall()
             return [row["position"] for row in rows]
 
-    def get_all_locations(self) -> List[str]:
+    def get_all_locations(self) -> list[str]:
         """Get all known locations."""
         with self._connection() as conn:
             rows = conn.execute(
@@ -1675,7 +1674,7 @@ class TecanDatabase:
             ).fetchall()
             return [row["location"] for row in rows]
 
-    def get_worktable_positions_map(self) -> Dict[str, List[int]]:
+    def get_worktable_positions_map(self) -> dict[str, list[int]]:
         """Get all worktable positions as a map of location -> positions."""
         with self._connection() as conn:
             rows = conn.execute(
@@ -1691,7 +1690,7 @@ class TecanDatabase:
                 result[loc].append(pos)
             return result
 
-    def get_worktable_positions_detailed(self) -> List[Dict]:
+    def get_worktable_positions_detailed(self) -> list[dict]:
         """Get all worktable positions with full details."""
         with self._connection() as conn:
             rows = conn.execute(
@@ -1712,7 +1711,7 @@ class TecanDatabase:
     # ADAPTER OPERATIONS
     # =========================================================================
 
-    def get_adapter_by_name(self, name: str) -> Optional[Dict]:
+    def get_adapter_by_name(self, name: str) -> dict | None:
         """Get adapter configuration by name."""
         with self._connection() as conn:
             row = conn.execute(
@@ -1721,7 +1720,7 @@ class TecanDatabase:
             ).fetchone()
             return dict(row) if row else None
 
-    def get_adapter_by_labware(self, labware_name: str) -> Optional[Dict]:
+    def get_adapter_by_labware(self, labware_name: str) -> dict | None:
         """
         Get adapter configuration by matching labware name.
 
@@ -1743,13 +1742,13 @@ class TecanDatabase:
                 return dict(rows[0])
             return None
 
-    def get_all_adapters(self) -> List[Dict]:
+    def get_all_adapters(self) -> list[dict]:
         """Get all adapter configurations."""
         with self._connection() as conn:
             rows = conn.execute("SELECT * FROM adapters ORDER BY name").fetchall()
             return [dict(row) for row in rows]
 
-    def get_adapter_config(self, labware_name: str) -> Dict:
+    def get_adapter_config(self, labware_name: str) -> dict:
         """
         Get adapter configuration with computed defaults.
 
@@ -1802,7 +1801,7 @@ class TecanDatabase:
             "last_tip_y": 16,
         }
 
-    def upsert_adapter(self, adapter: Dict[str, Any]) -> bool:
+    def upsert_adapter(self, adapter: dict[str, Any]) -> bool:
         """Insert or update an adapter configuration from install-grounded metadata."""
         now = datetime.now().isoformat()
 
@@ -1934,7 +1933,7 @@ class TecanDatabase:
             )
             return True
 
-    def ingest_install_bundle(self, bundle: Any) -> Dict[str, int]:
+    def ingest_install_bundle(self, bundle: Any) -> dict[str, int]:
         """Merge a shared FluentControl install bundle into the local DB."""
 
         def _bundle_attr(obj: Any, name: str, default):
@@ -2083,8 +2082,9 @@ class TecanDatabase:
 
     def export_to_yaml(self, yaml_path: Path):
         """Export to commands.yaml format for compatibility."""
-        import yaml
         from collections import defaultdict
+
+        import yaml
 
         with self._connection() as conn:
             obs_values_rows = conn.execute("SELECT parameter_id, value FROM observed_values").fetchall()
@@ -2145,7 +2145,7 @@ class TecanDatabase:
     # STATISTICS
     # =========================================================================
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Get database statistics."""
         with self._connection() as conn:
             stats = {}
@@ -2187,7 +2187,7 @@ class TecanDatabase:
 
         return seed_curated_dsl_recipes(self)
 
-    def upsert_dsl_recipe(self, recipe: Dict[str, Any], embedder: Any = None) -> bool:
+    def upsert_dsl_recipe(self, recipe: dict[str, Any], embedder: Any = None) -> bool:
         """Insert or update a curated DSL recipe.
 
         Returns True if inserted, False if an existing row was updated.
@@ -2272,14 +2272,14 @@ class TecanDatabase:
             )
             return True
 
-    def get_active_dsl_recipes(self) -> List[Dict[str, Any]]:
+    def get_active_dsl_recipes(self) -> list[dict[str, Any]]:
         with self._connection() as conn:
             rows = conn.execute(
                 "SELECT * FROM dsl_recipes WHERE active = 1 ORDER BY name"
             ).fetchall()
             return [dict(row) for row in rows]
 
-    def get_dsl_recipe(self, name: str) -> Optional[Dict[str, Any]]:
+    def get_dsl_recipe(self, name: str) -> dict[str, Any] | None:
         with self._connection() as conn:
             row = conn.execute(
                 "SELECT * FROM dsl_recipes WHERE name = ?",
@@ -2300,7 +2300,7 @@ class TecanDatabase:
     # PROTOCOL PROCESSING (Extract sequences from .xscr files)
     # =========================================================================
 
-    def extract_sequences_from_protocol(self, protocol_steps: List[str], source_file: str = None):
+    def extract_sequences_from_protocol(self, protocol_steps: list[str], source_file: str | None = None):
         """
         Extract command sequences from a protocol's step list.
 
@@ -2318,7 +2318,7 @@ class TecanDatabase:
 
             self.record_sequence(from_cmd, to_cmd, {"source": source_file})
 
-    def extract_command_ids_from_xscr(self, xml_content: str) -> List[str]:
+    def extract_command_ids_from_xscr(self, xml_content: str) -> list[str]:
         """
         Extract ordered list of command IDs from an .xscr file.
 
@@ -2354,7 +2354,7 @@ class TecanDatabase:
 
         return command_ids
 
-    def process_protocol_file(self, file_path: Path) -> Dict:
+    def process_protocol_file(self, file_path: Path) -> dict:
         """
         Process a single .xscr file to extract commands and sequences.
 
@@ -2382,7 +2382,7 @@ class TecanDatabase:
             "command_sequence": command_ids
         }
 
-    def detect_patterns(self, min_frequency: int = 3, min_length: int = 2, max_length: int = 5) -> List[Dict]:
+    def detect_patterns(self, min_frequency: int = 3, min_length: int = 2, max_length: int = 5) -> list[dict]:
         """
         Detect common patterns from recorded sequences.
 
@@ -2480,7 +2480,7 @@ class TecanDatabase:
                 self._explore_patterns(adjacency, next_cmd, path, patterns, min_freq, min_len, max_len)
                 path.pop()
 
-    def get_suggested_next_commands(self, current_commands: List[str], k: int = 3) -> List[Dict]:
+    def get_suggested_next_commands(self, current_commands: list[str], k: int = 3) -> list[dict]:
         """
         Given current command sequence, suggest what comes next.
 
@@ -2504,8 +2504,10 @@ class TecanDatabase:
         for pattern in patterns:
             steps = pattern["steps"]
             # Check if current sequence is a prefix of this pattern
-            if len(current_commands) < len(steps):
-                if current_commands == steps[:len(current_commands)]:
+            if (
+                len(current_commands) < len(steps)
+                and current_commands == steps[:len(current_commands)]
+            ):
                     next_in_pattern = steps[len(current_commands)]
                     # Boost this suggestion
                     for sug in suggestions:
@@ -2517,7 +2519,7 @@ class TecanDatabase:
 
 
 # Global instance
-_db: Optional[TecanDatabase] = None
+_db: TecanDatabase | None = None
 
 
 def get_database() -> TecanDatabase:
@@ -2528,14 +2530,14 @@ def get_database() -> TecanDatabase:
     return _db
 
 
-def sync_install_bundle() -> Dict[str, int] | None:
+def sync_install_bundle() -> dict[str, int] | None:
     """Pull the current shared install bundle into the local DB."""
     from .fc_install import ingest_default_install_bundle
 
     return ingest_default_install_bundle(get_database())
 
 
-def extract_sequences_from_file(file_path: Path) -> Dict:
+def extract_sequences_from_file(file_path: Path) -> dict:
     """Convenience function to extract sequences from a file."""
     db = get_database()
     return db.process_protocol_file(file_path)

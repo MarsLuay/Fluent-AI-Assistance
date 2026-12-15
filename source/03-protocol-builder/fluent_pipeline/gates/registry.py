@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Callable
 
 from .archive import evaluate_zeia_parsed
 from .evaluators import (
@@ -38,7 +38,6 @@ from .worktable import (
     evaluate_device_aliases,
     evaluate_tip_boxes,
 )
-
 
 GateEvaluator = Callable[[ValidationContext], GateRecord]
 

@@ -10,19 +10,30 @@ from __future__ import annotations
 
 import html
 import re
-from . import xml_compat as ET
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping, Protocol
+from typing import Any, Protocol
 
 from tecan_common.native_acceleration import (
-    ascii_casefold_trim as _native_ascii_casefold_trim,
     ascii_casefold_equals as _native_ascii_casefold_equals,
+)
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     parse_ascii_bool_text as _native_parse_ascii_bool_text,
+)
+from tecan_common.native_acceleration import (
     xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_element_by_name as _native_xml_first_element_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
 )
 
+from . import xml_compat as ET
 from .api_v2.types import ApiV2ValidationError
 from .api_v2.validate_runtime import (
     runtime_error_for_validate_failure as _shared_runtime_error_for_validate_failure,
@@ -412,7 +423,7 @@ def validate_transfer_labware_before_execute(
     if native_validate is not None and offline.source != "skipped_non_transfer":
         try:
             native_validate()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # native validation failures become validation results
             message = str(exc).strip() or "TransferLabware.Validate() failed."
             return TransferLabwareValidateResult(
                 ok=False,

@@ -8,15 +8,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.driver_macros_export as driver_macros_export_module
-from tecan_common import native_acceleration
+import fluent_pipeline.script_folder_bindings_export as script_folder_bindings_export_module
 from fluent_pipeline.driver_macros_export import (
     DRIVER_COMMAND_CONTRACTS_SCHEMA_VERSION,
     DRIVER_MACROS_SCHEMA_VERSION,
     build_driver_command_contracts,
     build_driver_macros_catalog,
 )
-import fluent_pipeline.script_folder_bindings_export as script_folder_bindings_export_module
 from fluent_pipeline.script_folder_bindings_export import build_script_folder_bindings
+from tecan_common import native_acceleration
 
 
 class DriverMacrosExportTests(unittest.TestCase):
@@ -24,14 +24,16 @@ class DriverMacrosExportTests(unittest.TestCase):
         tag = "{urn:example}LegacyDriverMacro"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = driver_macros_export_module._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 driver_macros_export_module,
                 "_native_xml_local_name",
                 wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = driver_macros_export_module._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            actual = driver_macros_export_module._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "LegacyDriverMacro")
 
@@ -61,14 +63,16 @@ class DriverMacrosExportTests(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [driver_macros_export_module._text(node) for node in nodes]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 driver_macros_export_module,
                 "_native_xml_clean_text",
                 wraps=native_acceleration.xml_clean_text,
-            ) as native_call:
-                actual = [driver_macros_export_module._text(node) for node in nodes]
-                self.assertEqual(native_call.call_count, 3)
+            ) as native_call,
+        ):
+            actual = [driver_macros_export_module._text(node) for node in nodes]
+            self.assertEqual(native_call.call_count, 3)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["value", "value", "", ""])
 
@@ -76,17 +80,19 @@ class DriverMacrosExportTests(unittest.TestCase):
             def strip(self, *args, **kwargs):
                 return "python-custom-strip"
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 driver_macros_export_module,
                 "_native_xml_clean_text",
                 wraps=native_acceleration.xml_clean_text,
-            ) as native_call:
-                self.assertEqual(
-                    driver_macros_export_module._text(TextNode(CustomText(" raw "))),
-                    "python-custom-strip",
-                )
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            self.assertEqual(
+                driver_macros_export_module._text(TextNode(CustomText(" raw "))),
+                "python-custom-strip",
+            )
+            self.assertEqual(native_call.call_count, 1)
 
     def test_child_text_uses_native_first_direct_child_and_custom_fallback(self) -> None:
         root = driver_macros_export_module.ET.Element("Root")
@@ -97,14 +103,16 @@ class DriverMacrosExportTests(unittest.TestCase):
         second.text = "later value"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = driver_macros_export_module._child_text(root, "Value")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 driver_macros_export_module,
                 "_native_xml_first_direct_child_by_name",
                 wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as native_call:
-                actual = driver_macros_export_module._child_text(root, "Value")
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            actual = driver_macros_export_module._child_text(root, "Value")
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "")
 
@@ -118,14 +126,16 @@ class DriverMacrosExportTests(unittest.TestCase):
         custom_child.text = " custom value "
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             fallback_expected = driver_macros_export_module._child_text(custom_root, "Value")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 driver_macros_export_module,
                 "_native_xml_first_direct_child_by_name",
                 wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as native_call:
-                fallback_actual = driver_macros_export_module._child_text(custom_root, "Value")
-                self.assertEqual(native_call.call_count, 1)
+            ) as native_call,
+        ):
+            fallback_actual = driver_macros_export_module._child_text(custom_root, "Value")
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(fallback_actual, fallback_expected)
         self.assertEqual(fallback_actual, "custom value")
 
@@ -310,17 +320,19 @@ class ScriptFolderBindingsExportTests(unittest.TestCase):
                 script_folder_bindings_export_module._normalize_folder(value)
                 for value in values
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 script_folder_bindings_export_module,
                 "_native_normalize_script_folder_path",
                 wraps=native_acceleration.normalize_script_folder_path,
-            ) as native_call:
-                actual = [
-                    script_folder_bindings_export_module._normalize_folder(value)
-                    for value in values
-                ]
-                self.assertEqual(native_call.call_count, len(values))
+            ) as native_call,
+        ):
+            actual = [
+                script_folder_bindings_export_module._normalize_folder(value)
+                for value in values
+            ]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual,
@@ -349,17 +361,19 @@ class ScriptFolderBindingsExportTests(unittest.TestCase):
                 script_folder_bindings_export_module._display_name(folder, name)
                 for folder, name, _ in cases
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 script_folder_bindings_export_module,
                 "_native_format_script_display_name",
                 wraps=native_acceleration.format_script_display_name,
-            ) as native_call:
-                actual = [
-                    script_folder_bindings_export_module._display_name(folder, name)
-                    for folder, name, _ in cases
-                ]
-                self.assertEqual(native_call.call_count, len(cases))
+            ) as native_call,
+        ):
+            actual = [
+                script_folder_bindings_export_module._display_name(folder, name)
+                for folder, name, _ in cases
+            ]
+            self.assertEqual(native_call.call_count, len(cases))
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [value for _, _, value in cases])
 

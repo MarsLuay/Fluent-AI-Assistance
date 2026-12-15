@@ -7,11 +7,12 @@ import hashlib
 import json
 import shutil
 import zipfile
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
-from typing import Any, Iterator
+from typing import Any
 
-import fluent_pipeline.project_context as project_context
+from fluent_pipeline import project_context
 from fluent_pipeline.application_services import (
     BundleVerificationRequest,
     ProjectImportRequest,
@@ -24,7 +25,6 @@ from fluent_pipeline.application_services import (
 )
 from fluent_pipeline.determinism import compare_run_dirs
 from fluent_pipeline.protocol_ir import protocol_ir_from_gwl, protocol_ir_from_xscr
-
 
 RESULT_SCHEMA_VERSION = "tecan.local_acceptance_result.v1"
 ZEIA_RECIPE_SCHEMA_VERSION = "tecan.synthetic_zeia_recipe.v1"
@@ -260,7 +260,7 @@ def _execute_case(case: dict[str, Any], case_dir: Path) -> dict[str, Any]:
                 )
             else:
                 raise ValueError(f"unsupported acceptance input kind: {input_kind}")
-        except Exception as exc:  # expected negative fixtures use the real parser exception
+        except Exception as exc:  # noqa: BLE001 - capture expected parser failures in acceptance results
             checks["import"] = {
                 "status": "fail",
                 "details": {"error_type": type(exc).__name__, "message": str(exc)},
@@ -313,7 +313,7 @@ def _execute_case(case: dict[str, Any], case_dir: Path) -> dict[str, Any]:
                         json_path=case_dir / "ready-validation.json",
                     )
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 checks["validation"] = {
                     "status": "error",
                     "details": {"error_type": type(exc).__name__, "message": str(exc)},
@@ -472,7 +472,8 @@ def _is_relative_to(path: Path, root: Path) -> bool:
 def _read_json(path: Path) -> dict[str, Any]:
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
-        raise ValueError(f"expected JSON object: {path}")
+        # Acceptance fixture data validation retains ValueError.
+        raise ValueError(f"expected JSON object: {path}")  # noqa: TRY004
     return payload
 
 

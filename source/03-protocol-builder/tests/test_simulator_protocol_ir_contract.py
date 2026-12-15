@@ -1,8 +1,14 @@
 import json
 import unittest
 
-from fluent_pipeline.protocol_ir_schema import CURRENT_PROTOCOL_IR_VERSION, protocol_ir_json_schema
-from tools.sync_simulator_protocol_ir_contract import DEFAULT_OUTPUT, render_protocol_ir_contract
+from fluent_pipeline.protocol_ir_schema import (
+    CURRENT_PROTOCOL_IR_VERSION,
+    protocol_ir_json_schema,
+)
+from tools.sync_simulator_protocol_ir_contract import (
+    DEFAULT_OUTPUT,
+    render_protocol_ir_contract,
+)
 
 
 class SimulatorProtocolIrContractTests(unittest.TestCase):

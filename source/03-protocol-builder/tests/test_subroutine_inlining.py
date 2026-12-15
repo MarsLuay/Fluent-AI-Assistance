@@ -6,7 +6,6 @@ from pathlib import Path
 
 from fluent_pipeline.subroutine_inlining import inline_problem_subroutine_calls
 
-
 SUB_PROMPT_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <VxData>
   <Payload>

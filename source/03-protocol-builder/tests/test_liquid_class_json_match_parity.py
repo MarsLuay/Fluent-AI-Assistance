@@ -7,7 +7,6 @@ import unittest
 from fluent_pipeline.liquid_classes_export import resolve_liquid_class_guid
 from fluentcoder.compiler.renderer import liquid_class_guid_from_catalog_entries
 
-
 GUID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 

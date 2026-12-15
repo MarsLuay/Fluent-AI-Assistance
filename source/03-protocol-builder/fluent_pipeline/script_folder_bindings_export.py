@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     format_script_display_name as _native_format_script_display_name,
+)
+from tecan_common.native_acceleration import (
     normalize_script_folder_path as _native_normalize_script_folder_path,
 )
 

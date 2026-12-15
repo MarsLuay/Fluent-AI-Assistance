@@ -13,7 +13,6 @@ from fluent_pipeline.motion_compatibility import (
     render_motion_compatibility_markdown,
 )
 
-
 FIXTURES = Path(__file__).parent / "fixtures" / "motion_compatibility"
 
 

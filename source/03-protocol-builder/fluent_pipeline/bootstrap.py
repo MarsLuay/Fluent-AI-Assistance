@@ -11,13 +11,18 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
 
-from .config import PROJECT_DIR, SHARED_TEMP_DIR, TECAN_AI_DIR, fluentcoder_python, fluentcoder_root
+from .config import (
+    PROJECT_DIR,
+    SHARED_TEMP_DIR,
+    TECAN_AI_DIR,
+    fluentcoder_python,
+    fluentcoder_root,
+)
 from .runner import PipelineError
-
 
 DESKTOP_AUTOMATION_VENDOR_DIR = PROJECT_DIR / "vendor" / "desktop-automation"
 DESKTOP_AUTOMATION_REQUIREMENTS_FILE = DESKTOP_AUTOMATION_VENDOR_DIR / "requirements.txt"

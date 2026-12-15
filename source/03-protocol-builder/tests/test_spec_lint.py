@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 from fluent_pipeline.cli import main
 from fluent_pipeline.generation_workflow import _recipe_step_to_ir
@@ -12,7 +13,6 @@ from fluent_pipeline.request_spec import (
     recipe_step_type,
 )
 from fluent_pipeline.spec_lint import (
-    ERROR,
     WARNING,
     lint_request_spec,
     lint_request_spec_file,
@@ -259,7 +259,7 @@ class IntentAndTypeTests(unittest.TestCase):
 class ClassifierAlignmentTests(unittest.TestCase):
     """recipe_step_produces_ir must match the real IR builder's accept/reject."""
 
-    STEPS = [
+    STEPS: ClassVar = [
         {"comment": "x"},
         {"comment": ""},
         {"prompt": "x"},
@@ -320,7 +320,7 @@ class ClassifierAlignmentTests(unittest.TestCase):
         for step in self.STEPS:
             counter = itertools.count(1)
 
-            def _next_step():
+            def _next_step(counter=counter):
                 idx = next(counter)
                 return idx, f"step_{idx:03d}"
 

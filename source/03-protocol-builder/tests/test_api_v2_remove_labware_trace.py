@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import unittest
-from fluent_pipeline import xml_compat as ET
 
+from fluent_pipeline import xml_compat as ET
 from fluent_pipeline.api_v2.command_tracing import (
     command_trace_for_stepped,
     format_remove_labware_trace,
     merge_remove_labware_traces_into_details,
     stepped_command_trace,
 )
-from fluent_pipeline.api_v2.commands import RemoveLabware, remove_labware_from_xscr_object
+from fluent_pipeline.api_v2.commands import (
+    RemoveLabware,
+    remove_labware_from_xscr_object,
+)
 from fluent_pipeline.api_v2.types import SteppedCommand
 
 _REMOVE_LABWARE_XSCR = """<?xml version="1.0" encoding="utf-8"?>

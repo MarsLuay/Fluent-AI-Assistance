@@ -7,7 +7,6 @@ import unittest
 from pathlib import Path
 
 import pytest
-
 from tecan_tools import diagnose_model_coverage as coverage
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]

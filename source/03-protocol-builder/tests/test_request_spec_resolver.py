@@ -6,12 +6,12 @@ from pathlib import Path
 from fluent_pipeline.request_spec import write_request_spec
 from fluent_pipeline.request_spec_resolver import (
     bundle_dir_for_request_spec,
-    enumerate_request_spec_candidates,
     enumerate_ready_bundle_dirs_for_stem,
+    enumerate_request_spec_candidates,
     normalize_protocol_stem,
+    ready_to_import_script_names,
     resolve_latest_request_spec,
     resolve_request_spec_path,
-    ready_to_import_script_names,
 )
 
 

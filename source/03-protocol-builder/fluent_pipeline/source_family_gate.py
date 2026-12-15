@@ -6,7 +6,8 @@ FluentControl install is not an input and cannot change the decision.
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 
 def source_family_gate(detection: Mapping[str, Any] | None) -> dict[str, Any]:

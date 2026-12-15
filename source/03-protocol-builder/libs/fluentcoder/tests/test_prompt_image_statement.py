@@ -13,12 +13,12 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.compiler.renderer import Renderer  # noqa: E402
-from fluentcoder.decompiler import parse_xscr  # noqa: E402
-from fluentcoder.ir.schema import Group, Protocol, UserPromptStep  # noqa: E402
-from fluentcoder.worktable import Worktable  # noqa: E402
-from tests.conftest import bind_offline_authoring  # noqa: E402
+from fluentcoder.compiler.renderer import Renderer
+from fluentcoder.decompiler import parse_xscr
+from fluentcoder.ir.schema import Group, Protocol, UserPromptStep
+from fluentcoder.worktable import Worktable
 
+from tests.conftest import bind_offline_authoring
 
 PLAIN_STATEMENT = "Tecan.Core.Scripting.UserPromptStatement"
 IMAGE_STATEMENT = "Tecan.VisionX.TouchTools.Driver.RUP.RUPStandardStatement"

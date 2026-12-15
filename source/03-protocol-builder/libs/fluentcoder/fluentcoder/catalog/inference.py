@@ -24,15 +24,16 @@ Categories fluentcoder cares about (one Python class per category):
 from __future__ import annotations
 
 import re
-from typing import Iterable
+from collections.abc import Iterable
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_profile_slug as _native_ascii_profile_slug,
 )
 
 from .xcmp import XcmpComponent
-
 
 # ── Public API ─────────────────────────────────────────────────────
 
@@ -71,9 +72,13 @@ def infer_category(comp: XcmpComponent) -> str:
 def _infer_category_from_rules(comp: XcmpComponent, name: str, fg: str) -> str:
     # ── 1. Name overrides for carrier-mounted resources that are still
     # protocol-meaningful labware/accessories.
-    if _matches(name, _ADAPTER_PATTERNS) and not _matches(name, _NEGATIVE_ADAPTER_PATTERNS):
-        if comp.dim_mm and comp.dim_mm[2] < 30.0:
-            return "adapter"
+    if (
+        _matches(name, _ADAPTER_PATTERNS)
+        and not _matches(name, _NEGATIVE_ADAPTER_PATTERNS)
+        and comp.dim_mm
+        and comp.dim_mm[2] < 30.0
+    ):
+        return "adapter"
     if _matches(name, _WASTE_PATTERNS):
         return "waste_chute"
     if _matches(name, _WASH_PATTERNS):

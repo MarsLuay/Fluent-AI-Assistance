@@ -1,4 +1,7 @@
-from fluent_pipeline.tube_fixing_harness import TUBE_FIXING_CASES, tube_fixing_case_matrix
+from fluent_pipeline.tube_fixing_harness import (
+    TUBE_FIXING_CASES,
+    tube_fixing_case_matrix,
+)
 
 
 def test_tube_fixing_matrix_is_the_bounded_two_by_two_grid() -> None:

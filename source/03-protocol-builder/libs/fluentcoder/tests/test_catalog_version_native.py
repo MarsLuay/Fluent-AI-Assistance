@@ -6,9 +6,8 @@ import re
 import unittest
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
 from fluentcoder.expressions import catalog
-
+from tecan_common import native_acceleration
 
 _VERSION_PATTERN = re.compile(r"\b\d+(?:\.\d+)*\b")
 
@@ -67,26 +66,24 @@ class CatalogVersionNativeTests(unittest.TestCase):
             fallback = [catalog._target_version(value) for value in values]
         self.assertEqual(fallback, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 catalog,
                 "_native_ascii_first_version_token",
                 wraps=native_acceleration.ascii_first_version_token,
-            ) as native_call:
-                actual = [catalog._target_version(value) for value in values]
-                self.assertEqual(
-                    native_call.call_count,
-                    sum(bool(str(value or "").strip()) for value in values),
-                )
+        ) as native_call:
+            actual = [catalog._target_version(value) for value in values]
+            self.assertEqual(
+                native_call.call_count,
+                sum(bool(str(value or "").strip()) for value in values),
+            )
         self.assertEqual(actual, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 catalog,
                 "_native_ascii_first_version_token",
                 return_value=None,
-            ):
-                unsupported_fallback = [catalog._target_version(value) for value in values]
+        ):
+            unsupported_fallback = [catalog._target_version(value) for value in values]
         self.assertEqual(unsupported_fallback, expected)
 
 

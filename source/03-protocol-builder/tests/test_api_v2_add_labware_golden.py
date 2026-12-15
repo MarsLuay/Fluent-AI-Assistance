@@ -7,9 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import fluent_pipeline.api_v2.add_labware_golden as add_labware_golden
 from fluent_pipeline import xml_compat as ET
-from tecan_common import native_acceleration
+from fluent_pipeline.api_v2 import add_labware_golden
 from fluent_pipeline.api_v2.add_labware_golden import (
     compare_add_labware_payloads,
     compare_verification_recipe_add_labware_golden,
@@ -21,6 +20,7 @@ from fluent_pipeline.api_v2.commands import AddLabware, command_to_xml
 from fluent_pipeline.generation_workflow import build_ir_from_recipe
 from fluent_pipeline.request_spec import normalize_request_spec, verification_recipe
 from fluent_pipeline.validation import _gate_post_compile_xscr, validate_ready_to_import
+from tecan_common import native_acceleration
 
 ADD_LABWARE_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <VxData><Payload><PayloadData><Script><Commands><ScriptGroup><Objects>
@@ -76,25 +76,27 @@ class ApiV2AddLabwareGoldenTests(unittest.TestCase):
             fallback = [add_labware_golden._norm_label(value) for value in values]
         self.assertEqual(fallback, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                add_labware_golden,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                actual = [add_labware_golden._norm_label(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            add_labware_golden,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            actual = [add_labware_golden._norm_label(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                add_labware_golden,
-                "_native_ascii_casefold_trim",
-                return_value=None,
-            ):
-                unsupported_fallback = [
-                    add_labware_golden._norm_label(value) for value in values
-                ]
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            add_labware_golden,
+            "_native_ascii_casefold_trim",
+            return_value=None,
+        ):
+            unsupported_fallback = [
+                add_labware_golden._norm_label(value) for value in values
+            ]
         self.assertEqual(unsupported_fallback, expected)
 
     def test_golden_payload_lookup_uses_native_selector_and_fallback(self):
@@ -105,14 +107,15 @@ class ApiV2AddLabwareGoldenTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = add_labware_golden._find_descendant(root, "AddLabwareDataV1")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                add_labware_golden,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_call:
-                actual = add_labware_golden._find_descendant(root, "AddLabwareDataV1")
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            add_labware_golden,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as native_call:
+            actual = add_labware_golden._find_descendant(root, "AddLabwareDataV1")
+            self.assertEqual(native_call.call_count, 1)
         self.assertIs(actual, expected)
         self.assertIs(actual, root[0])
         assert actual is not None
@@ -153,14 +156,15 @@ class ApiV2AddLabwareGoldenTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = add_labware_golden._child_text(element, "Name")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                add_labware_golden,
-                "_native_xml_first_direct_child_by_name",
-                wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as native_call:
-                actual = add_labware_golden._child_text(element, "Name")
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            add_labware_golden,
+            "_native_xml_first_direct_child_by_name",
+            wraps=native_acceleration.xml_first_direct_child_by_name,
+        ) as native_call:
+            actual = add_labware_golden._child_text(element, "Name")
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "")
         self.assertEqual(add_labware_golden._child_text(element, "Missing"), "")

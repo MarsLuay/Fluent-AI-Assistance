@@ -1,6 +1,9 @@
 from __future__ import annotations
+
 from pathlib import Path
-from fluentcoder.catalog.indexer import install_path_default, DEFAULT_INSTALL_PATH
+
+from fluentcoder.catalog.indexer import DEFAULT_INSTALL_PATH, install_path_default
+
 
 def test_install_path_default_no_env_var(monkeypatch):
     monkeypatch.delenv("FLUENTCODER_FC_INSTALL", raising=False)

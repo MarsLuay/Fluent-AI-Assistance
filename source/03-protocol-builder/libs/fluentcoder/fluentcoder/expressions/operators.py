@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal, TypeAlias
 
-
 ExpressionTypeName: TypeAlias = Literal["string", "number", "boolean", "unknown", "any"]
 ExpectedTypeName: TypeAlias = ExpressionTypeName | tuple[ExpressionTypeName, ...]
 

@@ -6,9 +6,9 @@ FCA tip semantics and compile-aligned liquid-class defaults, while ``LiHa``
 (``wt.liha``) exposes the same steps with explicit parameters.
 """
 
+from .fca import FCAHead
+from .liha import LiHa
 from .mca96 import MCA96Head, Tip
 from .mca384 import MCA384Head
-from .liha import LiHa
-from .fca import FCAHead
 
-__all__ = ["MCA96Head", "MCA384Head", "Tip", "LiHa", "FCAHead"]
+__all__ = ["FCAHead", "LiHa", "MCA96Head", "MCA384Head", "Tip"]

@@ -10,22 +10,27 @@ Heavy regenerate+assert runs only when explicitly opted in with private paths.
 
 from __future__ import annotations
 
-from dataclasses import replace as dataclass_replace
 import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS_DIR = Path(__file__).resolve().parent
 
-from fluent_pipeline.generation_options import GenerationOptions, normalize_generation_options
-from fluent_pipeline.generation_workflow import ApprovalSet, GenerationRequest, run_generation_workflow as _run_generation_workflow
+from fluent_pipeline.generation_options import (
+    GenerationOptions,
+    normalize_generation_options,
+)
+from fluent_pipeline.generation_workflow import ApprovalSet, GenerationRequest
+from fluent_pipeline.generation_workflow import (
+    run_generation_workflow as _run_generation_workflow,
+)
 from fluent_pipeline.project_context import load_project
 from fluent_pipeline.request_spec import load_request_spec, write_request_spec
 from fluent_pipeline.validation import _gate_subroutine_calls_resolve
-
 from golden.verification_v12_xscr_checks import (
     assert_all_verification_v12_golden_xscr_checks,
     assert_capbc_input_sub_location_literals,
@@ -85,7 +90,7 @@ def _private_golden_paths() -> tuple[Path, str] | None:
         return None
     try:
         context = load_project(context_name)
-    except Exception:
+    except Exception:  # noqa: BLE001 — optional private contexts may fail to load for any reason.
         return None
     if not (context.root / "manifest.json").exists():
         return None

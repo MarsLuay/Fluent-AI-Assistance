@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 import hashlib
-from importlib import resources
 import json
 import re
 from functools import lru_cache
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_lower as _native_ascii_lower,
+)
+from tecan_common.native_acceleration import (
     ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
+)
+from tecan_common.native_acceleration import (
     registry_lookup_keys as _native_registry_lookup_keys,
+)
+from tecan_common.native_acceleration import (
     registry_template_values as _native_registry_template_values,
 )
 
@@ -52,7 +58,8 @@ def load_command_registry() -> dict[str, Any]:
         raise ValueError(f"Unsupported command registry version: {schema_version!r}")
     commands = payload.get("commands")
     if not isinstance(commands, dict):
-        raise ValueError("command_registry.json must contain a commands object")
+        # Preserve ValueError as the registry-validation error contract.
+        raise ValueError("command_registry.json must contain a commands object")  # noqa: TRY004
     return payload
 
 

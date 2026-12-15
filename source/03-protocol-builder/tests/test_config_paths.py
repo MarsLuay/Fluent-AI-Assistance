@@ -35,19 +35,21 @@ def test_safe_log_label_uses_native_ascii_lower_with_unicode_fallback() -> None:
         expected = [config._safe_log_label(value) for value in values]
     assert expected == ["my-label-2", "ångström-log", "a-b", "generation"]
 
-    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(
-            native_acceleration,
-            "ascii_lower",
-            wraps=native_acceleration.ascii_lower,
-        ) as native_call:
-            actual = [config._safe_log_label(value) for value in values]
-            assert native_call.call_count == len(values)
+    with patch.dict(
+        "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+    ), patch.object(
+        native_acceleration,
+        "ascii_lower",
+        wraps=native_acceleration.ascii_lower,
+    ) as native_call:
+        actual = [config._safe_log_label(value) for value in values]
+        assert native_call.call_count == len(values)
         native_call.assert_any_call("My Label-2")
         native_call.assert_any_call("  Ångström Log  ")
     assert actual == expected
 
-    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(native_acceleration, "ascii_lower", return_value=None):
-            forced_fallback = [config._safe_log_label(value) for value in values]
+    with patch.dict(
+        "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+    ), patch.object(native_acceleration, "ascii_lower", return_value=None):
+        forced_fallback = [config._safe_log_label(value) for value in values]
     assert forced_fallback == expected

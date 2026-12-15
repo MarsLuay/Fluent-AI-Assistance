@@ -1,16 +1,14 @@
 from __future__ import annotations
 
-from pathlib import Path
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 from unittest.mock import patch
 
 from tecan_common import native_acceleration
 from tecan_common import xml_compat as ET
-import tecan_reader.scheduler as scheduler
-import tecan_reader.task_input as task_input
-from tecan_reader import inspect_twl_text
+from tecan_reader import inspect_twl_text, scheduler, task_input
 from tecan_reader.zeia_adapters import ingest_zeia
 
 
@@ -70,23 +68,21 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
                 scheduler.is_scheduler_artifact(entry, text)
                 for entry, text, _ in cases
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_case_insensitive_substring_match_groups",
-                wraps=native_acceleration._native.ascii_case_insensitive_substring_match_groups,
-            ) as rust_call:
-                with patch.object(
-                    scheduler,
-                    "_native_substring_match_groups",
-                    wraps=scheduler._native_substring_match_groups,
-                ) as native_call:
-                    actual = [
-                        scheduler.is_scheduler_artifact(entry, text)
-                        for entry, text, _ in cases
-                    ]
-                    self.assertEqual(native_call.call_count, 10)
-                    self.assertEqual(rust_call.call_count, 8)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration._native,
+            "ascii_case_insensitive_substring_match_groups",
+            wraps=native_acceleration._native.ascii_case_insensitive_substring_match_groups,
+        ) as rust_call, patch.object(
+            scheduler,
+            "_native_substring_match_groups",
+            wraps=scheduler._native_substring_match_groups,
+        ) as native_call:
+            actual = [
+                scheduler.is_scheduler_artifact(entry, text)
+                for entry, text, _ in cases
+            ]
+            self.assertEqual(native_call.call_count, 10)
+            self.assertEqual(rust_call.call_count, 8)
 
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [expected_value for _, _, expected_value in cases])
@@ -101,29 +97,27 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
                 source, source_name="synthetic.xml"
             )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                scheduler,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                actual = scheduler.inspect_scheduler_text(
-                    source, source_name="synthetic.xml"
-                )
-                self.assertEqual(native_call.call_count, 4)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            scheduler,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            actual = scheduler.inspect_scheduler_text(
+                source, source_name="synthetic.xml"
+            )
+            self.assertEqual(native_call.call_count, 4)
         self.assertEqual(actual, expected)
         self.assertEqual(len(actual["scheduler_processes"]), 1)
         self.assertEqual(len(actual["scheduler_tasks"]), 1)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                scheduler,
-                "_native_ascii_casefold_trim",
-                return_value=None,
-            ):
-                fallback = scheduler.inspect_scheduler_text(
-                    source, source_name="synthetic.xml"
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            scheduler,
+            "_native_ascii_casefold_trim",
+            return_value=None,
+        ):
+            fallback = scheduler.inspect_scheduler_text(
+                source, source_name="synthetic.xml"
+            )
         self.assertEqual(fallback, expected)
 
     def test_scheduler_field_membership_uses_native_casefold_and_exact_fallback(self) -> None:
@@ -141,24 +135,22 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             ({"TasKID": "synthetic-id"}, {" Description ": ["preserved"]}),
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                scheduler,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                actual = collect()
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            scheduler,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            actual = collect()
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertIsNone(native_acceleration.ascii_casefold_trim("TasKID"))
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                scheduler,
-                "_native_ascii_casefold_trim",
-                return_value=None,
-            ):
-                fallback = collect()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            scheduler,
+            "_native_ascii_casefold_trim",
+            return_value=None,
+        ):
+            fallback = collect()
         self.assertEqual(fallback, expected)
 
         root = ET.fromstring('<Task TasKID="synthetic-id"/>')
@@ -166,13 +158,12 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             expected_record = scheduler._record(
                 root, index=0, kind="scheduler_task", source_name="synthetic.xml"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                scheduler, "_native_casefold_alias_values", return_value=None
-            ):
-                actual_record = scheduler._record(
-                    root, index=0, kind="scheduler_task", source_name="synthetic.xml"
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            scheduler, "_native_casefold_alias_values", return_value=None
+        ):
+            actual_record = scheduler._record(
+                root, index=0, kind="scheduler_task", source_name="synthetic.xml"
+            )
         self.assertEqual(actual_record, expected_record)
         self.assertEqual(actual_record["task_id"], "synthetic-id")
 
@@ -190,28 +181,26 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             expected = scheduler.inspect_scheduler_text(
                 source, source_name="synthetic.xml"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration._native,
+            "xml_indexed_elements_by_folded_name",
+            wraps=native_acceleration._native.xml_indexed_elements_by_folded_name,
+        ) as rust_call, patch.object(
+            scheduler,
+            "_native_indexed_elements_by_folded_name",
+            wraps=scheduler._native_indexed_elements_by_folded_name,
+        ) as native_call:
             with patch.object(
-                native_acceleration._native,
-                "xml_indexed_elements_by_folded_name",
-                wraps=native_acceleration._native.xml_indexed_elements_by_folded_name,
-            ) as rust_call:
-                with patch.object(
-                    scheduler,
-                    "_native_indexed_elements_by_folded_name",
-                    wraps=scheduler._native_indexed_elements_by_folded_name,
-                ) as native_call:
-                    with patch.object(
-                        scheduler,
-                        "_native_merge_unique_string_groups",
-                        wraps=scheduler._native_merge_unique_string_groups,
-                    ) as merge_call:
-                        actual = scheduler.inspect_scheduler_text(
-                            source, source_name="synthetic.xml"
-                        )
-                        native_call.assert_called_once()
-                        merge_call.assert_called_once()
-                    self.assertEqual(rust_call.call_count, 1)
+                scheduler,
+                "_native_merge_unique_string_groups",
+                wraps=scheduler._native_merge_unique_string_groups,
+            ) as merge_call:
+                actual = scheduler.inspect_scheduler_text(
+                    source, source_name="synthetic.xml"
+                )
+                native_call.assert_called_once()
+                merge_call.assert_called_once()
+            self.assertEqual(rust_call.call_count, 1)
 
         self.assertEqual(actual, expected)
         self.assertEqual(
@@ -292,37 +281,34 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             expected = scheduler._record(
                 root, index=7, kind="scheduler_task", source_name="synthetic.xml"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration._native,
+            "xml_direct_leaf_name_texts",
+            wraps=native_acceleration._native.xml_direct_leaf_name_texts,
+        ) as rust_call, patch.object(
+            scheduler,
+            "_native_xml_direct_leaf_name_texts",
+            wraps=scheduler._native_xml_direct_leaf_name_texts,
+        ) as native_call:
             with patch.object(
-                native_acceleration._native,
-                "xml_direct_leaf_name_texts",
-                wraps=native_acceleration._native.xml_direct_leaf_name_texts,
-            ) as rust_call:
-                with patch.object(
-                    scheduler,
-                    "_native_xml_direct_leaf_name_texts",
-                    wraps=scheduler._native_xml_direct_leaf_name_texts,
-                ) as native_call:
-                    with patch.object(
-                        scheduler,
-                        "_native_sort_string_keys",
-                        wraps=scheduler._native_sort_string_keys,
-                    ) as sort_call:
-                        with patch.object(
-                            scheduler,
-                            "_native_sorted_unique_strings",
-                            wraps=scheduler._native_sorted_unique_strings,
-                        ) as sorted_values_call:
-                            actual = scheduler._record(
-                                root,
-                                index=7,
-                                kind="scheduler_task",
-                                source_name="synthetic.xml",
-                            )
-                            native_call.assert_called_once_with(root, ET.Element)
-                            self.assertEqual(sort_call.call_count, 2)
-                            self.assertEqual(sorted_values_call.call_count, 3)
-                    self.assertEqual(rust_call.call_count, 1)
+                scheduler,
+                "_native_sort_string_keys",
+                wraps=scheduler._native_sort_string_keys,
+            ) as sort_call, patch.object(
+                scheduler,
+                "_native_sorted_unique_strings",
+                wraps=scheduler._native_sorted_unique_strings,
+            ) as sorted_values_call:
+                actual = scheduler._record(
+                    root,
+                    index=7,
+                    kind="scheduler_task",
+                    source_name="synthetic.xml",
+                )
+                native_call.assert_called_once_with(root, ET.Element)
+                self.assertEqual(sort_call.call_count, 2)
+                self.assertEqual(sorted_values_call.call_count, 3)
+            self.assertEqual(rust_call.call_count, 1)
 
         self.assertEqual(actual, expected)
         self.assertEqual(actual["fields"]["Name"], "child label")
@@ -371,19 +357,18 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
                 kind="scheduler_task",
                 source_name="synthetic.xml",
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                scheduler,
-                "_native_casefold_alias_values",
-                wraps=scheduler._native_casefold_alias_values,
-            ) as alias_call:
-                actual_alias = scheduler._record(
-                    unicode_alias_root,
-                    index=0,
-                    kind="scheduler_task",
-                    source_name="synthetic.xml",
-                )
-                alias_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            scheduler,
+            "_native_casefold_alias_values",
+            wraps=scheduler._native_casefold_alias_values,
+        ) as alias_call:
+            actual_alias = scheduler._record(
+                unicode_alias_root,
+                index=0,
+                kind="scheduler_task",
+                source_name="synthetic.xml",
+            )
+            alias_call.assert_called_once()
         self.assertEqual(actual_alias, expected_alias)
         self.assertEqual(actual_alias["task_id"], "casefolded")
 
@@ -469,21 +454,20 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             expected = scheduler._record(
                 root, index=1, kind="scheduler_task", source_name="synthetic.xml"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                scheduler,
-                "_native_xml_direct_leaf_name_texts",
-                return_value=None,
-            ) as leaf_scan, patch.object(
-                scheduler,
-                "_native_collapse_ascii_whitespace",
-                wraps=native_acceleration.collapse_ascii_whitespace,
-            ) as whitespace_call:
-                actual = scheduler._record(
-                    root, index=1, kind="scheduler_task", source_name="synthetic.xml"
-                )
-                leaf_scan.assert_called_once_with(root, ET.Element)
-                whitespace_call.assert_called_once_with(" \tAlpha\nBeta\u2003 ")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            scheduler,
+            "_native_xml_direct_leaf_name_texts",
+            return_value=None,
+        ) as leaf_scan, patch.object(
+            scheduler,
+            "_native_collapse_ascii_whitespace",
+            wraps=native_acceleration.collapse_ascii_whitespace,
+        ) as whitespace_call:
+            actual = scheduler._record(
+                root, index=1, kind="scheduler_task", source_name="synthetic.xml"
+            )
+            leaf_scan.assert_called_once_with(root, ET.Element)
+            whitespace_call.assert_called_once_with(" \tAlpha\nBeta\u2003 ")
         self.assertEqual(actual, expected)
         self.assertEqual(actual["fields"]["Description"], "Alpha Beta")
 
@@ -516,24 +500,20 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         root = ET.Element("Task", {"TasKID": "synthetic-id"})
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = task_input._element_record(root, index=0)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(task_input, "casefold_alias_values", return_value=None):
-                with patch.object(
-                    task_input,
-                    "_native_ascii_casefold_trim",
-                    wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_call:
-                    actual = task_input._element_record(root, index=0)
-                    self.assertGreaterEqual(native_call.call_count, 2)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(task_input, "casefold_alias_values", return_value=None), patch.object(
+            task_input,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            actual = task_input._element_record(root, index=0)
+            self.assertGreaterEqual(native_call.call_count, 2)
         self.assertEqual(actual, expected)
         self.assertEqual(actual["task_id"], "synthetic-id")
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(task_input, "casefold_alias_values", return_value=None):
-                with patch.object(
-                    task_input, "_native_ascii_casefold_trim", return_value=None
-                ):
-                    fallback = task_input._element_record(root, index=0)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(task_input, "casefold_alias_values", return_value=None), patch.object(
+            task_input, "_native_ascii_casefold_trim", return_value=None
+        ):
+            fallback = task_input._element_record(root, index=0)
         self.assertEqual(fallback, expected)
 
     def test_twl_xml_attribute_fields_use_native_scan_with_fallback(self) -> None:
@@ -554,23 +534,22 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         ET.SubElement(root, "Future").text = " child value "
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = task_input._element_record(root, index=3)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration._native,
+            "xml_attribute_name_values",
+            wraps=native_acceleration._native.xml_attribute_name_values,
+        ) as rust_call:
             with patch.object(
-                native_acceleration._native,
-                "xml_attribute_name_values",
-                wraps=native_acceleration._native.xml_attribute_name_values,
-            ) as rust_call:
-                with patch.object(
-                    task_input,
-                    "_native_xml_attribute_name_values",
-                    wraps=task_input._native_xml_attribute_name_values,
-                ) as native_call:
-                    actual = task_input._element_record(root, index=3)
-                    native_call.assert_called_once_with(root, ET.Element)
-                    rust_call.assert_called_once()
-                native_attributes = native_acceleration.xml_attribute_name_values(
-                    root, ET.Element
-                )
+                task_input,
+                "_native_xml_attribute_name_values",
+                wraps=task_input._native_xml_attribute_name_values,
+            ) as native_call:
+                actual = task_input._element_record(root, index=3)
+                native_call.assert_called_once_with(root, ET.Element)
+                rust_call.assert_called_once()
+            native_attributes = native_acceleration.xml_attribute_name_values(
+                root, ET.Element
+            )
         self.assertEqual(actual, expected)
         self.assertEqual(actual["fields"]["Name"], " attribute name ")
         self.assertEqual(actual["task_name"], "attribute task")
@@ -647,14 +626,13 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = inspect_twl_text(source, source_name="Inputs/records.twl")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                task_input,
-                "xml_elements_by_folded_name_with_children",
-                wraps=native_acceleration.xml_elements_by_folded_name_with_children,
-            ) as native_call:
-                actual = inspect_twl_text(source, source_name="Inputs/records.twl")
-                native_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            task_input,
+            "xml_elements_by_folded_name_with_children",
+            wraps=native_acceleration.xml_elements_by_folded_name_with_children,
+        ) as native_call:
+            actual = inspect_twl_text(source, source_name="Inputs/records.twl")
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(actual["record_count"], 3)
         self.assertEqual(
@@ -684,16 +662,14 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             "unicode",
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(task_input, "parse_xml_text", return_value=unicode_root):
-                expected_unicode = task_input._inspect_xml(
-                    "<unused/>", source_name="Inputs/unicode-record.twl"
-                )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(task_input, "parse_xml_text", return_value=unicode_root):
-                actual_unicode = task_input._inspect_xml(
-                    "<unused/>", source_name="Inputs/unicode-record.twl"
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(task_input, "parse_xml_text", return_value=unicode_root):
+            expected_unicode = task_input._inspect_xml(
+                "<unused/>", source_name="Inputs/unicode-record.twl"
+            )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(task_input, "parse_xml_text", return_value=unicode_root):
+            actual_unicode = task_input._inspect_xml(
+                "<unused/>", source_name="Inputs/unicode-record.twl"
+            )
         self.assertEqual(actual_unicode, expected_unicode)
         self.assertEqual(actual_unicode["record_count"], 1)
 
@@ -709,14 +685,13 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = inspect_twl_text(source, source_name="Inputs/spacing.twl")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                task_input,
-                "_native_xml_direct_record_children",
-                wraps=task_input._native_xml_direct_record_children,
-            ) as native_call:
-                actual = inspect_twl_text(source, source_name="Inputs/spacing.twl")
-                self.assertGreater(native_call.call_count, 0)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            task_input,
+            "_native_xml_direct_record_children",
+            wraps=task_input._native_xml_direct_record_children,
+        ) as native_call:
+            actual = inspect_twl_text(source, source_name="Inputs/spacing.twl")
+            self.assertGreater(native_call.call_count, 0)
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual["records"][0]["unknown_fields"]["Future"], ["alpha beta"]
@@ -773,14 +748,13 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         header = ["duplicate", "duplicate", ""]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = task_input._row_fields(row, header, True)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                task_input,
-                "delimited_row_fields",
-                wraps=native_acceleration.delimited_row_fields,
-            ) as native_call:
-                actual = task_input._row_fields(row, header, True)
-                native_call.assert_called_once_with(row, header, True)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            task_input,
+            "delimited_row_fields",
+            wraps=native_acceleration.delimited_row_fields,
+        ) as native_call:
+            actual = task_input._row_fields(row, header, True)
+            native_call.assert_called_once_with(row, header, True)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, {"duplicate": "first", "": "42", "column_4": "extra"})
 
@@ -920,24 +894,23 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = inspect_twl_text(xml, source_name="Inputs/unknown-fields.twl")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with (
-                patch.object(
-                    task_input,
-                    "sort_string_keys",
-                    wraps=native_acceleration.sort_string_keys,
-                ) as sort_call,
-                patch.object(
-                    task_input,
-                    "sorted_unique_strings",
-                    wraps=native_acceleration.sorted_unique_strings,
-                ) as unique_call,
-            ):
-                actual = inspect_twl_text(
-                    xml, source_name="Inputs/unknown-fields.twl"
-                )
-                self.assertGreaterEqual(sort_call.call_count, 2)
-                self.assertEqual(unique_call.call_count, 2)
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+                task_input,
+                "sort_string_keys",
+                wraps=native_acceleration.sort_string_keys,
+            ) as sort_call,
+            patch.object(
+                task_input,
+                "sorted_unique_strings",
+                wraps=native_acceleration.sorted_unique_strings,
+            ) as unique_call,
+        ):
+            actual = inspect_twl_text(
+                xml, source_name="Inputs/unknown-fields.twl"
+            )
+            self.assertGreaterEqual(sort_call.call_count, 2)
+            self.assertEqual(unique_call.call_count, 2)
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual["records"][0]["unknown_fields"],
@@ -952,14 +925,13 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         source = "TASKNAME,VALUE\nRun,42\n"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = inspect_twl_text(source, source_name="Inputs/header.twl")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                task_input,
-                "any_ascii_casefold_in",
-                wraps=native_acceleration.any_ascii_casefold_in,
-            ) as native_call:
-                actual = inspect_twl_text(source, source_name="Inputs/header.twl")
-                native_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            task_input,
+            "any_ascii_casefold_in",
+            wraps=native_acceleration.any_ascii_casefold_in,
+        ) as native_call:
+            actual = inspect_twl_text(source, source_name="Inputs/header.twl")
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(actual["header"], ["TASKNAME", "VALUE"])
 
@@ -989,14 +961,13 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         fields = {"zeta": nested, "alpha": "first"}
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = task_input._sorted_fields(fields)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                task_input,
-                "sort_string_keys",
-                wraps=native_acceleration.sort_string_keys,
-            ) as native_call:
-                actual = task_input._sorted_fields(fields)
-                native_call.assert_called_once_with(fields)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            task_input,
+            "sort_string_keys",
+            wraps=native_acceleration.sort_string_keys,
+        ) as native_call:
+            actual = task_input._sorted_fields(fields)
+            native_call.assert_called_once_with(fields)
         self.assertEqual(list(actual), ["alpha", "zeta"])
         self.assertEqual(actual, expected)
         self.assertIs(actual["zeta"], nested)
@@ -1025,14 +996,13 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = inspect_twl_text(source, source_name="Inputs/unknowns.twl")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                task_input,
-                "merge_unique_string_groups",
-                wraps=native_acceleration.merge_unique_string_groups,
-            ) as native_call:
-                actual = inspect_twl_text(source, source_name="Inputs/unknowns.twl")
-                native_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            task_input,
+            "merge_unique_string_groups",
+            wraps=native_acceleration.merge_unique_string_groups,
+        ) as native_call:
+            actual = inspect_twl_text(source, source_name="Inputs/unknowns.twl")
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(list(actual["unknown_fields"]), ["AlphaField", "Future"])
         self.assertEqual(
@@ -1084,16 +1054,15 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             unicode_expected = inspect_twl_text(
                 unicode_source, source_name="Inputs/unicode-unknowns.twl"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                task_input,
-                "merge_unique_string_groups",
-                wraps=native_acceleration.merge_unique_string_groups,
-            ) as native_call:
-                unicode_actual = inspect_twl_text(
-                    unicode_source, source_name="Inputs/unicode-unknowns.twl"
-                )
-                native_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            task_input,
+            "merge_unique_string_groups",
+            wraps=native_acceleration.merge_unique_string_groups,
+        ) as native_call:
+            unicode_actual = inspect_twl_text(
+                unicode_source, source_name="Inputs/unicode-unknowns.twl"
+            )
+            native_call.assert_called_once()
         self.assertEqual(unicode_actual, unicode_expected)
         self.assertEqual(
             unicode_actual["unknown_fields"],
@@ -1120,14 +1089,13 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         }
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = task_input._normalized_task_fields(values)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                task_input,
-                "casefold_alias_values",
-                wraps=native_acceleration.casefold_alias_values,
-            ) as native_call:
-                actual = task_input._normalized_task_fields(values)
-                native_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            task_input,
+            "casefold_alias_values",
+            wraps=native_acceleration.casefold_alias_values,
+        ) as native_call:
+            actual = task_input._normalized_task_fields(values)
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(actual["task_id"], "latest")
         self.assertEqual(actual["task_name"], "Run assay")
@@ -1142,14 +1110,13 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         }
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             unicode_expected = task_input._normalized_task_fields(unicode_values)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                task_input,
-                "casefold_alias_values",
-                wraps=native_acceleration.casefold_alias_values,
-            ) as native_call:
-                unicode_actual = task_input._normalized_task_fields(unicode_values)
-                native_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            task_input,
+            "casefold_alias_values",
+            wraps=native_acceleration.casefold_alias_values,
+        ) as native_call:
+            unicode_actual = task_input._normalized_task_fields(unicode_values)
+            native_call.assert_called_once()
         self.assertEqual(unicode_actual, unicode_expected)
         self.assertEqual(unicode_actual["task_name"], "casefolded")
 

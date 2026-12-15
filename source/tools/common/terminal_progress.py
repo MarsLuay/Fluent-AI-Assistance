@@ -6,9 +6,10 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable, Iterator, TextIO
+from typing import Self, TextIO
 
 
 def enable_ansi(stream: TextIO | None = None) -> None:
@@ -23,12 +24,12 @@ def enable_ansi(stream: TextIO | None = None) -> None:
         mode = ctypes.c_uint32()
         if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
             kernel32.SetConsoleMode(handle, mode.value | 4)
-    except Exception:
+    except Exception:  # noqa: BLE001  # ANSI support is best-effort across consoles.
         return
     if hasattr(target, "reconfigure"):
         try:
             target.reconfigure(encoding="utf-8")
-        except Exception:
+        except Exception:  # noqa: BLE001, S110  # Console encoding changes are best-effort.
             pass
 
 
@@ -78,7 +79,7 @@ class Spinner:
         self._thread: threading.Thread | None = None
         enable_ansi()
 
-    def __enter__(self) -> Spinner:
+    def __enter__(self) -> Self:
         self._thread = threading.Thread(target=self._spin, daemon=True)
         self._thread.start()
         return self
@@ -188,7 +189,7 @@ class StepProgress:
         total = sum(weights)
         if total <= 0:
             return None
-        normalized = [int(round(weight * 100 / total)) for weight in weights]
+        normalized = [round(weight * 100 / total) for weight in weights]
         drift = 100 - sum(normalized)
         if drift:
             normalized[-1] += drift

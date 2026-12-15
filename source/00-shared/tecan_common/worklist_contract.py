@@ -9,12 +9,12 @@ XML names or hardware semantics.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from . import native_acceleration
 from .performance import performance_marker
-
 
 SCHEMA_VERSION = "tecan.worklist.contract.v2"
 LOAD_COMMAND_IDS = frozenset(
@@ -401,17 +401,20 @@ def build_execution_contract(
     """Keep load order and Execute boundaries explicit for later IR consumers."""
 
     with performance_marker("worklist.execution_contract") as metrics:
-        if type(commands) is list and all(type(command) is dict for command in commands):
-            if _supports_native(commands):
-                native = native_acceleration.worklist_execution_contract(commands)
-                if native is not None:
-                    try:
-                        converted = _contracts_from_native(native, commands)
-                    except (AttributeError, KeyError, TypeError, ValueError):
-                        converted = None
-                    if converted is not None:
-                        metrics["command_count"] = len(commands)
-                        return converted
+        if (
+            type(commands) is list
+            and all(type(command) is dict for command in commands)
+            and _supports_native(commands)
+        ):
+            native = native_acceleration.worklist_execution_contract(commands)
+            if native is not None:
+                try:
+                    converted = _contracts_from_native(native, commands)
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    converted = None
+                if converted is not None:
+                    metrics["command_count"] = len(commands)
+                    return converted
 
         loaded: list[LoadWorklistContract] = []
         result: list[LoadWorklistContract | ExecuteWorklistContract | Mapping[str, Any]] = []
@@ -455,9 +458,9 @@ def build_execution_contract(
 __all__ = [
     "EXECUTE_COMMAND_IDS",
     "LOAD_COMMAND_IDS",
+    "SCHEMA_VERSION",
     "ExecuteWorklistContract",
     "LoadWorklistContract",
-    "SCHEMA_VERSION",
     "build_execution_contract",
     "normalize_load_worklist",
     "parse_command_tip_mask",

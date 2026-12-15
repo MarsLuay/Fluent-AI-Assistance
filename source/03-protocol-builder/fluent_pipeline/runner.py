@@ -8,9 +8,10 @@ import shlex
 import subprocess
 import threading
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from .config import PROJECT_DIR, fluentcoder_python, fluentcoder_root
 
@@ -70,6 +71,7 @@ def run_python(arguments: Iterable[str | Path], *, timeout: int = 120) -> Comman
     command = (str(python), *(str(arg) for arg in arguments))
     completed = subprocess.run(
         command,
+        check=False,
         cwd=root,
         env=_subprocess_env(),
         capture_output=True,
@@ -94,6 +96,7 @@ def run_fluentcoder(
     command, cwd = _fluentcoder_command(arguments, catalog_db=catalog_db)
     completed = subprocess.run(
         command,
+        check=False,
         cwd=cwd,
         env=_subprocess_env(),
         capture_output=True,
@@ -132,6 +135,7 @@ def run_fluentcoder_with_log_watch(
     try:
         completed = subprocess.run(
             command,
+            check=False,
             cwd=cwd,
             env=_subprocess_env(),
             capture_output=True,

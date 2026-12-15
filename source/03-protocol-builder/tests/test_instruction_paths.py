@@ -3,7 +3,6 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-
 REPO_ROOT = Path(__file__).resolve().parents[3]
 INSTRUCTION_FILES = (
     REPO_ROOT / ".cursor/rules/full-zeia-export-required.mdc",

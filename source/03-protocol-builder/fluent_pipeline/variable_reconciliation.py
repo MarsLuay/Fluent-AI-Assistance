@@ -8,15 +8,16 @@ declarations never reach generated FluentControl XML. Complements later
 
 from __future__ import annotations
 
-from . import xml_compat as ET
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-import re
-from typing import Any, Mapping
+from typing import Any
 
 from fluentcoder.expressions import walk_expression_values
 
+from . import xml_compat as ET
 from .protocol_ir import (
     _PROSE_PARAMETER_KEYS,
     _add_explicit_variable_name,
@@ -37,7 +38,6 @@ from .subroutine_variable_mappings import (
     reconcile_ir_subroutine_variable_definitions,
     valid_mapping_targets_for_subroutine,
 )
-
 
 VARIABLE_RECONCILIATION_VERSION = "tecan.variable_reconciliation.v1"
 INFERRED_REFERENCE_VARIABLE_SOURCE = "inferred_referenced_variable"
@@ -89,8 +89,8 @@ def _index_ir_variable_declarations(ir: Mapping[str, Any]) -> dict[str, list[tup
                 continue
             indexed.setdefault(name, []).append(
                 (
-                    f"source.selected_source_scripts[{script_index}]"
-                    f".startup_variables[{var_index}]",
+                    (f"source.selected_source_scripts[{script_index}]"
+                    f".startup_variables[{var_index}]"),
                     dict(record),
                 )
             )
@@ -465,7 +465,7 @@ def _referenced_variable_usages(ir: Mapping[str, Any]) -> list[dict[str, Any]]:
             key_text = str(key)
             if key_text in _PROSE_PARAMETER_KEYS:
                 continue
-            if key_text.endswith("_expression") or key_text.endswith("_expressions"):
+            if key_text.endswith(("_expression", "_expressions")):
                 continue
             if isinstance(value, (str, int, float)):
                 for name in sorted(_bracket_variable_names(value)):
@@ -620,7 +620,7 @@ def preflight_variable_reconciliation(
             context_root=context_root,
         )
 
-    sub_defs, sub_sources, sub_conflicts = _called_subroutine_variable_definitions(
+    sub_defs, _sub_sources, sub_conflicts = _called_subroutine_variable_definitions(
         ir,
         lookup,
         context_root=context_root,

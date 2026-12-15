@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from fluentcoder.decompiler.codegen import _emit_call_subroutine
 from fluentcoder.ir.schema import SubRoutineStep, VariableMapping
 from fluentcoder.ir.subroutine_semantics import subroutine_generation_mode
 from fluentcoder.simulator.subroutine_lifecycle import (
@@ -7,7 +8,6 @@ from fluentcoder.simulator.subroutine_lifecycle import (
     handoff_reconcile_allowed,
     preserve_source_async_joins,
 )
-from fluentcoder.decompiler.codegen import _emit_call_subroutine
 
 
 def _step(target: str, mode: str) -> SubRoutineStep:

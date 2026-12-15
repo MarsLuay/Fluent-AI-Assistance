@@ -4,7 +4,10 @@ from pathlib import Path
 
 from fluent_pipeline.bundle_media import seed_prompt_media_from_bundle
 from fluent_pipeline.media_convert import is_placeholder_video_gif
-from fluent_pipeline.protocol_ir import write_placeholder_image_slot, write_placeholder_video_slot
+from fluent_pipeline.protocol_ir import (
+    write_placeholder_image_slot,
+    write_placeholder_video_slot,
+)
 
 
 class MediaSeedTests(unittest.TestCase):

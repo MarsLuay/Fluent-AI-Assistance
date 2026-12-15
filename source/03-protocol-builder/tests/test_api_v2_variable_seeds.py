@@ -1,7 +1,6 @@
 import unittest
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
 import fluent_pipeline.variable_seeds as variable_seeds_module
 from fluent_pipeline.api_v2.runtime import MockRuntimeController, seed_simulation_values
 from fluent_pipeline.api_v2.types import VariableSeed
@@ -10,6 +9,7 @@ from fluent_pipeline.variable_seeds import (
     collect_variable_seeds,
     variable_seeds_as_json,
 )
+from tecan_common import native_acceleration
 
 
 class VariableSeedCollectionTests(unittest.TestCase):
@@ -84,16 +84,16 @@ class VariableSeedCollectionTests(unittest.TestCase):
             native_lower.assert_any_call("Straße")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration, "parse_ascii_bool_text", return_value=None
-            ):
-                with patch.object(
-                    native_acceleration, "ascii_lower", return_value=None
-                ):
-                    forced_fallback = [
-                        variable_seeds_module._coerce_bool(value) for value in values
-                    ]
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            native_acceleration, "parse_ascii_bool_text", return_value=None
+        ), patch.object(
+            native_acceleration, "ascii_lower", return_value=None
+        ):
+            forced_fallback = [
+                variable_seeds_module._coerce_bool(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
 

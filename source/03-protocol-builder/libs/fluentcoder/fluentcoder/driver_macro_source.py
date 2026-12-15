@@ -7,9 +7,10 @@ vendor error codes.
 
 from __future__ import annotations
 
-from . import xml_compat as ET
 from tecan_common import native_acceleration
 from tecan_common.xml_helpers import elements_by_name
+
+from . import xml_compat as ET
 
 _KNOWN_MACRO_TAGS = {"ApplicationDriverMacro", "LegacyDriverMacro"}
 _KNOWN_ATTRIBUTES = {

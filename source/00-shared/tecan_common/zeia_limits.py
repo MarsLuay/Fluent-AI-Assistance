@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
-from pathlib import PurePosixPath
 import unicodedata
 import zipfile
+from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from .native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from .native_acceleration import (
     windows_drive_path_is_qualified as _native_windows_drive_path_is_qualified,
 )
 
@@ -35,7 +37,7 @@ class ZeiaArchiveValidationError(zipfile.BadZipFile):
         previous_entry_name: str | None = None,
         compressed_size: int | None = None,
         uncompressed_size: int | None = None,
-        limit: int | float | None = None,
+        limit: float | None = None,
         normalized_name: str | None = None,
     ) -> None:
         super().__init__(message)

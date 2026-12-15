@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
-from typing import Any, Iterable, Mapping
 import zipfile
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
 
 from tecan_common.native_acceleration import (
     diagnostic_message as _native_diagnostic_message,
+)
+from tecan_common.native_acceleration import (
     diagnostic_redact_text as _native_diagnostic_redact_text,
+)
+from tecan_common.native_acceleration import (
     diagnostic_sort_indices as _native_diagnostic_sort_indices,
 )
-
 
 DIAGNOSTIC_SCHEMA_VERSION = "tecan.ingestion_diagnostic.v1"
 _SENSITIVE_VALUE_RE = re.compile(
@@ -109,8 +113,8 @@ def make_diagnostic(
     adapter_id: str | None = None,
     source_entity: str | None = None,
     reference: str | None = None,
-    limit: int | float | str | None = None,
-    value: int | float | str | None = None,
+    limit: float | str | None = None,
+    value: float | str | None = None,
     compressed_size: int | None = None,
     uncompressed_size: int | None = None,
     violated_limit: str | None = None,
@@ -180,8 +184,8 @@ def diagnostic_message(item: Mapping[str, Any]) -> str:
 __all__ = [
     "DIAGNOSTIC_SCHEMA_VERSION",
     "DiagnosticCode",
-    "IngestionDiagnostic",
     "IngestionArchiveError",
+    "IngestionDiagnostic",
     "diagnostic_message",
     "make_diagnostic",
     "sort_diagnostics",

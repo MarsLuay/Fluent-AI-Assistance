@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from fluentcoder import xml_compat as ET
 
 

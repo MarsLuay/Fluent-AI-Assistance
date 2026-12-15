@@ -7,18 +7,27 @@ against the source manifest (same model as ``validate_compiled_subroutine_refere
 
 from __future__ import annotations
 
-from .. import xml_compat as ET
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_equals as _native_ascii_casefold_equals,
+)
+from tecan_common.native_acceleration import (
     xml_elements_by_name as _native_xml_elements_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_element_by_name as _native_xml_first_element_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
 )
 
+from .. import xml_compat as ET
 from ..subroutine_dependencies import (
     clean_subroutine_reference,
     norm_subroutine_key,
@@ -31,8 +40,13 @@ from ..subroutine_variable_mappings import (
     subroutine_mappings_match_for_parity,
     valid_mapping_targets_for_subroutine,
 )
-from .commands import Subroutine, command_from_xscr_object, subroutine_from_ir_step
-from .commands import _execution_mode_from_statement, _variable_mappings_from_statement
+from .commands import (
+    Subroutine,
+    _execution_mode_from_statement,
+    _variable_mappings_from_statement,
+    command_from_xscr_object,
+    subroutine_from_ir_step,
+)
 from .xml_compare import compare_command_xml, normalize_command_xml
 
 

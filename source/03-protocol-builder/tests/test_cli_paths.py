@@ -9,23 +9,31 @@ from unittest import mock
 
 import fluent_pipeline.cli.rendering as rendering_module
 import fluent_pipeline.cli.requests as requests_module
-from tecan_common import native_acceleration
 from fluent_pipeline.application_services import GenerationResult
-from fluent_pipeline.cli import _cmd_analyze, _cmd_generate, _cmd_map_media, _resolve_generation_event_log, _resolve_ir_source
+from fluent_pipeline.cli import (
+    _cmd_analyze,
+    _cmd_generate,
+    _cmd_map_media,
+    _resolve_generation_event_log,
+    _resolve_ir_source,
+)
 from fluent_pipeline.cli import runtime as cli_runtime
 from fluent_pipeline.cli.commands import diagnostics as diagnostics_commands
 from fluent_pipeline.cli.commands import generation as generation_commands
 from fluent_pipeline.cli.commands import simulator as simulator_commands
+from fluent_pipeline.cli.parser import _build_parser
 from fluent_pipeline.cli.rendering import generation_exit_code, print_generation_result
 from fluent_pipeline.cli.requests import (
     generation_request_from_cli,
     merge_generate_spec_args,
     request_spec_create_request_from_cli,
 )
-from fluent_pipeline.cli.parser import _build_parser
 from fluent_pipeline.compiled_xscr_finalizer import FinalizationReport
 from fluent_pipeline.config import workflow_event_log_path
-from fluent_pipeline.fluentcoder_cli_args import build_compile_command, build_simulate_command
+from fluent_pipeline.fluentcoder_cli_args import (
+    build_compile_command,
+    build_simulate_command,
+)
 from fluent_pipeline.generation_options import GenerationOptions
 from fluent_pipeline.progress import ProgressEvent
 from fluent_pipeline.protocol_ir import (
@@ -35,6 +43,7 @@ from fluent_pipeline.protocol_ir import (
     write_protocol_ir,
 )
 from fluent_pipeline.runner import PipelineError
+from tecan_common import native_acceleration
 
 
 def _ok_command_result(command: str) -> SimpleNamespace:
@@ -533,66 +542,63 @@ class CliPathResolutionTests(unittest.TestCase):
             context_result = Path("resolved-context")
             with mock.patch.dict(
                 "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}
+            ), mock.patch.object(
+                requests_module,
+                "resolve_context_script",
+                return_value=script_result,
+            ), mock.patch.object(
+                requests_module,
+                "resolve_context_path",
+                return_value=context_result,
             ):
-                with mock.patch.object(
-                    requests_module,
-                    "resolve_context_script",
-                    return_value=script_result,
-                ), mock.patch.object(
-                    requests_module,
-                    "resolve_context_path",
-                    return_value=context_result,
-                ):
-                    expected = [
-                        _resolve_ir_source(context, xscr_path),
-                        _resolve_ir_source(context, other_path),
-                    ]
+                expected = [
+                    _resolve_ir_source(context, xscr_path),
+                    _resolve_ir_source(context, other_path),
+                ]
             self.assertEqual(expected, [script_result, context_result])
 
             with mock.patch.dict(
                 "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
-            ):
-                with mock.patch.object(
-                    requests_module,
-                    "resolve_context_script",
-                    return_value=script_result,
-                ) as script_resolver, mock.patch.object(
-                    requests_module,
-                    "resolve_context_path",
-                    return_value=context_result,
-                ) as context_resolver, mock.patch.object(
-                    requests_module,
-                    "_native_ascii_lower",
-                    wraps=native_acceleration.ascii_lower,
-                ) as native_call:
-                    actual = [
-                        _resolve_ir_source(context, xscr_path),
-                        _resolve_ir_source(context, other_path),
-                    ]
-                    script_resolver.assert_called_once_with(context, xscr_path)
-                    context_resolver.assert_called_once_with(context, other_path)
-                    native_call.assert_any_call(".XSCR")
-                    native_call.assert_any_call(".İ")
+            ), mock.patch.object(
+                requests_module,
+                "resolve_context_script",
+                return_value=script_result,
+            ) as script_resolver, mock.patch.object(
+                requests_module,
+                "resolve_context_path",
+                return_value=context_result,
+            ) as context_resolver, mock.patch.object(
+                requests_module,
+                "_native_ascii_lower",
+                wraps=native_acceleration.ascii_lower,
+            ) as native_call:
+                actual = [
+                    _resolve_ir_source(context, xscr_path),
+                    _resolve_ir_source(context, other_path),
+                ]
+                script_resolver.assert_called_once_with(context, xscr_path)
+                context_resolver.assert_called_once_with(context, other_path)
+                native_call.assert_any_call(".XSCR")
+                native_call.assert_any_call(".İ")
             self.assertEqual(actual, expected)
 
             with mock.patch.dict(
                 "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+            ), mock.patch.object(
+                requests_module,
+                "resolve_context_script",
+                return_value=script_result,
+            ), mock.patch.object(
+                requests_module,
+                "resolve_context_path",
+                return_value=context_result,
+            ), mock.patch.object(
+                requests_module, "_native_ascii_lower", return_value=None
             ):
-                with mock.patch.object(
-                    requests_module,
-                    "resolve_context_script",
-                    return_value=script_result,
-                ), mock.patch.object(
-                    requests_module,
-                    "resolve_context_path",
-                    return_value=context_result,
-                ), mock.patch.object(
-                    requests_module, "_native_ascii_lower", return_value=None
-                ):
-                    forced_fallback = [
-                        _resolve_ir_source(context, xscr_path),
-                        _resolve_ir_source(context, other_path),
-                    ]
+                forced_fallback = [
+                    _resolve_ir_source(context, xscr_path),
+                    _resolve_ir_source(context, other_path),
+                ]
             self.assertEqual(forced_fallback, expected)
 
     def test_ir_source_prefers_existing_cwd_relative_path_over_context_build_path(self):
@@ -707,7 +713,6 @@ class CliPathResolutionTests(unittest.TestCase):
     def test_generate_progress_writes_to_stderr_and_result_to_stdout(self):
         with tempfile.TemporaryDirectory() as tmp:
             cwd_root = Path(tmp)
-            workspace_root = cwd_root / "ready-to-import" / "unscoped" / "temp_files"
 
             def fake_generate_protocol(request, *, progress_callback=None):
                 if progress_callback is not None:
@@ -795,7 +800,6 @@ class CliPathResolutionTests(unittest.TestCase):
             tmp_path = Path(tmp)
             cwd_root = tmp_path / "cwd"
             cwd_root.mkdir()
-            workspace_root = cwd_root / "ready-to-import" / "unscoped" / "temp_files"
             sub_dir = cwd_root / "subroutines"
             sub_dir.mkdir()
             captured = {}
@@ -964,13 +968,15 @@ class CliPathResolutionTests(unittest.TestCase):
             native_call.assert_any_call(".XŚCR")
         self.assertEqual(actual, expected)
 
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 generation_commands, "_native_ascii_lower", return_value=None
-            ):
-                forced_fallback = [
-                    generation_commands._lower_text(value) for value in values
-                ]
+            ),
+        ):
+            forced_fallback = [
+                generation_commands._lower_text(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_ir_build_finalizes_compiled_xscr(self):
@@ -1116,13 +1122,15 @@ class AnalyzeCommandTests(unittest.TestCase):
             native_call.assert_any_call(".ZÉIA")
         self.assertEqual(actual, expected)
 
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 diagnostics_commands, "_native_ascii_lower", return_value=None
-            ):
-                forced_fallback = [
-                    diagnostics_commands._lower_text(value) for value in values
-                ]
+            ),
+        ):
+            forced_fallback = [
+                diagnostics_commands._lower_text(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_diagnose_treats_uppercase_zeia_as_archive(self):
@@ -1380,14 +1388,13 @@ class GenerationProtocolFolderTests(unittest.TestCase):
 
         with mock.patch.dict(
             "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), mock.patch.object(
+            rendering_module, "_native_ascii_lower", return_value=None
         ):
-            with mock.patch.object(
-                rendering_module, "_native_ascii_lower", return_value=None
-            ):
-                forced_fallback = [
-                    rendering_module._generation_protocol_folder(manifest)
-                    for manifest in manifests
-                ]
+            forced_fallback = [
+                rendering_module._generation_protocol_folder(manifest)
+                for manifest in manifests
+            ]
         self.assertEqual(forced_fallback, expected)
 
 
@@ -1431,13 +1438,12 @@ class WorkspaceLogPathTests(unittest.TestCase):
 
         with mock.patch.dict(
             "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), mock.patch.object(
+            cli_runtime, "_native_ascii_lower", return_value=None
         ):
-            with mock.patch.object(
-                cli_runtime, "_native_ascii_lower", return_value=None
-            ):
-                forced_fallback = [
-                    cli_runtime._safe_output_label(value) for value in values
-                ]
+            forced_fallback = [
+                cli_runtime._safe_output_label(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_generation_return_code_accepts_uppercase_zeia_with_fallback(self):
@@ -1476,9 +1482,11 @@ class WorkspaceLogPathTests(unittest.TestCase):
                 native_call.assert_any_call(".ZEIA")
             self.assertEqual(actual, expected)
 
-            with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(cli_runtime, "_native_ascii_lower", return_value=None):
-                    forced_fallback = cli_runtime._generation_return_code(manifest)
+            with (
+                mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(cli_runtime, "_native_ascii_lower", return_value=None),
+            ):
+                forced_fallback = cli_runtime._generation_return_code(manifest)
             self.assertEqual(forced_fallback, expected)
 
             non_archive = protocol_dir / "synthetic.zip"
@@ -1623,9 +1631,12 @@ class MapMediaCommandTests(unittest.TestCase):
 
 class PortableImportRenderingTests(unittest.TestCase):
     def test_print_project_import_result_uses_repo_relative_paths(self) -> None:
-        from fluent_pipeline.application_services import ProjectImportRequest, ProjectImportResult
-        from fluent_pipeline.config import REPO_ROOT
+        from fluent_pipeline.application_services import (
+            ProjectImportRequest,
+            ProjectImportResult,
+        )
         from fluent_pipeline.cli.rendering import print_project_import_result
+        from fluent_pipeline.config import REPO_ROOT
         from fluent_pipeline.project_context import ProjectContext
 
         buf = io.StringIO()

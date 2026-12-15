@@ -22,7 +22,7 @@ Conventions:
 from __future__ import annotations
 
 import re
-from typing import Iterable, Optional, Union
+from collections.abc import Iterable
 
 from tecan_common.native_acceleration import (
     ascii_replace_non_identifier_chars as _native_ascii_replace_non_identifier_chars,
@@ -42,20 +42,58 @@ from ..expressions import (
 )
 from ..fc_variables import decode_fc_variable
 from ..ir.schema import (
-    AddLabwareStep, ApplicationDriverMacroStep, AspirateStep, CgaDropFingersStep, CgaGetFingersStep,
-    CommentStep, ConditionalStep, DispenseStep, DropHeadAdapterStep,
-    ExecuteApplicationStep, ExportVariableStep, GenericStep, GetHeadAdapterStep,
-    EndScriptStep, MoveAxisCommandStep, StartMoveCommandStep, WaitForAsyncResponseStep,
-    ImportVariableStep, InitializeDeviceStep, LihaAspirateStep, LihaDispenseStep,
-    LihaDetectLiquidStep, GenerateReportStep, LihaMixStep,
-    LihaDropTipsStep, LihaEmptyTipsStep, LihaGetTipsStep,
-    LoopStep, Mca384DropTipsStep, Mca384EmptyTipsStep, Mca384GetTipsStep,
-    Mca384MixStep, Mca384MoveArmStep, PickUpTipsStep, Protocol,
-    QueryVariableStep, RemoveLabwareStep, RgaTransferLabwareStep,
-    ScriptGroupStep, SetLocationStep, SetTipsBackStep, SetVariableStep,
-    StartTimerStep, Step, SubRoutineStep, UserPromptStep, WaitForTimerStep, WaitStep, ExecuteVbScriptStep, TeGioSetPwmOutputStep, LeaveStep,
+    AddLabwareStep,
+    ApplicationDriverMacroStep,
+    AspirateStep,
+    CgaDropFingersStep,
+    CgaGetFingersStep,
+    CommentStep,
+    ConditionalStep,
+    DispenseStep,
+    DropHeadAdapterStep,
+    EndScriptStep,
+    ExecuteApplicationStep,
+    ExecuteVbScriptStep,
+    ExportVariableStep,
+    GenerateReportStep,
+    GenericStep,
+    GetHeadAdapterStep,
+    ImportVariableStep,
+    InitializeDeviceStep,
+    LeaveStep,
+    LihaAspirateStep,
+    LihaDetectLiquidStep,
+    LihaDispenseStep,
+    LihaDropTipsStep,
+    LihaEmptyTipsStep,
+    LihaGetTipsStep,
+    LihaMixStep,
+    LoopStep,
+    Mca384DropTipsStep,
+    Mca384EmptyTipsStep,
+    Mca384GetTipsStep,
+    Mca384MixStep,
+    Mca384MoveArmStep,
+    MoveAxisCommandStep,
+    PickUpTipsStep,
+    Protocol,
+    QueryVariableStep,
+    RemoveLabwareStep,
+    RgaTransferLabwareStep,
+    ScriptGroupStep,
+    SetLocationStep,
+    SetTipsBackStep,
+    SetVariableStep,
+    StartMoveCommandStep,
+    StartTimerStep,
+    Step,
+    SubRoutineStep,
+    TeGioSetPwmOutputStep,
+    UserPromptStep,
+    WaitForAsyncResponseStep,
+    WaitForTimerStep,
+    WaitStep,
 )
-
 
 # Default fill volumes (µL) per labware family — heuristic stand-ins.
 _FILL_BY_CATEGORY: dict[str, float] = {
@@ -91,7 +129,7 @@ _WORKSPACE_LABWARE_REF_RE = re.compile(
 )
 
 
-def emit_python(protocol: Protocol, *, source_xscr: Optional[str] = None) -> str:
+def emit_python(protocol: Protocol, *, source_xscr: str | None = None) -> str:
     """Render a ``Protocol`` to a Python source string."""
     classes_used: set[str] = set()
     label_to_var: dict[str, str] = {}
@@ -156,7 +194,7 @@ def emit_python(protocol: Protocol, *, source_xscr: Optional[str] = None) -> str
     else:
         basename = ".xscr"
     header_lines: list[str] = []
-    header_lines.append('"""Auto-decompiled from {} — DO NOT hand-edit."""'.format(basename))
+    header_lines.append(f'"""Auto-decompiled from {basename} — DO NOT hand-edit."""')
     header_lines.append("")
     header_lines.append(_format_imports(classes_used))
     header_lines.append("")
@@ -258,9 +296,7 @@ def _source_workspace_seed_labels(protocol: Protocol) -> tuple[str, ...]:
                 continue
             for match in _WORKSPACE_LABWARE_REF_RE.finditer(raw_xml):
                 label = match.group(1).strip()
-                if label and "[" not in label and "+" not in label:
-                    labels.add(label)
-                elif re.search(r"\[\d+\]$", label):
+                if label and "[" not in label and "+" not in label or re.search(r"\[\d+\]$", label):
                     labels.add(label)
     return tuple(sorted(labels))
 
@@ -268,9 +304,7 @@ def _source_workspace_seed_labels(protocol: Protocol) -> tuple[str, ...]:
 def _iter_steps(steps: Iterable[Step]) -> Iterable[Step]:
     for step in steps:
         yield step
-        if isinstance(step, ScriptGroupStep):
-            yield from _iter_steps(step.steps)
-        elif isinstance(step, LoopStep):
+        if isinstance(step, (ScriptGroupStep, LoopStep)):
             yield from _iter_steps(step.steps)
         elif isinstance(step, ConditionalStep):
             yield from _iter_steps(step.then_steps)
@@ -838,10 +872,10 @@ def _emit_add_labware(
             [
                 f"raise RuntimeError({message!r})",
                 f"# Recovery sketch (unreachable): preserve {step.location!r} via allow_invalid_slot",
-                f"{var_name} = wt.place("
+                (f"{var_name} = wt.place("
                 f"{cls_name}({step.label!r}, catalog={step.labware_type!r}), "
                 f"{step.location!r}, {_emit_expression_arg(step.position, classes_used)}, "
-                "allow_occupied=True, allow_invalid_slot=True)",
+                "allow_occupied=True, allow_invalid_slot=True)"),
             ],
             True,
         )
@@ -850,10 +884,10 @@ def _emit_add_labware(
     placed_labware.append((var_name, category))
     return (
         [
-            f"{var_name} = wt.place("
+            (f"{var_name} = wt.place("
             f"{cls_name}({step.label!r}, catalog={step.labware_type!r}), "
             f"{step.location!r}, {_emit_expression_arg(step.position, classes_used)}, "
-            "allow_occupied=True, allow_invalid_slot=True)"
+            "allow_occupied=True, allow_invalid_slot=True)")
         ],
         True,
     )
@@ -863,7 +897,7 @@ def _emit_fill_all(
     step: AddLabwareStep,
     label_to_var: dict[str, str],
     placed_labware: list[tuple[str, str]],
-) -> Optional[str]:
+) -> str | None:
     var = label_to_var.get(step.label)
     if var is None:
         return None
@@ -955,7 +989,7 @@ def _emit_assignment_target(value, classes_used: set[str]) -> str:
     return repr(value)
 
 
-def _label_arg(label: Optional[str], label_to_var: dict[str, str]) -> Optional[str]:
+def _label_arg(label: str | None, label_to_var: dict[str, str]) -> str | None:
     if not label:
         return None
     return label_to_var.get(label, repr(label))
@@ -968,11 +1002,11 @@ def _ensure_block_body(out: list[str], indent: str) -> None:
 
 def _emit_liha_pipette(
     method: str,
-    step: Union[LihaAspirateStep, LihaDispenseStep, LihaMixStep],
+    step: LihaAspirateStep | LihaDispenseStep | LihaMixStep,
     label_to_var: dict[str, str],
     classes_used: set[str],
     *,
-    cycles: Optional[Union[int, str]] = None,
+    cycles: int | str | None = None,
 ) -> str:
     if step.raw_xml:
         command_id = {
@@ -1114,7 +1148,7 @@ def _emit_generic_step(step: GenericStep) -> str:
 
 
 def _emit_mca384_generic_step(
-    step: Union[Mca384GetTipsStep, Mca384DropTipsStep, Mca384MoveArmStep],
+    step: Mca384GetTipsStep | Mca384DropTipsStep | Mca384MoveArmStep,
 ) -> str:
     if isinstance(step, Mca384GetTipsStep):
         params = {}
@@ -1306,7 +1340,7 @@ def _emit_application_driver_macro(step: ApplicationDriverMacroStep) -> str:
     return f"wt.application_driver_macro({', '.join(parts)})"
 
 
-def _as_rga_transfer_step(step: Step) -> Optional[RgaTransferLabwareStep]:
+def _as_rga_transfer_step(step: Step) -> RgaTransferLabwareStep | None:
     if isinstance(step, RgaTransferLabwareStep):
         return step
     if not isinstance(step, ApplicationDriverMacroStep):

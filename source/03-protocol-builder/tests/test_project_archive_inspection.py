@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import tempfile
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
-import zipfile
 
 import pytest
-
 from fluent_pipeline.project_archive_inspection import inspect_zeia_archive
 from fluent_pipeline.runner import PipelineError
 from tecan_common.zeia_limits import build_zeia_archive_inventory

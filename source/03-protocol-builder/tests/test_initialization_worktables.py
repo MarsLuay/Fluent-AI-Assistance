@@ -7,8 +7,11 @@ import unittest
 from unittest.mock import patch
 
 import fluent_pipeline.api_v2_workflow_helpers as workflow_helpers
-import fluent_pipeline.initialization_worktables as initialization_worktables
-from tecan_common import native_acceleration
+from fluent_pipeline import initialization_worktables
+from fluent_pipeline.api_v2_workflow_helpers import (
+    FluentContextCheckConfig,
+    build_initialize_steps,
+)
 from fluent_pipeline.initialization_worktables import (
     INITIALIZATION_COMMENT_REASON,
     MAX_OPERATOR_FALLBACK_WORKTABLES,
@@ -17,7 +20,8 @@ from fluent_pipeline.initialization_worktables import (
     detect_initialization_worktable_candidates,
     operator_fallback_worktables,
 )
-from fluent_pipeline.api_v2_workflow_helpers import FluentContextCheckConfig, build_initialize_steps
+from tecan_common import native_acceleration
+
 
 def _sample_manifest() -> dict:
     return {
@@ -66,23 +70,27 @@ class InitializationWorktableTests(unittest.TestCase):
             disabled = [initialization_worktables._norm(value) for value in values]
         self.assertEqual(disabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 initialization_worktables,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [initialization_worktables._norm(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+            ) as native_call,
+        ):
+            enabled = [initialization_worktables._norm(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(enabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 initialization_worktables,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = [initialization_worktables._norm(value) for value in values]
+            ),
+        ):
+            fallback = [initialization_worktables._norm(value) for value in values]
         self.assertEqual(fallback, expected)
 
     def test_comment_worktable_comparison_uses_native_ascii_and_unicode_fallback(self):
@@ -123,22 +131,26 @@ class InitializationWorktableTests(unittest.TestCase):
             disabled = [build_text(script, primary) for script, primary, _ in cases]
         self.assertEqual(disabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 initialization_worktables,
                 "_native_ascii_casefold_equals",
                 wraps=native_acceleration.ascii_casefold_equals,
-            ) as native_call:
+            ) as native_call,
+        ):
                 enabled = [build_text(script, primary) for script, primary, _ in cases]
                 self.assertEqual(native_call.call_count, len(cases))
         self.assertEqual(enabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 initialization_worktables,
                 "_native_ascii_casefold_equals",
                 return_value=None,
-            ):
+            ),
+        ):
                 fallback = [build_text(script, primary) for script, primary, _ in cases]
         self.assertEqual(fallback, expected)
 
@@ -158,29 +170,33 @@ class InitializationWorktableTests(unittest.TestCase):
             ]
         self.assertEqual(disabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 initialization_worktables,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [
-                    initialization_worktables._workspace_has_fca_waste(workspace)
-                    for workspace, _ in cases
-                ]
-                self.assertEqual(native_call.call_count, len(cases))
+            ) as native_call,
+        ):
+            enabled = [
+                initialization_worktables._workspace_has_fca_waste(workspace)
+                for workspace, _ in cases
+            ]
+            self.assertEqual(native_call.call_count, len(cases))
         self.assertEqual(enabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 initialization_worktables,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = [
-                    initialization_worktables._workspace_has_fca_waste(workspace)
-                    for workspace, _ in cases
-                ]
+            ),
+        ):
+            fallback = [
+                initialization_worktables._workspace_has_fca_waste(workspace)
+                for workspace, _ in cases
+            ]
         self.assertEqual(fallback, expected)
 
     def test_sort_casefold_key_preserves_python_semantics_and_fallback(self):
@@ -194,25 +210,29 @@ class InitializationWorktableTests(unittest.TestCase):
             disabled = [initialization_worktables._casefold_key(value) for value in values]
         self.assertEqual(disabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 initialization_worktables,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [initialization_worktables._casefold_key(value) for value in values]
-                self.assertEqual(native_call.call_count, 5)
+            ) as native_call,
+        ):
+            enabled = [initialization_worktables._casefold_key(value) for value in values]
+            self.assertEqual(native_call.call_count, 5)
         self.assertEqual(enabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 initialization_worktables,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = [
-                    initialization_worktables._casefold_key(value) for value in values
-                ]
+            ),
+        ):
+            fallback = [
+                initialization_worktables._casefold_key(value) for value in values
+            ]
         self.assertEqual(fallback, expected)
 
     def test_selection_normalization_uses_native_ascii_with_unicode_fallback(self):
@@ -239,12 +259,14 @@ class InitializationWorktableTests(unittest.TestCase):
             ]
         self.assertEqual(fallback, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 workflow_helpers,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
+            ) as native_call,
+        ):
                 actual = [
                     workflow_helpers._normalize_initialize_selection(value)
                     for value in values
@@ -252,12 +274,14 @@ class InitializationWorktableTests(unittest.TestCase):
                 self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 workflow_helpers,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
+            ),
+        ):
                 unsupported_fallback = [
                     workflow_helpers._normalize_initialize_selection(value)
                     for value in values
@@ -278,22 +302,26 @@ class InitializationWorktableTests(unittest.TestCase):
             fallback = [workflow_helpers._casefold_equal(*pair) for pair in pairs]
         self.assertEqual(fallback, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 workflow_helpers,
                 "_native_ascii_casefold_equals",
                 wraps=native_acceleration.ascii_casefold_equals,
-            ) as native_call:
+            ) as native_call,
+        ):
                 actual = [workflow_helpers._casefold_equal(*pair) for pair in pairs]
                 self.assertEqual(native_call.call_count, len(pairs))
         self.assertEqual(actual, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 workflow_helpers,
                 "_native_ascii_casefold_equals",
                 return_value=None,
-            ):
+            ),
+        ):
                 unsupported_fallback = [
                     workflow_helpers._casefold_equal(*pair) for pair in pairs
                 ]
@@ -303,19 +331,21 @@ class InitializationWorktableTests(unittest.TestCase):
             ("WORKSPACE", "workspace"),
             ("workſpace", "WORKSPACE"),
         ):
-            with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
+            with (
+                patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                patch.object(
                     workflow_helpers,
                     "_native_ascii_casefold_equals",
                     wraps=native_acceleration.ascii_casefold_equals,
-                ) as native_call:
-                    steps = build_initialize_steps(
-                        FluentContextCheckConfig(
-                            initialize_workspace=initialize_workspace,
-                            script_workspace=script_workspace,
-                        )
+                ) as native_call,
+            ):
+                steps = build_initialize_steps(
+                    FluentContextCheckConfig(
+                        initialize_workspace=initialize_workspace,
+                        script_workspace=script_workspace,
                     )
-                    self.assertEqual(native_call.call_count, 1)
+                )
+                self.assertEqual(native_call.call_count, 1)
             self.assertEqual([step.name for step in steps], [script_workspace])
 
     def test_detect_candidates_prefers_spec_init_worktable(self):
@@ -626,14 +656,16 @@ class InitializationWorktableTests(unittest.TestCase):
             ],
         }
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 initialization_worktables,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                plan = build_initialization_worktable_plan(manifest, ir=ir, spec=None)
-                self.assertGreater(native_call.call_count, 0)
+            ) as native_call,
+        ):
+            plan = build_initialization_worktable_plan(manifest, ir=ir, spec=None)
+            self.assertGreater(native_call.call_count, 0)
 
         self.assertIsNotNone(plan)
         assert plan is not None

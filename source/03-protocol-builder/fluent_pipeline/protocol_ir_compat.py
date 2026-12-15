@@ -10,6 +10,8 @@ from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_collapse_casefold_whitespace as _native_ascii_collapse_casefold_whitespace,
+)
+from tecan_common.native_acceleration import (
     ascii_lower as _native_ascii_lower,
 )
 

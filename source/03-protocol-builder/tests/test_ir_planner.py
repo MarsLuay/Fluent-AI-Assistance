@@ -1,9 +1,9 @@
 import unittest
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
-import fluent_pipeline.ir_planner as ir_planner
+from fluent_pipeline import ir_planner
 from fluent_pipeline.ir_planner import synthesize_seed_ir
+from tecan_common import native_acceleration
 
 
 class IrPlannerTests(unittest.TestCase):
@@ -30,8 +30,10 @@ class IrPlannerTests(unittest.TestCase):
             native_call.assert_any_call("STRAẞE")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(ir_planner, "_native_ascii_lower", return_value=None):
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(ir_planner, "_native_ascii_lower", return_value=None),
+        ):
                 forced_fallback = [
                     ir_planner._first_field(fields, (name,)) for name in names
                 ]
@@ -52,37 +54,43 @@ class IrPlannerTests(unittest.TestCase):
             ),
         ]
         fields = {}
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(ir_planner, "registry_command_operation", return_value=None):
-                expected = [
-                    ir_planner._infer_operation(window, step, fields)
-                    for window, step, _ in cases
-                ]
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}),
+            patch.object(ir_planner, "registry_command_operation", return_value=None),
+        ):
+            expected = [
+                ir_planner._infer_operation(window, step, fields)
+                for window, step, _ in cases
+            ]
         self.assertEqual(expected, [case[2] for case in cases])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(ir_planner, "registry_command_operation", return_value=None):
-                with patch.object(
-                    ir_planner,
-                    "_native_ascii_lower",
-                    wraps=native_acceleration.ascii_lower,
-                ) as native_call:
-                    actual = [
-                        ir_planner._infer_operation(window, step, fields)
-                        for window, step, _ in cases
-                    ]
-                    self.assertEqual(native_call.call_count, 7)
-                native_call.assert_any_call("OTHER Straße")
-                native_call.assert_any_call("OTHER ADD LABWARE other straße")
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(ir_planner, "registry_command_operation", return_value=None),
+            patch.object(
+                ir_planner,
+                "_native_ascii_lower",
+                wraps=native_acceleration.ascii_lower,
+            ) as native_call,
+        ):
+            actual = [
+                ir_planner._infer_operation(window, step, fields)
+                for window, step, _ in cases
+            ]
+            self.assertEqual(native_call.call_count, 7)
+            native_call.assert_any_call("OTHER Straße")
+            native_call.assert_any_call("OTHER ADD LABWARE other straße")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(ir_planner, "registry_command_operation", return_value=None):
-                with patch.object(ir_planner, "_native_ascii_lower", return_value=None):
-                    forced_fallback = [
-                        ir_planner._infer_operation(window, step, fields)
-                        for window, step, _ in cases
-                    ]
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(ir_planner, "registry_command_operation", return_value=None),
+            patch.object(ir_planner, "_native_ascii_lower", return_value=None),
+        ):
+            forced_fallback = [
+                ir_planner._infer_operation(window, step, fields)
+                for window, step, _ in cases
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_worklist_suffix_detection_uses_native_lower_with_unicode_fallback(self):
@@ -102,9 +110,11 @@ class IrPlannerTests(unittest.TestCase):
             native_call.assert_any_call("läufe.GWL")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(ir_planner, "_native_ascii_lower", return_value=None):
-                forced_fallback = [ir_planner._looks_like_worklist(value) for value in values]
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(ir_planner, "_native_ascii_lower", return_value=None),
+        ):
+            forced_fallback = [ir_planner._looks_like_worklist(value) for value in values]
         self.assertEqual(forced_fallback, expected)
 
     def test_script_rack_types_are_dependencies_not_labware_labels(self):

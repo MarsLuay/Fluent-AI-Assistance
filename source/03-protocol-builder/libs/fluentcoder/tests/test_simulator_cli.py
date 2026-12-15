@@ -3,10 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.cli import main  # noqa: E402
+from fluentcoder.cli import main
 
 
 def test_simulate_json_includes_coverage(tmp_path: Path, capsys) -> None:

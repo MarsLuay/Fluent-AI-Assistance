@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
-import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -174,7 +174,7 @@ class McpGatewayTests(unittest.TestCase):
                 mock.patch(
                     "fluent_pipeline.mcp_gateway.generate_protocol",
                     side_effect=fake_generate_protocol,
-                ) as run,
+                ),
             ):
                 response = gateway.generate(
                     str(spec),
@@ -259,7 +259,7 @@ class McpGatewayTests(unittest.TestCase):
                 mock.patch(
                     "fluent_pipeline.mcp_gateway.generate_protocol",
                     side_effect=fake_generate_protocol,
-                ) as run,
+                ),
             ):
                 response = gateway.generate(
                     str(spec),

@@ -3,29 +3,35 @@
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
 import html
 import itertools
-from pathlib import Path
+import json
+import re
 import shutil
 import tempfile
 import threading
-from typing import Any, Mapping, Sequence
-import json
-import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
+from fluentcoder.ir.driver_recovery import driver_recovery_from_mapping
 from tecan_common.native_acceleration import (
     ascii_condition_variable_names as _native_ascii_condition_variable_names,
-    windows_drive_path_prefix as _native_windows_drive_path_prefix,
+)
+from tecan_common.native_acceleration import (
     ascii_variable_name_is_valid as _native_ascii_variable_name_is_valid,
 )
+from tecan_common.native_acceleration import (
+    windows_drive_path_prefix as _native_windows_drive_path_prefix,
+)
+from tecan_reader.full_export_readiness import resolve_manifest_readiness
 
 # Load the IR module before finalizer/validation imports can initialize the
 # readiness evaluator registry. This keeps the facade import-safe while the
 # sibling gate migration is dirty or partially imported.
 from ... import protocol_ir as _protocol_ir  # noqa: F401
-
 from ...aliases import normalize_protocol_ir_aliases
 from ...bundle_lifecycle import (
     created_from_record,
@@ -33,7 +39,6 @@ from ...bundle_lifecycle import (
     source_export_kind,
     verification_state_from_readiness,
 )
-from ...host_environment import unverified_offline_host_environment
 from ...compiled_xscr_finalizer import (
     finalize_compiled_xscr,
     render_compiled_xscr_finalization_markdown,
@@ -41,11 +46,15 @@ from ...compiled_xscr_finalizer import (
 from ...config import READY_TO_IMPORT_DIR
 from ...delivery_bundle import validate_v2_delivery_bundle
 from ...determinism import artifact_digest
+from ...driver_macros_export import (
+    DRIVER_COMMAND_CONTRACTS_FILENAME,
+    load_driver_command_contracts,
+)
 from ...exports import (
+    ReadyBundleStage,
     attach_generation_reports_to_protocol_folders,
     cleanup_ready_to_import_stage,
     export_ready_to_import,
-    ReadyBundleStage,
     publish_ready_to_import_zeia,
 )
 from ...expression_provenance import (
@@ -53,25 +62,30 @@ from ...expression_provenance import (
     build_expression_provenance_ledger,
     write_expression_provenance_ledger,
 )
-from ...interactive_script import prepare_interactive_recipe
-from ...ir_planner import synthesize_seed_ir
 from ...external_commands import (
     DriverCommandContractAmbiguityError,
     DriverCommandContractNotFoundError,
     select_driver_usage_contract,
 )
-from fluentcoder.ir.driver_recovery import driver_recovery_from_mapping
-
-from ...driver_macros_export import (
-    DRIVER_COMMAND_CONTRACTS_FILENAME,
-    load_driver_command_contracts,
+from ...generation_context import (
+    build_generation_context,
+    compact_generation_context,
+    extract_task_facets,
 )
+from ...generation_options import GenerationOptions, normalize_generation_options
+from ...host_environment import unverified_offline_host_environment
 from ...instrument_config import (
     infer_expected_host_config,
     inspect_host_instrument_configs,
     render_host_instrument_config_markdown,
 )
+from ...interactive_script import prepare_interactive_recipe
+from ...ir_planner import synthesize_seed_ir
 from ...liquid_state import render_liquid_state_markdown, validate_liquid_state
+from ...media_convert import (
+    convert_dropped_video_slots,
+    normalize_worktable_detail_gifs,
+)
 from ...pattern_index import (
     load_pattern_windows,
     pattern_window_dependencies,
@@ -79,6 +93,7 @@ from ...pattern_index import (
     rank_pattern_windows,
     summarize_pattern_windows,
 )
+from ...progress import GENERATION_PROGRESS_STAGES, ProgressCallback, ProgressEmitter
 from ...project_catalog import ensure_project_catalog
 from ...project_context import (
     FULL_ZEIA_ASK,
@@ -87,22 +102,13 @@ from ...project_context import (
     ProjectLike,
     active_project_name,
     build_collection_manifest,
+    filter_generation_source_script_records,
     import_project,
     load_project,
     load_project_collection,
     resolve_context_script,
     resolve_recorded_script_path,
-    filter_generation_source_script_records,
 )
-from ...prompt_media import ensure_compiled_prompt_media_references
-from ...provenance import environment_provenance, sha256_path
-from ...generation_context import (
-    build_generation_context,
-    compact_generation_context,
-    extract_task_facets,
-)
-from ...generation_options import GenerationOptions, normalize_generation_options
-from ...progress import GENERATION_PROGRESS_STAGES, ProgressCallback, ProgressEmitter
 from ...protocol_ir import (
     CANONICAL_IR_VERSION,
     CANONICAL_SETUP_GROUP_NAME,
@@ -120,24 +126,36 @@ from ...protocol_ir import (
     normalize_setup_groups,
     prompt_looks_like_external_initialization_check,
     protocol_filename,
-    protocol_is_prompt_only,
-    route_unbound_worktable_prompts_to_standard,
     protocol_ir_from_path,
-    required_media_slot_specs,
     render_gwl,
     render_python_draft,
     render_recreate_markdown,
+    required_media_slot_specs,
+    route_unbound_worktable_prompts_to_standard,
     sanitize_worktable_prompt_variable_labware_bindings,
     sync_verification_prompt_target_labware,
     worktable_pipeline_video_slots,
     write_protocol_ir,
 )
 from ...protocol_ir_schema import ProtocolIRIssue, ProtocolIRValidationError
-from ...rga_transfer import (
-    attach_rga_assessments_to_ir,
-    attach_rga_simulation_metadata,
-    render_rga_assessment_markdown,
+from ...provenance import environment_provenance, sha256_path
+from ...readiness import (
+    build_canonical_readiness,
+    embed_readiness,
+    readiness_status_from_readiness,
 )
+from ...readiness_gates import (
+    readiness_gate,
+    readiness_gate_approval_context_keys,
+    readiness_gate_request_spec_approved,
+)
+from ...repair import (
+    applicable_repair_actions,
+    apply_repair_plan,
+    build_repair_plan,
+    render_repair_markdown,
+)
+from ...reports import render_compile_markdown, render_simulation_markdown
 from ...request_spec import (
     build_request_spec,
     build_request_validation_diff,
@@ -149,37 +167,23 @@ from ...request_spec import (
     recipe_subroutine_name,
     recipe_worktable_patterns,
     render_request_validation_diff_markdown,
-    resolve_recipe_worktable_binding,
     request_verbatim_prompt,
+    resolve_recipe_worktable_binding,
     verification_recipe,
     write_request_spec,
 )
-from ...repair import applicable_repair_actions, apply_repair_plan, build_repair_plan, render_repair_markdown
-from ...reports import render_compile_markdown, render_simulation_markdown
+from ...rga_transfer import (
+    attach_rga_assessments_to_ir,
+    attach_rga_simulation_metadata,
+    render_rga_assessment_markdown,
+)
 from ...runner import PipelineError, run_fluentcoder, write_json
 from ...runtime_bridge import (
     FluentContextCheckConfig,
     render_fluent_context_check_markdown,
     run_fluent_context_check,
 )
-from ...readiness_gates import (
-    readiness_gate_approval_context_keys,
-    readiness_gate,
-    readiness_gate_request_spec_approved,
-)
-from ...readiness import (
-    build_canonical_readiness,
-    embed_readiness,
-    readiness_status_from_readiness,
-)
-from ...variable_namespaces import localize_variable_declaration_namespaces
-from ...variable_reconciliation import (
-    preflight_variable_reconciliation,
-    render_variable_reconciliation_markdown,
-)
 from ...spec_lint import lint_request_spec, render_lint_report
-from ...subroutine_dependencies import resolve_subroutine_dependencies
-from tecan_reader.full_export_readiness import resolve_manifest_readiness
 from ...subroutine_deck_locations import (
     CAPBC_PREP_GROUP_NAME,
     apply_subroutine_deck_location_bindings,
@@ -187,6 +191,7 @@ from ...subroutine_deck_locations import (
     normalize_recipe_subroutine_deck_locations,
     resolve_capbc_prep_defaults,
 )
+from ...subroutine_dependencies import resolve_subroutine_dependencies
 from ...subroutine_variable_mappings import normalize_ir_subroutine_variable_mappings
 from ...traceability import (
     annotate_runtime_report_with_trace,
@@ -199,15 +204,17 @@ from ...validation import (
     validate_ready_to_import,
     validation_failure_message,
 )
+from ...variable_namespaces import localize_variable_declaration_namespaces
+from ...variable_reconciliation import (
+    preflight_variable_reconciliation,
+    render_variable_reconciliation_markdown,
+)
 from ...worktable_diff import (
     diff_worktable_requirements,
     render_worktable_changes_markdown,
     render_worktable_patch_json,
 )
 from . import GenerationStageRunner, GenerationState, LoadContextStage
-from ...media_convert import convert_dropped_video_slots, normalize_worktable_detail_gifs
-from ...zeia_filesystem import ensure_script_file_references
-
 
 GENERATION_STAGES = [
     ("capture_request_spec", "Capture request.spec.yaml"),
@@ -325,9 +332,7 @@ def run_generation_workflow(
     source_script_rank = generation_options.source_script_rank
     ir_source = request.protocol_ir
     protocol_name = generation_options.protocol_name
-    subroutine_dirs = list(generation_options.subroutine_dirs)
-    record_snapshots = generation_options.record_snapshots
-    deterministic_compile = generation_options.deterministic_compile
+
     simulate = generation_options.simulate
     compile_xscr = generation_options.compile_xscr
     apply_modeling = generation_options.apply_modeling
@@ -1626,7 +1631,7 @@ def run_generation_workflow(
         "readiness": readiness,
         "generation_options": generation_options.as_dict(),
         "ready_to_import": ready_to_import,
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "bundle_role": lifecycle["bundle_role"],
         "source_export_kind": lifecycle["source_export_kind"],
         "verification_state": lifecycle["verification_state"],
@@ -2043,7 +2048,7 @@ def _build_generation_context_pack(
     source_selection = context_inputs.get("source_selection") or {}
     pattern_selection = context_inputs.get("pattern_selection") or {}
     selected_sources = context_inputs.get("selected_source_records") or []
-    selected_windows = context_inputs.get("selected_pattern_windows") or []
+
     facets = context_inputs.get("facets") or extract_task_facets(request_spec_doc)
     evidence: list[dict[str, Any]] = []
     for record in selected_sources:
@@ -3551,7 +3556,7 @@ def _context_with_request_sources(
                 continue
             try:
                 _add(load_project(name))
-            except Exception:
+            except Exception:  # noqa: BLE001, S112  # unavailable project or source candidate is skipped
                 continue
 
     for name in requested_names:
@@ -3559,7 +3564,7 @@ def _context_with_request_sources(
             continue
         try:
             _add(load_project(name))
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # unavailable project or source candidate is skipped
             continue
 
     if len(contexts) <= 1:
@@ -3746,7 +3751,7 @@ def _write_blocked_full_zeia_manifest(
         "workflow_status": "needs_full_zeia_export",
         "generation_options": generation_options.as_dict(),
         "ready_to_import": False,
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "host_environment": unverified_offline_host_environment(),
         "bundle_role": lifecycle["bundle_role"],
         "source_export_kind": lifecycle["source_export_kind"],
@@ -4878,7 +4883,7 @@ def _source_irs_for_paths(paths: list[Path]) -> list[dict[str, Any]]:
     for path in paths:
         try:
             payload = protocol_ir_from_path(path)
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # unavailable project or source candidate is skipped
             continue
         if payload.get("ir_version") == CANONICAL_IR_VERSION:
             source_irs.append(payload)
@@ -5153,7 +5158,7 @@ def _recipe_selected_source_records(
             continue
         try:
             records.append(_source_script_record(context, name))
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # unavailable project or source candidate is skipped
             continue
     return records
 
@@ -6017,7 +6022,7 @@ def _source_startup_sequences(
             continue
         try:
             source_path = resolve_context_script(startup_context, requested_source)
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # unavailable project or source candidate is skipped
             continue
         if not source_path.exists():
             continue
@@ -6066,7 +6071,7 @@ def _source_startup_context(
         return default_context
     try:
         return load_project(raw_name)
-    except Exception:
+    except Exception:  # noqa: BLE001  # unavailable optional source inputs are skipped or fall back
         return None
 
 
@@ -6089,7 +6094,7 @@ def _source_group_direct_command_steps(source_path: Path, source_group: str) -> 
 
     try:
         root = ET.parse(source_path).getroot()
-    except Exception:
+    except Exception:  # noqa: BLE001  # unavailable optional source inputs are skipped or fall back
         return []
     steps: list[dict[str, Any]] = []
     for group_object in _xml_iter_local(root, "Object"):
@@ -6114,7 +6119,7 @@ def _source_tubeeye_startup_command_steps(source_path: Path) -> dict[str, Any] |
 
     try:
         root = ET.parse(source_path).getroot()
-    except Exception:
+    except Exception:  # noqa: BLE001  # unavailable optional source inputs are skipped or fall back
         return None
     best: dict[str, Any] | None = None
     best_score = -1
@@ -6313,7 +6318,7 @@ def _source_variables_for_refs(source_path: Path, refs: set[str]) -> list[dict[s
         return []
     try:
         source_ir = protocol_ir_from_path(source_path)
-    except Exception:
+    except Exception:  # noqa: BLE001  # unavailable optional source inputs are skipped or fall back
         source_ir = {}
     by_name = {
         str(record.get("name") or ""): record
@@ -7086,8 +7091,7 @@ def _recipe_step_to_ir(
         # Prefer an exact source-backed usage contract when available; never splice
         # settings from one usage with companion/timing from another.
         selected_contract: dict[str, Any] | None = None
-        try:
-            selected_contract = _resolve_driver_usage_contract(
+        selected_contract = _resolve_driver_usage_contract(
                 macro_name=macro_name,
                 module_name=module_name,
                 driver_contracts=driver_contracts,
@@ -7095,8 +7099,6 @@ def _recipe_step_to_ir(
                 source_script=str(payload.get("source_script") or "").strip() or None,
                 command_kind="LegacyDriverMacro",
             )
-        except DriverCommandContractAmbiguityError:
-            raise
         # execution_settings / wait / wells must come from recipe or mined ZEIA —
         # never invent SPE 4,~a200startwell~,~a200endwell~,0 or wait 300.
         execution_settings = str(payload.get("execution_settings") or "").strip()
@@ -7107,9 +7109,12 @@ def _recipe_step_to_ir(
             if not execution_settings:
                 execution_settings = str(selected_contract.get("execution_settings") or "").strip()
             companion = selected_contract.get("following_companion") or {}
-            if not wait_timeout and isinstance(companion, Mapping):
-                if str(companion.get("name") or "").casefold() == wait_macro.casefold():
-                    wait_timeout = str(companion.get("execution_settings") or "").strip()
+            if (
+                not wait_timeout
+                and isinstance(companion, Mapping)
+                and str(companion.get("name") or "").casefold() == wait_macro.casefold()
+            ):
+                wait_timeout = str(companion.get("execution_settings") or "").strip()
         start_well = payload.get("start_well")
         end_well = payload.get("end_well")
         if not execution_settings or not wait_timeout:

@@ -5,8 +5,8 @@ import re
 import unittest
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
 from fluentcoder.decompiler import codegen
+from tecan_common import native_acceleration
 
 
 def _python_reference(label: str) -> str:
@@ -40,23 +40,21 @@ class CodegenNativeNameTests(unittest.TestCase):
             fallback = [codegen._to_var_name(value) for value in values]
         self.assertEqual(fallback, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 codegen,
                 "_native_ascii_replace_non_identifier_chars",
                 wraps=native_acceleration.ascii_replace_non_identifier_chars,
-            ) as native_call:
-                actual = [codegen._to_var_name(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        ) as native_call:
+            actual = [codegen._to_var_name(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 codegen,
                 "_native_ascii_replace_non_identifier_chars",
                 return_value=None,
-            ):
-                unsupported_fallback = [codegen._to_var_name(value) for value in values]
+        ):
+            unsupported_fallback = [codegen._to_var_name(value) for value in values]
         self.assertEqual(unsupported_fallback, expected)
 
 

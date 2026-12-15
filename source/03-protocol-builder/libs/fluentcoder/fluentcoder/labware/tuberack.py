@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 from .base import Labware, Well, well_grid_addresses
 
@@ -38,7 +38,7 @@ class TubeRack(Labware):
     offline_well_footprint = "round"
     offline_well_height_mm = 35.0
 
-    def fill_tube(self, address: str, reagent: "Reagent", volume_ul: float) -> None:
+    def fill_tube(self, address: str, reagent: Reagent, volume_ul: float) -> None:
         """Set one tube to a partial or full fill."""
         well = self.well(address)
         well.layers = []
@@ -57,7 +57,7 @@ class TubeRack(Labware):
         if not self.wells:
             self._synthesize_offline_grid(max_well_volume_ul=max_well_volume_ul)
 
-    def _synthesize_offline_grid(self, *, max_well_volume_ul: Optional[float]) -> None:
+    def _synthesize_offline_grid(self, *, max_well_volume_ul: float | None) -> None:
         rows, cols = self.offline_taxonomic_grid
         max_vol = (
             max_well_volume_ul

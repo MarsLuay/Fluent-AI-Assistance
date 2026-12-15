@@ -11,47 +11,33 @@ routed through ``GenericCommand.ToXML()`` raw XML (api-v2-004).
 from __future__ import annotations
 
 import time
-from . import xml_compat as ET
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Mapping, Protocol, Sequence
+from typing import Any, Protocol
 
 from tecan_common.native_acceleration import (
     xml_direct_child_local_names as _native_xml_direct_child_local_names,
+)
+from tecan_common.native_acceleration import (
     xml_direct_elements_by_name as _native_xml_direct_elements_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_elements_by_name as _native_xml_elements_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_element_by_name as _native_xml_first_element_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
 )
 
-from .api_v2_add_labware_validate import (
-    extract_add_labware_fields,
-    record_successful_add_labware,
-    runtime_error_for_validate_failure as add_labware_runtime_error_for_validate_failure,
-    validate_add_labware_before_execute,
-)
-from .api_v2_transfer_labware_validate import (
-    extract_transfer_labware_fields,
-    transfer_labware_fields_from_ir_step,
-    record_successful_transfer,
-    runtime_error_for_validate_failure as transfer_runtime_error_for_validate_failure,
-    validate_transfer_labware_before_execute,
-)
-from .rga_transfer import assess_rga_transfer_step
-from .api_v2_subroutine_validate import (
-    runtime_error_for_validate_failure as subroutine_runtime_error_for_validate_failure,
-    validate_subroutine_before_execute,
-    validate_subroutines_after_load,
-)
-from .api_v2_user_prompt_validate import (
-    runtime_error_for_validate_failure,
-    validate_user_prompt_before_execute,
-)
+from . import xml_compat as ET
 from .api_v2.command_tracing import (
     command_trace_for_stepped,
-    merge_remove_labware_traces_into_details,
-    merge_set_location_traces_into_details,
     stepped_command_trace,
 )
 from .api_v2.generic_passthrough import (
@@ -59,19 +45,49 @@ from .api_v2.generic_passthrough import (
     uses_generic_command_passthrough,
     validate_generic_passthrough_execute_xml,
 )
-from .api_v2.run_control import MethodTeardown, RunControlOptions, SemiAutomatedResumeMonitor
+from .api_v2.run_control import (
+    MethodTeardown,
+    RunControlOptions,
+)
+from .api_v2_add_labware_validate import (
+    extract_add_labware_fields,
+    record_successful_add_labware,
+    validate_add_labware_before_execute,
+)
+from .api_v2_add_labware_validate import (
+    runtime_error_for_validate_failure as add_labware_runtime_error_for_validate_failure,
+)
 from .api_v2_execution import (
     ABORT_REASON_BLOCKED_USER_PROMPT,
     ABORT_REASON_RUNTIME_ERROR,
-    EXECUTION_ABORT_DETAIL_KEY,
-    ExecutionAbortContext,
     SteppedExecutionTracker,
-    abort_execution_channel,
-    execution_abort_from_blocked_user_prompt,
-    execution_abort_from_runtime_error,
     perform_runtime_teardown,
 )
-from .command_registry import registry_command_operation, registry_command_support_status
+from .api_v2_subroutine_validate import (
+    runtime_error_for_validate_failure as subroutine_runtime_error_for_validate_failure,
+)
+from .api_v2_subroutine_validate import (
+    validate_subroutine_before_execute,
+)
+from .api_v2_transfer_labware_validate import (
+    extract_transfer_labware_fields,
+    record_successful_transfer,
+    transfer_labware_fields_from_ir_step,
+    validate_transfer_labware_before_execute,
+)
+from .api_v2_transfer_labware_validate import (
+    runtime_error_for_validate_failure as transfer_runtime_error_for_validate_failure,
+)
+from .api_v2_user_prompt_validate import (
+    runtime_error_for_validate_failure,
+    validate_user_prompt_before_execute,
+)
+from .command_registry import (
+    registry_command_operation,
+    registry_command_support_status,
+)
+from .rga_transfer import assess_rga_transfer_step
+
 EXECUTION_STEPS_KEY = "execution_steps"
 EXECUTION_SUMMARY_KEY = "execution_summary"
 
@@ -430,7 +446,7 @@ class SteppedRunner:
             tracker.begin_command(command.index, command.command_type, step_id=command.ir_step_id)
             native_validator = getattr(self.channel, "native_user_prompt_validate", None)
             native_validate = (
-                (lambda: native_validator(command))
+                (lambda validator=native_validator, current=command: validator(current))
                 if callable(native_validator)
                 else None
             )
@@ -483,7 +499,7 @@ class SteppedRunner:
             runtime_inventory = getattr(self.channel, "runtime_script_inventory", None)
             native_sub_validator = getattr(self.channel, "native_subroutine_validate", None)
             native_sub_validate = (
-                (lambda: native_sub_validator(command))
+                (lambda validator=native_sub_validator, current=command: validator(current))
                 if callable(native_sub_validator)
                 else None
             )
@@ -533,7 +549,7 @@ class SteppedRunner:
 
             native_add_validator = getattr(self.channel, "native_add_labware_validate", None)
             native_add_validate = (
-                (lambda: native_add_validator(command))
+                (lambda validator=native_add_validator, current=command: validator(current))
                 if callable(native_add_validator)
                 else None
             )
@@ -584,7 +600,7 @@ class SteppedRunner:
 
             native_transfer_validator = getattr(self.channel, "native_transfer_labware_validate", None)
             native_transfer_validate = (
-                (lambda: native_transfer_validator(command))
+                (lambda validator=native_transfer_validator, current=command: validator(current))
                 if callable(native_transfer_validator)
                 else None
             )
@@ -792,7 +808,7 @@ class SteppedRunner:
             try:
                 abort_fn()
                 abort = replace(abort, abort_execution_called=True)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001  # abort failures are accumulated in execution result
                 abort = replace(abort, errors=(*abort.errors, f"AbortExecution failed: {exc}"))
         runtime = getattr(self.channel, "runtime_controller", None)
         native_channel = getattr(self.channel, "native_execution_channel", None)

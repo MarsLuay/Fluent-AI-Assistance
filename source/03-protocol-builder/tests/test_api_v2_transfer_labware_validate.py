@@ -3,7 +3,6 @@ from unittest.mock import patch
 
 import fluent_pipeline.api_v2.commands as commands_module
 import fluent_pipeline.api_v2_transfer_labware_validate as transfer_validate
-from tecan_common import native_acceleration
 from fluent_pipeline.api_v2.commands import TransferLabware
 from fluent_pipeline.api_v2.types import ApiV2ValidationError
 from fluent_pipeline.api_v2_transfer_labware_validate import (
@@ -13,7 +12,7 @@ from fluent_pipeline.api_v2_transfer_labware_validate import (
     validate_transfer_labware_before_execute,
     validate_transfer_labware_fields,
 )
-
+from tecan_common import native_acceleration
 
 _TRANSFER_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <Object Type="Tecan.VisionX.ApplicationDriver.ApplicationDriverBase.ApplicationDriverMacro">
@@ -40,23 +39,25 @@ class TransferLabwareValidateTests(unittest.TestCase):
             disabled = [transfer_validate._norm(value) for value in values]
         self.assertEqual(disabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                transfer_validate,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [transfer_validate._norm(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            transfer_validate,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            enabled = [transfer_validate._norm(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(enabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                transfer_validate,
-                "_native_ascii_casefold_trim",
-                return_value=None,
-            ):
-                fallback = [transfer_validate._norm(value) for value in values]
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            transfer_validate,
+            "_native_ascii_casefold_trim",
+            return_value=None,
+        ):
+            fallback = [transfer_validate._norm(value) for value in values]
         self.assertEqual(fallback, expected)
 
     def test_typed_command_validation_uses_native_label_normalization(self):
@@ -67,14 +68,15 @@ class TransferLabwareValidateTests(unittest.TestCase):
             move_to_base=True,
             module_name="RGA",
         )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                commands_module,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                command.validate()
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            commands_module,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            command.validate()
+            self.assertEqual(native_call.call_count, 1)
 
     def test_transfer_boolean_flags_use_native_ascii_and_python_lower_fallback(self):
         cases = [
@@ -101,47 +103,50 @@ class TransferLabwareValidateTests(unittest.TestCase):
                 self.assertEqual(fallback.move_to_base, expected_move)
                 self.assertEqual(fallback.fixed_site, expected_fixed)
 
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                    with patch.object(
-                        transfer_validate,
-                        "_native_parse_ascii_bool_text",
-                        wraps=native_acceleration.parse_ascii_bool_text,
-                    ) as native_call, patch.object(
-                        transfer_validate,
-                        "_native_ascii_casefold_equals",
-                        wraps=native_acceleration.ascii_casefold_equals,
-                    ) as native_equals:
-                        actual = extract_transfer_labware_fields(command)
-                        self.assertEqual(native_call.call_count, 2)
-                        expects_fallback = move_text == "truſe"
-                        self.assertEqual(native_equals.call_count, int(expects_fallback))
+                with patch.dict(
+                    "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+                ), patch.object(
+                    transfer_validate,
+                    "_native_parse_ascii_bool_text",
+                    wraps=native_acceleration.parse_ascii_bool_text,
+                ) as native_call, patch.object(
+                    transfer_validate,
+                    "_native_ascii_casefold_equals",
+                    wraps=native_acceleration.ascii_casefold_equals,
+                ) as native_equals:
+                    actual = extract_transfer_labware_fields(command)
+                    self.assertEqual(native_call.call_count, 2)
+                    expects_fallback = move_text == "truſe"
+                    self.assertEqual(native_equals.call_count, int(expects_fallback))
                 self.assertEqual(actual, fallback)
 
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                    with patch.object(
-                        transfer_validate,
-                        "_native_parse_ascii_bool_text",
-                        return_value=None,
-                    ), patch.object(
-                        transfer_validate,
-                        "_native_ascii_casefold_equals",
-                        return_value=None,
-                    ):
-                        forced_fallback = extract_transfer_labware_fields(command)
+                with patch.dict(
+                    "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+                ), patch.object(
+                    transfer_validate,
+                    "_native_parse_ascii_bool_text",
+                    return_value=None,
+                ), patch.object(
+                    transfer_validate,
+                    "_native_ascii_casefold_equals",
+                    return_value=None,
+                ):
+                    forced_fallback = extract_transfer_labware_fields(command)
                 self.assertEqual(forced_fallback, fallback)
 
     def test_local_name_uses_native_helper_and_preserves_custom_fallback(self):
         tag = "{urn:example}Labware"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = transfer_validate._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                transfer_validate,
-                "_native_xml_local_name",
-                wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = transfer_validate._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            transfer_validate,
+            "_native_xml_local_name",
+            wraps=native_acceleration.xml_local_name,
+        ) as native_call:
+            actual = transfer_validate._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "Labware")
 
@@ -173,14 +178,15 @@ class TransferLabwareValidateTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = transfer_validate._child_text(root, "Name", "default")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                transfer_validate,
-                "_native_xml_first_direct_child_by_name",
-                wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as native_call:
-                actual = transfer_validate._child_text(root, "Name", "default")
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            transfer_validate,
+            "_native_xml_first_direct_child_by_name",
+            wraps=native_acceleration.xml_first_direct_child_by_name,
+        ) as native_call:
+            actual = transfer_validate._child_text(root, "Name", "default")
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "")
         self.assertEqual(
@@ -228,14 +234,15 @@ class TransferLabwareValidateTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = extract_transfer_labware_fields(command)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                transfer_validate,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_call:
-                actual = extract_transfer_labware_fields(command)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            transfer_validate,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as native_call:
+            actual = extract_transfer_labware_fields(command)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertIsNotNone(actual)
         assert actual is not None
