@@ -39,9 +39,9 @@ class ZeiaMemberPathTests(unittest.TestCase):
 
     def test_archive_duplicate_casefold_uses_rust_with_unicode_fallback(self) -> None:
         if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "ascii_casefold_trim"
+            native_acceleration._native, "zeia_archive_inventory"
         ):
-            self.skipTest("optional Rust ASCII casefold helper is not built")
+            self.skipTest("optional Rust ZEIA inventory helper is not built")
 
         def inventory_outcome(names: tuple[str, ...]) -> tuple[object, ...]:
             payload = BytesIO()
@@ -65,11 +65,11 @@ class ZeiaMemberPathTests(unittest.TestCase):
             expected = [inventory_outcome(names) for names in cases]
         with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             zeia_limits,
-            "_native_ascii_casefold_trim",
-            wraps=native_acceleration.ascii_casefold_trim,
+            "_native_zeia_archive_inventory",
+            wraps=native_acceleration.zeia_archive_inventory,
         ) as native_call:
             actual = [inventory_outcome(names) for names in cases]
-            self.assertEqual(native_call.call_count, 5)
+            self.assertEqual(native_call.call_count, len(cases))
         self.assertEqual(actual, expected)
         self.assertEqual(actual[0][0:2], ("error", "duplicate_member"))
         self.assertEqual(actual[1][0:2], ("error", "duplicate_member"))
@@ -78,7 +78,7 @@ class ZeiaMemberPathTests(unittest.TestCase):
         )
 
         with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
-            zeia_limits, "_native_ascii_casefold_trim", return_value=None
+            zeia_limits, "_native_zeia_archive_inventory", return_value=None
         ):
             fallback = [inventory_outcome(names) for names in cases]
         self.assertEqual(fallback, expected)

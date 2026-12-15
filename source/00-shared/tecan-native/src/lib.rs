@@ -7451,6 +7451,124 @@ fn path_suffixes(paths: Vec<String>) -> Option<Vec<String>> {
             .collect(),
     )
 }
+fn normalize_zeia_member_name_ascii(value: &str) -> Option<String> {
+    if !value.is_ascii() || value.contains('\0') {
+        return None;
+    }
+    let normalized = value.replace('\\', "/");
+    if normalized.starts_with('/') {
+        return None;
+    }
+    let bytes = normalized.as_bytes();
+    if bytes.len() >= 2
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes.len() == 2 || bytes[2] == b'/')
+    {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for part in normalized.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => return None,
+            _ => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+#[pyfunction]
+fn zeia_archive_inventory<'py>(
+    py: Python<'py>,
+    infos: &Bound<'py, PyAny>,
+    max_entry_count: i64,
+    max_total_uncompressed_bytes: i64,
+    max_member_uncompressed_bytes: Option<i64>,
+    max_compression_ratio: Option<f64>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !(infos.get_type().is(py.get_type::<PyTuple>())
+        || infos.get_type().is(py.get_type::<PyList>()))
+    {
+        return Ok(None);
+    }
+    let info_count = infos.len()?;
+    if max_entry_count < 0 || info_count as i128 > max_entry_count as i128 {
+        return Ok(None);
+    }
+
+    let mut seen = HashMap::<String, String>::new();
+    let mut members = Vec::with_capacity(info_count);
+    let mut total_uncompressed_bytes = 0u128;
+    for info in infos.try_iter()? {
+        let info = info?;
+        let Ok(filename) = info.getattr("filename") else {
+            return Ok(None);
+        };
+        if !filename.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let filename = filename.extract::<String>()?;
+        let Some(name) = normalize_zeia_member_name_ascii(&filename) else {
+            return Ok(None);
+        };
+        let duplicate_key = name.to_ascii_lowercase();
+        if seen.contains_key(&duplicate_key) {
+            return Ok(None);
+        }
+        seen.insert(duplicate_key, filename);
+
+        let Ok(compressed_value) = info.getattr("compress_size") else {
+            return Ok(None);
+        };
+        let Ok(compressed_value) = compressed_value.extract::<i128>() else {
+            return Ok(None);
+        };
+        let compressed_size = compressed_value.max(0) as u128;
+        let Ok(uncompressed_value) = info.getattr("file_size") else {
+            return Ok(None);
+        };
+        let Ok(uncompressed_value) = uncompressed_value.extract::<i128>() else {
+            return Ok(None);
+        };
+        let uncompressed_size = uncompressed_value.max(0) as u128;
+
+        if max_member_uncompressed_bytes
+            .is_some_and(|limit| uncompressed_size as i128 > limit as i128)
+        {
+            return Ok(None);
+        }
+        if let Some(limit) = max_compression_ratio {
+            if uncompressed_size > 0
+                && uncompressed_size as f64 / compressed_size.max(1) as f64 > limit
+            {
+                return Ok(None);
+            }
+        }
+        total_uncompressed_bytes += uncompressed_size;
+        members.push((info, name));
+    }
+    if total_uncompressed_bytes as i128 > max_total_uncompressed_bytes as i128 {
+        return Ok(None);
+    }
+    let Ok(total_uncompressed_bytes) = i64::try_from(total_uncompressed_bytes) else {
+        return Ok(None);
+    };
+
+    let output_members = PyList::empty(py);
+    for (info, name) in members {
+        let pair = PyTuple::new(py, [info.into_any(), PyString::new(py, &name).into_any()])?;
+        output_members.append(pair)?;
+    }
+    let result = PyTuple::new(
+        py,
+        [
+            output_members.into_any(),
+            PyInt::new(py, total_uncompressed_bytes).into_any(),
+        ],
+    )?;
+    Ok(Some(result.into_any()))
+}
 
 #[pyfunction]
 fn extension_counts(suffixes: Vec<String>) -> Vec<(String, usize)> {
@@ -8601,6 +8719,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(compact_list, module)?)?;
     module.add_function(wrap_pyfunction!(extension_counts, module)?)?;
     module.add_function(wrap_pyfunction!(path_suffixes, module)?)?;
+    module.add_function(wrap_pyfunction!(zeia_archive_inventory, module)?)?;
     module.add_function(wrap_pyfunction!(worklist_parse_contract_tip_mask, module)?)?;
     module.add_function(wrap_pyfunction!(worklist_execution_contract, module)?)?;
     module.add_function(wrap_pyfunction!(worklist_load_contract, module)?)?;

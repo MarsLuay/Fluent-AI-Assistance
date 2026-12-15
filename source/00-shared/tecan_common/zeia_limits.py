@@ -14,6 +14,9 @@ from .native_acceleration import (
 from .native_acceleration import (
     windows_drive_path_is_qualified as _native_windows_drive_path_is_qualified,
 )
+from .native_acceleration import (
+    zeia_archive_inventory as _native_zeia_archive_inventory,
+)
 
 MAX_ZEIA_ENTRY_COUNT = 25_000
 MAX_ZEIA_TOTAL_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
@@ -128,6 +131,23 @@ def build_zeia_archive_inventory(
             reason="entry_count",
             limit=max_entry_count,
             uncompressed_size=len(infos),
+        )
+
+    native_inventory = _native_zeia_archive_inventory(
+        infos,
+        max_entry_count,
+        max_total_uncompressed_bytes,
+        max_member_uncompressed_bytes,
+        max_compression_ratio,
+    )
+    if native_inventory is not None:
+        native_members, total_uncompressed_bytes = native_inventory
+        return ZeiaArchiveInventory(
+            tuple(
+                ZeiaArchiveMember(info=info, name=name)
+                for info, name in native_members
+            ),
+            total_uncompressed_bytes,
         )
 
     members: list[ZeiaArchiveMember] = []

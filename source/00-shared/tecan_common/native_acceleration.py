@@ -3568,6 +3568,56 @@ def windows_drive_path_is_qualified(value: Any) -> bool | None:
         return None
 
 
+def zeia_archive_inventory(
+    infos: Any,
+    max_entry_count: Any,
+    max_total_uncompressed_bytes: Any,
+    max_member_uncompressed_bytes: Any,
+    max_compression_ratio: Any,
+) -> tuple[list[tuple[Any, str]], int] | None:
+    """Validate ASCII ZIP metadata in Rust, otherwise request the Python path."""
+    if (
+        not enabled()
+        or type(infos) is not tuple
+        or type(max_entry_count) is not int
+        or type(max_total_uncompressed_bytes) is not int
+        or (
+            max_member_uncompressed_bytes is not None
+            and type(max_member_uncompressed_bytes) is not int
+        )
+        or (
+            max_compression_ratio is not None
+            and type(max_compression_ratio) not in (int, float)
+        )
+    ):
+        return None
+    try:
+        result = _native.zeia_archive_inventory(
+            infos,
+            max_entry_count,
+            max_total_uncompressed_bytes,
+            max_member_uncompressed_bytes,
+            max_compression_ratio,
+        )
+        if (
+            type(result) is not tuple
+            or len(result) != 2
+            or type(result[0]) is not list
+            or type(result[1]) is not int
+        ):
+            return None
+        if any(
+            type(member) is not tuple
+            or len(member) != 2
+            or type(member[1]) is not str
+            for member in result[0]
+        ):
+            return None
+        return result
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
 def ascii_safe_component(value: Any, lowercase: Any) -> str | None:
     """Sanitize a trimmed ASCII identifier/filename component, or request fallback."""
     if (
