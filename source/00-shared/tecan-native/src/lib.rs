@@ -7552,6 +7552,32 @@ fn path_suffixes_with_fallback(paths: Vec<String>) -> Option<(Vec<String>, bool)
     }
     Some((suffixes, needs_pathlib_fallback))
 }
+#[pyfunction]
+fn zeia_probe_member_indexes(
+    suffixes: Vec<String>,
+    directories: Vec<bool>,
+) -> Option<(Vec<usize>, Vec<usize>)> {
+    if suffixes.len() != directories.len() {
+        return None;
+    }
+    let mut xml_indexes = Vec::new();
+    let mut worklist_indexes = Vec::new();
+    for (index, (suffix, is_directory)) in suffixes.iter().zip(directories).enumerate() {
+        if is_directory {
+            continue;
+        }
+        if matches!(
+            suffix.as_str(),
+            ".xscr" | ".xcmp" | ".xwsp" | ".xlqc" | ".xlcp" | ".xsit" | ".xcon" | ".xml" | ".twl"
+        ) {
+            xml_indexes.push(index);
+        }
+        if matches!(suffix.as_str(), ".gwl" | ".twl") {
+            worklist_indexes.push(index);
+        }
+    }
+    Some((xml_indexes, worklist_indexes))
+}
 fn normalize_zeia_member_name_ascii(value: &str) -> Option<String> {
     if !value.is_ascii() || value.contains('\0') {
         return None;
@@ -7611,6 +7637,7 @@ fn zeia_archive_inventory<'py>(
             return Ok(None);
         }
         let filename = filename.extract::<String>()?;
+        let is_dir = filename.ends_with('/');
         let Some(name) = normalize_zeia_member_name_ascii(&filename) else {
             return Ok(None);
         };
@@ -7649,7 +7676,7 @@ fn zeia_archive_inventory<'py>(
             }
         }
         total_uncompressed_bytes += uncompressed_size;
-        members.push((info, name));
+        members.push((info, name, is_dir));
     }
     if total_uncompressed_bytes as i128 > max_total_uncompressed_bytes as i128 {
         return Ok(None);
@@ -7659,9 +7686,16 @@ fn zeia_archive_inventory<'py>(
     };
 
     let output_members = PyList::empty(py);
-    for (info, name) in members {
-        let pair = PyTuple::new(py, [info.into_any(), PyString::new(py, &name).into_any()])?;
-        output_members.append(pair)?;
+    for (info, name, is_dir) in members {
+        let member = PyTuple::new(
+            py,
+            [
+                info.into_any(),
+                PyString::new(py, &name).into_any(),
+                PyBool::new(py, is_dir).as_any().clone(),
+            ],
+        )?;
+        output_members.append(member)?;
     }
     let result = PyTuple::new(
         py,
@@ -8825,6 +8859,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(extension_counts, module)?)?;
     module.add_function(wrap_pyfunction!(path_suffixes, module)?)?;
     module.add_function(wrap_pyfunction!(path_suffixes_with_fallback, module)?)?;
+    module.add_function(wrap_pyfunction!(zeia_probe_member_indexes, module)?)?;
     module.add_function(wrap_pyfunction!(zeia_archive_inventory, module)?)?;
     module.add_function(wrap_pyfunction!(worklist_parse_contract_tip_mask, module)?)?;
     module.add_function(wrap_pyfunction!(worklist_execution_contract, module)?)?;

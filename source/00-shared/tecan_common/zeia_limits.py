@@ -59,6 +59,7 @@ class ZeiaArchiveMember:
 
     info: zipfile.ZipInfo
     name: str
+    is_dir: bool
 
 
 @dataclass(frozen=True)
@@ -145,8 +146,12 @@ def build_zeia_archive_inventory(
         native_members, total_uncompressed_bytes, names_unchanged = native_inventory
         return ZeiaArchiveInventory(
             tuple(
-                ZeiaArchiveMember(info=info, name=name)
-                for info, name in native_members
+                ZeiaArchiveMember(
+                    info=info,
+                    name=name,
+                    is_dir=is_dir,
+                )
+                for info, name, is_dir in native_members
             ),
             total_uncompressed_bytes,
             names_unchanged,
@@ -219,7 +224,13 @@ def build_zeia_archive_inventory(
                 normalized_name=name,
             )
         total_uncompressed += uncompressed_size
-        members.append(ZeiaArchiveMember(info=info, name=name))
+        members.append(
+            ZeiaArchiveMember(
+                info=info,
+                name=name,
+                is_dir=info.filename.endswith("/"),
+            )
+        )
 
     if total_uncompressed > max_total_uncompressed_bytes:
         raise ZeiaArchiveValidationError(

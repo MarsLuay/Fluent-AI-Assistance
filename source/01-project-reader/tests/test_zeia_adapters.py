@@ -143,6 +143,19 @@ class TestEligibleMemberCounts(unittest.TestCase):
                 {"scripts": 2, "assets": 1},
             )
 
+    def test_probe_candidate_indexes_match_archive_order(self) -> None:
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "zeia_probe_member_indexes"
+        ):
+            self.skipTest("optional Rust ZEIA probe selector is not built")
+        suffixes = [".xscr", ".gwl", ".twl", ".xml", ".xcmp", ".txt"]
+        directories = [False, False, True, False, False, False]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            actual = native_acceleration.zeia_probe_member_indexes(
+                suffixes, directories
+            )
+        self.assertEqual(actual, ([0, 3, 4], [1]))
+
     def test_batched_path_suffixes_match_pathlib_for_edge_names(self) -> None:
         paths = [
             "Assets/main.XSCR",

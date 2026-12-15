@@ -46,6 +46,9 @@ from tecan_common.native_acceleration import (
     zeia_object_kind_from_suffix as _native_zeia_object_kind_from_suffix,
 )
 from tecan_common.native_acceleration import (
+    zeia_probe_member_indexes as _native_zeia_probe_member_indexes,
+)
+from tecan_common.native_acceleration import (
     zeia_xml_structural_flags as _native_zeia_xml_structural_flags,
 )
 from tecan_common.performance import (
@@ -500,7 +503,7 @@ def ingest_zeia(
                 member.name
                 for member_index, member in enumerate(inventory.members)
                 for info in (member.info,)
-                if not info.is_dir()
+                if not member.is_dir
                 and info.file_size > MAX_XML_BYTES
                 and normalized_suffixes[member_index]
                 in {".xscr", *XML_OBJECT_EXTS}
@@ -517,7 +520,7 @@ def ingest_zeia(
             )
             for member_index, member in enumerate(inventory.members):
                 info = member.info
-                if info.is_dir():
+                if member.is_dir:
                     continue
                 entry = member.name
                 suffix = normalized_suffixes[member_index]
@@ -788,13 +791,32 @@ def _build_probe(
     zf: zipfile.ZipFile, inventory: ZeiaArchiveInventory, suffixes: list[str]
 ) -> ArchiveProbe:
     entries = inventory.names
+    native_candidates = _native_zeia_probe_member_indexes(
+        suffixes, [member.is_dir for member in inventory.members]
+    )
+    if native_candidates is None:
+        paired_members = zip(inventory.members, suffixes, strict=True)
+        xml_indexes = (
+            index
+            for index, (member, suffix) in enumerate(paired_members)
+            if not member.is_dir
+            and suffix
+            in {
+                ".xscr", ".xcmp", ".xwsp", ".xlqc", ".xlcp", ".xsit", ".xcon", ".xml", ".twl"
+            }
+        )
+        paired_members = zip(inventory.members, suffixes, strict=True)
+        worklist_indexes = (
+            index
+            for index, (member, suffix) in enumerate(paired_members)
+            if not member.is_dir and suffix in {".gwl", ".twl"}
+        )
+    else:
+        xml_indexes, worklist_indexes = native_candidates
     samples: list[tuple[str, str]] = []
-    for member_index, member in enumerate(inventory.members):
+    for member_index in xml_indexes:
+        member = inventory.members[member_index]
         info = member.info
-        if info.is_dir() or suffixes[member_index] not in {
-            ".xscr", ".xcmp", ".xwsp", ".xlqc", ".xlcp", ".xsit", ".xcon", ".xml", ".twl"
-        }:
-            continue
         if len(samples) >= 32:
             break
         try:
@@ -851,11 +873,10 @@ def _build_probe(
     has_worklist_structure = False
     has_task_input_structure = False
     worklist_samples = 0
-    for member_index, member in enumerate(inventory.members):
+    for member_index in worklist_indexes:
+        member = inventory.members[member_index]
         info = member.info
         suffix = suffixes[member_index]
-        if info.is_dir() or suffix not in {".gwl", ".twl"}:
-            continue
         if worklist_samples >= 32:
             break
         worklist_samples += 1

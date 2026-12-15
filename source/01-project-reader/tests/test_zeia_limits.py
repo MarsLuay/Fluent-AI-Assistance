@@ -33,6 +33,16 @@ class ZeiaMemberPathTests(unittest.TestCase):
         self.assertFalse(fallback.names_unchanged)
         self.assertEqual(normalized.names, fallback.names)
 
+    def test_inventory_caches_directory_flags(self) -> None:
+        payload = BytesIO()
+        with zipfile.ZipFile(payload, "w") as archive:
+            archive.writestr("folder/", b"")
+            archive.writestr("script.xscr", b"")
+        payload.seek(0)
+        with zipfile.ZipFile(payload) as archive:
+            inventory = zeia_limits.build_zeia_archive_inventory(archive)
+        self.assertEqual([member.is_dir for member in inventory.members], [True, False])
+
     def test_native_drive_qualifier_matches_python_regex_edges(self) -> None:
         values = [
             "C:",

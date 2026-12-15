@@ -3598,7 +3598,7 @@ def zeia_archive_inventory(
     max_total_uncompressed_bytes: Any,
     max_member_uncompressed_bytes: Any,
     max_compression_ratio: Any,
-) -> tuple[list[tuple[Any, str]], int, bool] | None:
+) -> tuple[list[tuple[Any, str, bool]], int, bool] | None:
     """Validate ASCII ZIP metadata in Rust, otherwise request the Python path."""
     if (
         not enabled()
@@ -3633,9 +3633,42 @@ def zeia_archive_inventory(
             return None
         if any(
             type(member) is not tuple
-            or len(member) != 2
+            or len(member) != 3
             or type(member[1]) is not str
+            or type(member[2]) is not bool
             for member in result[0]
+        ):
+            return None
+        return result
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def zeia_probe_member_indexes(
+    suffixes: Any, directories: Any
+) -> tuple[list[int], list[int]] | None:
+    if (
+        not enabled()
+        or type(suffixes) not in (list, tuple)
+        or type(directories) not in (list, tuple)
+        or len(suffixes) != len(directories)
+        or not all(type(suffix) is str for suffix in suffixes)
+        or not all(type(is_directory) is bool for is_directory in directories)
+    ):
+        return None
+    try:
+        result = _native.zeia_probe_member_indexes(
+            list(suffixes), list(directories)
+        )
+        if (
+            type(result) is not tuple
+            or len(result) != 2
+            or any(type(indexes) is not list for indexes in result)
+            or any(
+                type(index) is not int or not 0 <= index < len(suffixes)
+                for indexes in result
+                for index in indexes
+            )
         ):
             return None
         return result
