@@ -256,6 +256,59 @@ class ScriptTests(unittest.TestCase):
             actual[0]["fields"], {"Name": "first | second", "LineNumber": "1"}
         )
 
+    def test_command_classifications_are_batched_and_match_fallback(self) -> None:
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "command_classifications"
+        ):
+            self.skipTest("optional Rust command classifier is not built")
+        root = script.parse_xml_text(
+            '<Root>'
+            '<Object Type="LihaWashScriptCommand" />'
+            '<Object Type="Synthetic.TouchToolsWidget" />'
+            '<Object Type="Synthetic.Mca384Action" />'
+            '<Object Type="Synthetic.Mca96Action" />'
+            '<Object Type="Synthetic.WorklistCommand" />'
+            '<Object Type="Synthetic.VariableCommand" />'
+            '<Object Type="Synthetic.ConditionalGroup" />'
+            '<Object Type="Synthetic.DelayCommand" />'
+            '<Object Type="Synthetic.SubroutineCall" />'
+            '<Object Type="Synthetic.ExecuteApplication" />'
+            '<Object Type="Synthetic.SmartCommands" />'
+            '<Object Type="System.Value" />'
+            '<Object Type="Synthetic.UnknownCommand" />'
+            '<Object Type="LihaWashScriptCommand" />'
+            "</Root>"
+        )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+            expected = script._commands(root)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "command_classifications",
+            wraps=native_acceleration.command_classifications,
+        ) as native_call:
+            actual = script._commands(root)
+            native_call.assert_called_once()
+        self.assertEqual(actual, expected)
+        self.assertEqual(
+            [command["family"] for command in actual],
+            [
+                "LiHa/FCA",
+                "TouchTools/RUP",
+                "MCA384",
+                "MCA96",
+                "Worklist",
+                "Variables",
+                "Control flow",
+                "User/script flow",
+                "Subroutine",
+                "External application",
+                "Smart command",
+                "Internal value",
+                "Other",
+                "LiHa/FCA",
+            ],
+        )
+
     def test_inspect_xscr_reads_from_path(self) -> None:
         with TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir) / "test.xscr"

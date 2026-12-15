@@ -8,6 +8,9 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from tecan_common import native_acceleration
+from tecan_common.command_registry import (
+    registry_command_family as _registry_command_family,
+)
 from tecan_common.xml_compat import ET
 from tecan_common.xml_helpers import (
     all_text_values,
@@ -234,37 +237,51 @@ def _set_variables(root: ET.Element) -> list[dict[str, str]]:
     ]
 
 
+def _command_classifications(
+    type_names: list[str],
+) -> dict[str, tuple[str, str]]:
+    unique_type_names = list(dict.fromkeys(type_names))
+    if not unique_type_names:
+        return {}
+    registry_families = [
+        _registry_command_family(type_name) for type_name in unique_type_names
+    ]
+    native = native_acceleration.command_classifications(
+        unique_type_names, registry_families
+    )
+    if native is not None:
+        return dict(zip(unique_type_names, native, strict=True))
+    return {
+        type_name: (command_short_name(type_name), command_family(type_name))
+        for type_name in unique_type_names
+    }
+
+
 def _commands(root: ET.Element) -> list[dict[str, Any]]:
     native_records = native_acceleration.xscr_command_records(
         root, INTERESTING_FIELDS, ET.Element
     )
-    if native_records is not None:
-        commands: list[dict[str, Any]] = []
-        for type_name, fields in native_records:
-            commands.append(
-                {
-                    "index": len(commands) + 1,
-                    "type": command_short_name(type_name),
-                    "raw_type": type_name,
-                    "family": command_family(type_name),
-                    "line": fields.get("LineNumber", ""),
-                    "name": fields.get("Name", ""),
-                    "fields": fields,
-                }
-            )
-        return commands
+    if native_records is None:
+        records = [
+            (el.attrib["Type"], _interesting_fields(el))
+            for el in elements_by_name(root, {"Object"})
+            if "Type" in el.attrib
+        ]
+    else:
+        records = native_records
+
+    classifications = _command_classifications(
+        [type_name for type_name, _fields in records]
+    )
     commands: list[dict[str, Any]] = []
-    for el in elements_by_name(root, {"Object"}):
-        if "Type" not in el.attrib:
-            continue
-        type_name = el.attrib["Type"]
-        fields = _interesting_fields(el)
+    for type_name, fields in records:
+        short_name, family = classifications[type_name]
         commands.append(
             {
                 "index": len(commands) + 1,
-                "type": command_short_name(type_name),
+                "type": short_name,
                 "raw_type": type_name,
-                "family": command_family(type_name),
+                "family": family,
                 "line": fields.get("LineNumber", ""),
                 "name": fields.get("Name", ""),
                 "fields": fields,

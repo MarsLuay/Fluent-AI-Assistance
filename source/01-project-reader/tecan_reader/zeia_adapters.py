@@ -34,6 +34,9 @@ from tecan_common.native_acceleration import (
     has_visionx_namespace as _native_has_visionx_namespace,
 )
 from tecan_common.native_acceleration import (
+    path_suffixes as _native_path_suffixes,
+)
+from tecan_common.native_acceleration import (
     xml_regex_first_value as _native_xml_regex_first_value,
 )
 from tecan_common.native_acceleration import (
@@ -285,7 +288,8 @@ def probe_zeia(
                 max_member_uncompressed_bytes=max_member_uncompressed_bytes,
                 max_compression_ratio=max_compression_ratio,
             )
-            archive = _build_probe(zf, inventory)
+            raw_suffixes, _normalized_suffixes = _archive_member_suffixes(inventory)
+            archive = _build_probe(zf, inventory, raw_suffixes)
     except ZeiaArchiveValidationError as exc:
         raise IngestionArchiveError(
             str(exc), _archive_validation_diagnostic(archive_path, exc)
@@ -478,8 +482,9 @@ def ingest_zeia(
                 max_member_uncompressed_bytes=max_member_uncompressed_bytes,
                 max_compression_ratio=max_compression_ratio,
             )
+            raw_suffixes, normalized_suffixes = _archive_member_suffixes(inventory)
             detection = _detection_from_probe(
-                _build_probe(zf, inventory), archive_path
+                _build_probe(zf, inventory, raw_suffixes), archive_path
             )
             if detection.status != "supported":
                 raise ZeiaFormatError(detection)
@@ -489,15 +494,15 @@ def ingest_zeia(
                     DetectionResult("unsupported", detection.entries, (), ("no adapter selected",))
                 )
             eligible_member_counts = _eligible_member_counts(
-                inventory.names
+                inventory.names, suffixes=normalized_suffixes
             )
             oversized_members = [
                 member.name
-                for member in inventory.members
+                for member_index, member in enumerate(inventory.members)
                 for info in (member.info,)
                 if not info.is_dir()
                 and info.file_size > MAX_XML_BYTES
-                and _casefold_path_text(Path(member.name).suffix)
+                and normalized_suffixes[member_index]
                 in {".xscr", *XML_OBJECT_EXTS}
                 and not _is_known_irrelevant_metadata(member.name)
             ]
@@ -510,12 +515,12 @@ def ingest_zeia(
                 "zeia.member_inspection_and_normalization",
                 archive_member_count=len(inventory.members),
             )
-            for member in inventory.members:
+            for member_index, member in enumerate(inventory.members):
                 info = member.info
                 if info.is_dir():
                     continue
                 entry = member.name
-                suffix = _casefold_path_text(Path(entry).suffix)
+                suffix = normalized_suffixes[member_index]
                 if suffix == ".xscr":
                     if script_limit is not None and len(scripts) >= script_limit:
                         continue
@@ -751,14 +756,42 @@ def inspect_canonical_archive(path: str | Path, **kwargs: Any) -> InspectionRepo
     return InspectionReport(ingest_zeia(path, **kwargs))
 
 
+def _archive_path_suffixes(paths: list[str]) -> list[str]:
+    native_suffixes = _native_path_suffixes(paths)
+    if native_suffixes is None:
+        return [Path(path).suffix.casefold() for path in paths]
+
+    suffixes: list[str] = []
+    for path, native_suffix in zip(paths, native_suffixes, strict=True):
+        filename = path.rsplit("/", 1)[-1]
+        if filename.startswith("..") or filename.endswith("."):
+            suffixes.append(Path(path).suffix.casefold())
+        else:
+            suffixes.append("" if native_suffix == "<none>" else native_suffix)
+    return suffixes
+
+
+def _archive_member_suffixes(
+    inventory: ZeiaArchiveInventory,
+) -> tuple[list[str], list[str]]:
+    raw_paths = [member.info.filename for member in inventory.members]
+    raw_suffixes = _archive_path_suffixes(raw_paths)
+    if all(
+        member.info.filename == member.name for member in inventory.members
+    ):
+        return raw_suffixes, raw_suffixes
+    normalized_paths = [member.name for member in inventory.members]
+    return raw_suffixes, _archive_path_suffixes(normalized_paths)
+
+
 def _build_probe(
-    zf: zipfile.ZipFile, inventory: ZeiaArchiveInventory
+    zf: zipfile.ZipFile, inventory: ZeiaArchiveInventory, suffixes: list[str]
 ) -> ArchiveProbe:
     entries = inventory.names
     samples: list[tuple[str, str]] = []
-    for member in inventory.members:
+    for member_index, member in enumerate(inventory.members):
         info = member.info
-        if info.is_dir() or _casefold_path_text(Path(info.filename).suffix) not in {
+        if info.is_dir() or suffixes[member_index] not in {
             ".xscr", ".xcmp", ".xwsp", ".xlqc", ".xlcp", ".xsit", ".xcon", ".xml", ".twl"
         }:
             continue
@@ -818,14 +851,15 @@ def _build_probe(
     has_worklist_structure = False
     has_task_input_structure = False
     worklist_samples = 0
-    for member in inventory.members:
+    for member_index, member in enumerate(inventory.members):
         info = member.info
-        if info.is_dir() or _casefold_path_text(Path(info.filename).suffix) not in {".gwl", ".twl"}:
+        suffix = suffixes[member_index]
+        if info.is_dir() or suffix not in {".gwl", ".twl"}:
             continue
         if worklist_samples >= 32:
             break
         worklist_samples += 1
-        if _casefold_path_text(Path(info.filename).suffix) == ".twl":
+        if suffix == ".twl":
             has_task_input_structure = True
             continue
         try:
@@ -1095,11 +1129,17 @@ def _casefold_path_text(value: str) -> str:
     return value.casefold()
 
 
-def _eligible_member_counts(entries: list[str] | tuple[str, ...]) -> dict[str, int]:
-    if type(entries) in (list, tuple) and all(
+def _eligible_member_counts(
+    entries: list[str] | tuple[str, ...],
+    *,
+    suffixes: list[str] | None = None,
+) -> dict[str, int]:
+    if suffixes is None and type(entries) in (list, tuple) and all(
         type(entry) is str or type(entry) is _PATH_TYPE for entry in entries
     ):
-        suffixes = [_casefold_path_text(Path(entry).suffix) for entry in entries]
+        suffixes = _archive_path_suffixes([str(entry) for entry in entries])
+
+    if suffixes is not None:
         native = _native_count_string_groups(
             suffixes,
             {
@@ -1111,6 +1151,13 @@ def _eligible_member_counts(entries: list[str] | tuple[str, ...]) -> dict[str, i
         )
         if native is not None:
             return native
+        return {
+            "scripts": sum(suffix == ".xscr" for suffix in suffixes),
+            "objects": sum(suffix in XML_OBJECT_EXTS | ASSET_EXTS for suffix in suffixes),
+            "worklists": sum(suffix == ".gwl" for suffix in suffixes),
+            "task_inputs": sum(suffix in TASK_INPUT_EXTS for suffix in suffixes),
+        }
+
     return {
         "scripts": sum(
             1 for entry in entries if _casefold_path_text(Path(entry).suffix) == ".xscr"

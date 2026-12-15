@@ -7001,6 +7001,79 @@ fn command_short_name(type_name: &str) -> Option<String> {
         Some(short.to_owned())
     }
 }
+fn fallback_command_family_ascii(type_name: &str) -> String {
+    let lowered = type_name.to_ascii_lowercase();
+    if lowered.contains("touchtools") || lowered.contains(".rup.") {
+        "TouchTools/RUP"
+    } else if lowered.contains("liha") || lowered.contains("fca") {
+        "LiHa/FCA"
+    } else if lowered.contains("mca384") {
+        "MCA384"
+    } else if lowered.contains("mca96") || lowered.contains(".mca.") {
+        "MCA96"
+    } else if lowered.contains("rga") || lowered.contains("cga") || lowered.contains("gripper") {
+        "RGA/CGA"
+    } else if lowered.contains("worklist") {
+        "Worklist"
+    } else if lowered.contains("worktable")
+        || lowered.contains("addlabware")
+        || lowered.contains("removelabware")
+    {
+        "Worktable"
+    } else if lowered.contains("variable") {
+        "Variables"
+    } else if lowered.contains("loopgroup")
+        || lowered.contains("conditionalgroup")
+        || lowered.contains("alternategroup")
+        || lowered.contains("scriptgroup")
+    {
+        "Control flow"
+    } else if lowered.contains("commentstatement")
+        || lowered.contains("userprompt")
+        || lowered.contains("delay")
+        || lowered.contains("waitstatement")
+        || lowered.contains("timer")
+        || lowered.contains("leavestatement")
+    {
+        "User/script flow"
+    } else if lowered.contains("subroutine") {
+        "Subroutine"
+    } else if lowered.contains("applicationdriver")
+        || lowered.contains("executeapplication")
+        || lowered.contains("executevbscript")
+    {
+        "External application"
+    } else if lowered.contains("smartcommands") {
+        "Smart command"
+    } else if lowered.starts_with("system.") {
+        "Internal value"
+    } else {
+        "Other"
+    }
+    .to_owned()
+}
+
+#[pyfunction]
+fn command_classifications(
+    type_names: Vec<String>,
+    registry_families: Vec<Option<String>>,
+) -> Option<Vec<(String, String)>> {
+    if type_names.len() != registry_families.len() {
+        return None;
+    }
+    let mut classifications = Vec::with_capacity(type_names.len());
+    for (type_name, registry_family) in type_names.into_iter().zip(registry_families) {
+        if !type_name.is_ascii() {
+            return None;
+        }
+        let short_name = command_short_name(&type_name)?;
+        let family = registry_family
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| fallback_command_family_ascii(&type_name));
+        classifications.push((short_name, family));
+    }
+    Some(classifications)
+}
 
 #[pyfunction]
 fn entry_object_guid(source_name: &str) -> String {
@@ -8709,6 +8782,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module
     )?)?;
     module.add_function(wrap_pyfunction!(command_short_name, module)?)?;
+    module.add_function(wrap_pyfunction!(command_classifications, module)?)?;
     module.add_function(wrap_pyfunction!(entry_object_guid, module)?)?;
     module.add_function(wrap_pyfunction!(asset_reference_candidates, module)?)?;
     module.add_function(wrap_pyfunction!(asset_reference_names, module)?)?;

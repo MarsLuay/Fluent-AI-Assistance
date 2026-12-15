@@ -4262,6 +4262,41 @@ def command_short_name(type_name: Any) -> str | None:
         return None
 
 
+def command_classifications(
+    type_names: Any, registry_families: Any
+) -> list[tuple[str, str]] | None:
+    """Classify distinct ASCII script command names in one Rust call."""
+    if (
+        not enabled()
+        or type(type_names) is not list
+        or not all(type(name) is str for name in type_names)
+        or type(registry_families) is not list
+        or len(type_names) != len(registry_families)
+        or any(
+            family is not None and type(family) is not str
+            for family in registry_families
+        )
+    ):
+        return None
+    try:
+        result = _native.command_classifications(type_names, registry_families)
+        if (
+            type(result) is list
+            and len(result) == len(type_names)
+            and all(
+                type(row) is tuple
+                and len(row) == 2
+                and type(row[0]) is str
+                and type(row[1]) is str
+                for row in result
+            )
+        ):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
 def command_short_name_required(type_name: Any) -> str | None:
     """Shorten supported exact ASCII command names in Rust, retaining fallback."""
     if type(type_name) is not str or not type_name.isascii():

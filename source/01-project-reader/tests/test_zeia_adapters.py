@@ -118,17 +118,11 @@ class TestEligibleMemberCounts(unittest.TestCase):
             expected = zeia_adapters_module._eligible_member_counts(entries)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             zeia_adapters_module,
-            "_native_ascii_casefold_trim",
-            wraps=native_acceleration.ascii_casefold_trim,
-        ) as casefold_call:
-            with patch.object(
-                zeia_adapters_module,
-                "_native_count_string_groups",
-                wraps=native_acceleration.count_string_groups,
-            ) as native_call:
-                actual = zeia_adapters_module._eligible_member_counts(entries)
-                native_call.assert_called_once()
-            self.assertEqual(casefold_call.call_count, len(entries) - 1)
+            "_native_count_string_groups",
+            wraps=native_acceleration.count_string_groups,
+        ) as native_call:
+            actual = zeia_adapters_module._eligible_member_counts(entries)
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual,
@@ -137,7 +131,7 @@ class TestEligibleMemberCounts(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             with patch.object(
                 zeia_adapters_module,
-                "_native_ascii_casefold_trim",
+                "_native_count_string_groups",
                 return_value=None,
             ):
                 self.assertEqual(zeia_adapters_module._eligible_member_counts(entries), expected)
