@@ -13,6 +13,8 @@ from typing import Any
 from tecan_common.native_acceleration import (
     ascii_lower as _native_ascii_lower,
     ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
+    registry_lookup_keys as _native_registry_lookup_keys,
+    registry_template_values as _native_registry_template_values,
 )
 
 REGISTRY_VERSION = "tecan.command_registry.v2"
@@ -173,8 +175,13 @@ def registry_manual_step(command_name: Any, fields: dict[str, Any] | None = None
 
 def lookup_keys(value: Any) -> list[str]:
     text = str(value or "").strip()
+    return list(_lookup_keys_for_text(text))
+
+
+@lru_cache(maxsize=4096)
+def _lookup_keys_for_text(text: str) -> tuple[str, ...]:
     if not text:
-        return []
+        return ()
     local = text.rsplit(".", 1)[-1].strip()
     candidates = {
         text,
@@ -184,12 +191,19 @@ def lookup_keys(value: Any) -> list[str]:
         re.sub(r"DataV\d+$", "", local),
         re.sub(r"DataV\d+$", "Command", local),
     }
-    return [_normalize_key(candidate) for candidate in candidates if candidate]
+    native = _native_registry_lookup_keys(candidates)
+    if native is not None:
+        return tuple(native)
+    return tuple(_normalize_key(candidate) for candidate in candidates if candidate)
 
 
 def _template_values(entry: dict[str, Any], fields: dict[str, Any]) -> dict[str, str]:
     values: dict[str, str] = {}
     aliases = entry.get("field_aliases") or {}
+    native = _native_registry_template_values(fields, aliases)
+    if native is not None:
+        return native
+
     if isinstance(aliases, dict):
         for canonical, names in aliases.items():
             if isinstance(names, list):
