@@ -309,6 +309,15 @@ class ScriptTests(unittest.TestCase):
             ],
         )
 
+    def test_inspection_reuses_variable_definition_scan(self) -> None:
+        with patch.object(
+            script,
+            "_variable_definition_elements",
+            wraps=script._variable_definition_elements,
+        ) as native_call:
+            inspect_xscr_text(SAMPLE_XSCR, source_name="Scripts/example.xscr")
+        native_call.assert_called_once()
+
     def test_inspect_xscr_reads_from_path(self) -> None:
         with TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir) / "test.xscr"

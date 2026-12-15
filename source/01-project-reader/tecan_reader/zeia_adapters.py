@@ -761,14 +761,16 @@ def _archive_path_suffixes(paths: list[str]) -> list[str]:
     if native_suffixes is None:
         return [Path(path).suffix.casefold() for path in paths]
 
-    suffixes: list[str] = []
-    for path, native_suffix in zip(paths, native_suffixes, strict=True):
+    def requires_pathlib(path: str) -> bool:
         filename = path.rsplit("/", 1)[-1]
-        if filename.startswith("..") or filename.endswith("."):
-            suffixes.append(Path(path).suffix.casefold())
-        else:
-            suffixes.append("" if native_suffix == "<none>" else native_suffix)
-    return suffixes
+        return filename.startswith("..") or filename.endswith(".")
+
+    if not any(requires_pathlib(path) for path in paths):
+        return native_suffixes
+    return [
+        Path(path).suffix.casefold() if requires_pathlib(path) else suffix
+        for path, suffix in zip(paths, native_suffixes, strict=True)
+    ]
 
 
 def _archive_member_suffixes(

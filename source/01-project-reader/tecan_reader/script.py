@@ -105,7 +105,8 @@ def inspect_xscr_text(
         base_worktable_guid = first_texts.get("BaseWorktableGuid", "")
     script_version = _script_version(root)
     references = _references(root)
-    variables = _variable_declarations(root)
+    variable_elements = _variable_definition_elements(root)
+    variables = _variable_declarations(root, variable_elements)
     prompts = _query_prompts(root)
     set_variables = _set_variables(root)
     commands = _commands(root)
@@ -114,7 +115,7 @@ def inspect_xscr_text(
     dependencies = _dependencies(root)
     comments = _comments(root)
     script_guid = _entry_object_guid(source_name)
-    startup_variables = _startup_variables(root)
+    startup_variables = _startup_variables(root, variable_elements)
     operator_prompts = _operator_prompts(root)
 
     return {
@@ -187,9 +188,13 @@ def _variable_definition_elements(root: ET.Element) -> list[ET.Element]:
     return elements
 
 
-def _variable_declarations(root: ET.Element) -> list[dict[str, str]]:
+def _variable_declarations(
+    root: ET.Element, variable_elements: list[ET.Element] | None = None
+) -> list[dict[str, str]]:
+    if variable_elements is None:
+        variable_elements = _variable_definition_elements(root)
     candidates: list[tuple[ET.Element, str, str, str]] = []
-    for el in _variable_definition_elements(root):
+    for el in variable_elements:
         name = child_text(el, "Name")
         variable_type = child_text(el, "TypeName")
         scope = child_text(el, "Scope")
@@ -427,9 +432,13 @@ def _casefold_equals(value: str, expected: str) -> bool:
     return value.casefold() == expected
 
 
-def _startup_variables(root: ET.Element) -> list[dict[str, Any]]:
+def _startup_variables(
+    root: ET.Element, variable_elements: list[ET.Element] | None = None
+) -> list[dict[str, Any]]:
+    if variable_elements is None:
+        variable_elements = _variable_definition_elements(root)
     variables: list[dict[str, Any]] = []
-    for element in _variable_definition_elements(root):
+    for element in variable_elements:
         name = child_text(element, "Name")
         if not name:
             continue

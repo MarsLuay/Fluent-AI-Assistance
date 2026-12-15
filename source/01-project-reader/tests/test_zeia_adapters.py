@@ -143,6 +143,21 @@ class TestEligibleMemberCounts(unittest.TestCase):
                 {"scripts": 2, "assets": 1},
             )
 
+    def test_eligible_member_counts_preserves_pathlib_edge_suffixes(self) -> None:
+        entries = [
+            "Assets/....jpg",
+            "Assets/image.jpg.",
+            "Scripts/.xscr",
+            "Scripts/..xscr",
+            "Scripts/trailing.",
+            "Assets/image.JPG",
+        ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+            expected = zeia_adapters_module._eligible_member_counts(entries)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            actual = zeia_adapters_module._eligible_member_counts(entries)
+        self.assertEqual(actual, expected)
+
     def test_subclass_inputs_keep_python_iteration_behavior(self) -> None:
         class EntryList(list):
             pass
