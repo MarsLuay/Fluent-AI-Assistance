@@ -87,8 +87,19 @@ def inspect_xscr_text(
     root: ET.Element | None = None,
 ) -> dict[str, Any]:
     root = root if root is not None else parse_xml_text(text)
-    object_name = first_text(root, "ObjectName")
-    checksum = first_text(root, "Checksum")
+    first_texts = native_acceleration.xml_first_nonempty_texts(root, ET.Element)
+    if first_texts is None:
+        object_name = first_text(root, "ObjectName")
+        checksum = first_text(root, "Checksum")
+        folder = first_text(root, "ObjectSubfolderPath")
+        base_worktable_name = first_text(root, "BaseWorktableName")
+        base_worktable_guid = first_text(root, "BaseWorktableGuid")
+    else:
+        object_name = first_texts.get("ObjectName", "")
+        checksum = first_texts.get("Checksum", "")
+        folder = first_texts.get("ObjectSubfolderPath", "")
+        base_worktable_name = first_texts.get("BaseWorktableName", "")
+        base_worktable_guid = first_texts.get("BaseWorktableGuid", "")
     script_version = _script_version(root)
     references = _references(root)
     variables = _variable_declarations(root)
@@ -111,13 +122,13 @@ def inspect_xscr_text(
         "guid": script_guid,
         "script_guid": script_guid,
         "guids": [script_guid] if script_guid else [],
-        "folder": first_text(root, "ObjectSubfolderPath"),
-        "object_path": first_text(root, "ObjectSubfolderPath"),
-        "object_subfolder_path": first_text(root, "ObjectSubfolderPath"),
+        "folder": folder,
+        "object_path": folder,
+        "object_subfolder_path": folder,
         "script_version": script_version,
         "checksum": checksum,
-        "base_worktable_name": first_text(root, "BaseWorktableName"),
-        "base_worktable_guid": first_text(root, "BaseWorktableGuid"),
+        "base_worktable_name": base_worktable_name,
+        "base_worktable_guid": base_worktable_guid,
         "references": references,
         "variables": variables,
         "startup_variables": startup_variables,
