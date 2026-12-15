@@ -2470,6 +2470,27 @@ def project_model_entry_path_required(record: Any) -> str | None:
     return result
 
 
+def normalize_project_record(
+    record: Any,
+    *,
+    kind: Any,
+    source_archive: Any,
+) -> dict[str, Any] | None:
+    """Normalize one JSON-like project record with native provenance handling."""
+    if (
+        not enabled()
+        or type(record) is not dict
+        or type(kind) is not str
+        or type(source_archive) is not str
+    ):
+        return None
+    try:
+        result = _native.normalize_project_record(record, kind, source_archive)
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+    return result if type(result) is dict else None
+
+
 def project_record_fingerprint(record: Any) -> tuple[str, ...] | None:
     """Normalize supported readiness identity fields using Python casefold semantics."""
     if not enabled() or type(record) is not dict:

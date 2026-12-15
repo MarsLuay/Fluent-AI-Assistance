@@ -435,6 +435,16 @@ def ingest_zeia(
     """Normalize one complete export through the selected adapter."""
 
     archive_path = Path(path).expanduser().resolve()
+    resolved_archive_path = str(archive_path)
+
+    def normalize_archive_record(record: Any, kind: str) -> dict[str, Any]:
+        return normalize_record(
+            record,
+            kind=kind,
+            source_archive=archive_path,
+            _resolved_source_archive=resolved_archive_path,
+        )
+
     if _archive is None and (not archive_path.exists() or not zipfile.is_zipfile(archive_path)):
         detection = probe_zeia(
             archive_path,
@@ -511,14 +521,13 @@ def ingest_zeia(
                         continue
                     try:
                         scripts.append(
-                            normalize_record(
+                            normalize_archive_record(
                                 _inspect_script_member(
                                     _read_member_data(zf, info),
                                     entry,
                                     size_bytes=info.file_size,
                                 ),
                                 kind="script",
-                                source_archive=archive_path,
                             )
                         )
                     except (OSError, zipfile.BadZipFile):
@@ -532,10 +541,9 @@ def ingest_zeia(
                     try:
                         data = _read_member_data(zf, info)
                         task_inputs.append(
-                            normalize_record(
+                            normalize_archive_record(
                                 inspect_twl_text(data.decode("utf-8-sig"), source_name=entry),
                                 kind="task_input",
-                                source_archive=archive_path,
                             )
                         )
                     except (OSError, zipfile.BadZipFile):
@@ -552,10 +560,9 @@ def ingest_zeia(
                             oversized_members.append(entry)
                         text = data.decode("utf-8-sig")
                         worklists.append(
-                            normalize_record(
+                            normalize_archive_record(
                                 inspect_gwl_lines(text.splitlines(), source_name=entry),
                                 kind="worklist",
-                                source_archive=archive_path,
                             )
                         )
                     except (OSError, zipfile.BadZipFile):
@@ -575,15 +582,15 @@ def ingest_zeia(
                             scheduler = inspect_scheduler_text(raw_text, source_name=entry)
                             for process in scheduler.get("scheduler_processes", []):
                                 scheduler_processes.append(
-                                    normalize_record(process, kind="scheduler_process", source_archive=archive_path)
+                                    normalize_archive_record(process, kind="scheduler_process")
                                 )
                             for task in scheduler.get("scheduler_tasks", []):
                                 scheduler_tasks.append(
-                                    normalize_record(task, kind="scheduler_task", source_archive=archive_path)
+                                    normalize_archive_record(task, kind="scheduler_task")
                                 )
                             if scheduler_processes or scheduler_tasks:
                                 continue
-                        record = normalize_record(
+                        record = normalize_archive_record(
                             _inspect_object_member(
                                 raw_data,
                                 entry,
@@ -591,7 +598,6 @@ def ingest_zeia(
                                 size_bytes=info.file_size,
                             ),
                             kind=_object_kind(suffix),
-                            source_archive=archive_path,
                         )
                         objects.append(record)
                         diagnostic = _object_subtype_diagnostic(record, entry, suffix)
@@ -616,7 +622,7 @@ def ingest_zeia(
                     if object_limit is not None and len(objects) >= object_limit:
                         continue
                     objects.append(
-                        normalize_record(
+                        normalize_archive_record(
                             {
                                 "kind": "asset",
                                 "source": entry,
@@ -634,7 +640,6 @@ def ingest_zeia(
                                 "source_metadata": {"asset_extension": suffix},
                             },
                             kind="asset",
-                            source_archive=archive_path,
                         )
                     )
             finish_performance_marker(

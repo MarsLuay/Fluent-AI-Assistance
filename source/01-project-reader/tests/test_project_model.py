@@ -521,6 +521,79 @@ class ProjectModelTests(unittest.TestCase):
             ["value"],
         )
 
+    def test_native_record_normalization_matches_python_contract(self) -> None:
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "normalize_project_record"
+        ):
+            self.skipTest("Rust project-record normalizer is not built")
+
+        shared_metadata = {"nested": ["preserved"]}
+        record = {
+            "source": r"Scripts\main.xscr",
+            "object_name": "Main",
+            "checksum": "abc",
+            "source_metadata": shared_metadata,
+            "other": shared_metadata,
+        }
+        source_archive = Path(tempfile.gettempdir()) / "input.zeia"
+        with patch.object(
+            project_model,
+            "_native_normalize_project_record",
+            return_value=None,
+        ):
+            expected = normalize_record(
+                record,
+                kind="script",
+                source_archive=source_archive,
+            )
+
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration._native,
+            "normalize_project_record",
+            wraps=native_acceleration._native.normalize_project_record,
+        ) as native_call:
+            actual = normalize_record(
+                record,
+                kind="script",
+                source_archive=source_archive,
+            )
+            native_call.assert_called_once()
+
+        self.assertEqual(actual, expected)
+        self.assertEqual(record["source"], r"Scripts\main.xscr")
+        self.assertEqual(actual["source"], "Scripts/main.xscr")
+        self.assertEqual(actual["provenance"]["source_archive"], str(source_archive.resolve()))
+        self.assertIsNot(actual["source_metadata"], actual["other"])
+        self.assertIsNot(actual["source_metadata"], shared_metadata)
+        self.assertEqual(actual["source_metadata"]["nested"], ["preserved"])
+
+    def test_native_normalizer_falls_back_for_python_coercions(self) -> None:
+        record = {
+            "source": "Scripts/main.xscr",
+            "type_id": 0,
+            "source_metadata": {"unknown": "retained"},
+        }
+        source_archive = str(Path(tempfile.gettempdir()) / "input.zeia")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            self.assertIsNone(
+                native_acceleration.normalize_project_record(
+                    record,
+                    kind="object",
+                    source_archive=source_archive,
+                )
+            )
+            normalized = normalize_record(
+                record,
+                kind="object",
+                source_archive=source_archive,
+            )
+        self.assertEqual(
+            normalized["provenance"]["original_identifiers"]["type_id"],
+            "0",
+        )
+        self.assertEqual(normalized["source_metadata"]["unknown"], "retained")
+
+
     def test_source_identifier_sorting_uses_native_unicode_sort(self) -> None:
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "sort_string_keys"

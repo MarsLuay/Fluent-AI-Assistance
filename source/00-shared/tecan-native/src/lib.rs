@@ -6298,6 +6298,49 @@ fn project_model_entry_path(py: Python<'_>, record: &Bound<'_, PyAny>) -> PyResu
     Ok(Some(String::new()))
 }
 
+#[pyfunction]
+fn normalize_project_record<'py>(
+    py: Python<'py>,
+    record: &Bound<'py, PyAny>,
+    kind: &str,
+    source_archive: &str,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !record.get_type().is(py.get_type::<PyDict>()) {
+        return Ok(None);
+    }
+    let copied = clone_json_value(py, record, &mut HashMap::new(), &mut HashSet::new(), 0)?;
+    let output = copied.cast::<PyDict>()?;
+    let output_any = output.clone().into_any();
+    let Some(entry) = project_model_entry_path(py, &output_any)? else {
+        return Ok(None);
+    };
+    let Some(identifiers) = project_model_identifiers(py, &output_any)? else {
+        return Ok(None);
+    };
+    let Some(sorted_identifiers) = sort_string_keys(py, &identifiers)? else {
+        return Ok(None);
+    };
+
+    let metadata = output.get_item("source_metadata")?;
+    let metadata = match metadata {
+        Some(value) if value.get_type().is(py.get_type::<PyDict>()) => {
+            clone_json_value(py, &value, &mut HashMap::new(), &mut HashSet::new(), 0)?
+        }
+        _ => PyDict::new(py).into_any(),
+    };
+    output.set_item("kind", kind)?;
+    output.set_item("source", &entry)?;
+    output.set_item("entry", &entry)?;
+    output.set_item("source_metadata", metadata)?;
+
+    let provenance = PyDict::new(py);
+    provenance.set_item("source_archive", source_archive)?;
+    provenance.set_item("entry_path", &entry)?;
+    provenance.set_item("original_identifiers", sorted_identifiers)?;
+    output.set_item("provenance", provenance)?;
+    Ok(Some(output.clone().into_any()))
+}
+
 fn project_record_casefold<'py>(
     py: Python<'py>,
     record: &Bound<'py, PyDict>,
@@ -8528,6 +8571,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(canonical_json_compact, module)?)?;
     module.add_function(wrap_pyfunction!(project_model_identifiers, module)?)?;
     module.add_function(wrap_pyfunction!(project_model_entry_path, module)?)?;
+    module.add_function(wrap_pyfunction!(normalize_project_record, module)?)?;
     module.add_function(wrap_pyfunction!(project_record_fingerprint, module)?)?;
     module.add_function(wrap_pyfunction!(readiness_candidate, module)?)?;
     module.add_function(wrap_pyfunction!(project_index_dedupe_indices, module)?)?;
