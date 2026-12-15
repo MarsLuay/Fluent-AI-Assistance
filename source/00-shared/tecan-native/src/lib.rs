@@ -7524,6 +7524,34 @@ fn path_suffixes(paths: Vec<String>) -> Option<Vec<String>> {
             .collect(),
     )
 }
+#[pyfunction]
+fn path_suffixes_with_fallback(paths: Vec<String>) -> Option<(Vec<String>, bool)> {
+    if paths.iter().any(|path| !path.is_ascii()) {
+        return None;
+    }
+    let mut suffixes = Vec::with_capacity(paths.len());
+    let mut needs_pathlib_fallback = false;
+    for path in paths {
+        let path_ref = Path::new(&path);
+        let filename = path
+            .rsplit('/')
+            .find(|component| !component.is_empty())
+            .unwrap_or("");
+        if filename.starts_with("..") || filename.ends_with('.') {
+            needs_pathlib_fallback = true;
+            suffixes.push(String::new());
+            continue;
+        }
+        let suffix = path_ref
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .filter(|extension| !extension.is_empty())
+            .map(|extension| format!(".{}", extension.to_ascii_lowercase()))
+            .unwrap_or_else(|| "<none>".to_string());
+        suffixes.push(suffix);
+    }
+    Some((suffixes, needs_pathlib_fallback))
+}
 fn normalize_zeia_member_name_ascii(value: &str) -> Option<String> {
     if !value.is_ascii() || value.contains('\0') {
         return None;
@@ -7573,6 +7601,7 @@ fn zeia_archive_inventory<'py>(
     let mut seen = HashMap::<String, String>::new();
     let mut members = Vec::with_capacity(info_count);
     let mut total_uncompressed_bytes = 0u128;
+    let mut names_unchanged = true;
     for info in infos.try_iter()? {
         let info = info?;
         let Ok(filename) = info.getattr("filename") else {
@@ -7585,6 +7614,7 @@ fn zeia_archive_inventory<'py>(
         let Some(name) = normalize_zeia_member_name_ascii(&filename) else {
             return Ok(None);
         };
+        names_unchanged &= filename == name;
         let duplicate_key = name.to_ascii_lowercase();
         if seen.contains_key(&duplicate_key) {
             return Ok(None);
@@ -7638,6 +7668,7 @@ fn zeia_archive_inventory<'py>(
         [
             output_members.into_any(),
             PyInt::new(py, total_uncompressed_bytes).into_any(),
+            PyBool::new(py, names_unchanged).as_any().clone(),
         ],
     )?;
     Ok(Some(result.into_any()))
@@ -8793,6 +8824,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(compact_list, module)?)?;
     module.add_function(wrap_pyfunction!(extension_counts, module)?)?;
     module.add_function(wrap_pyfunction!(path_suffixes, module)?)?;
+    module.add_function(wrap_pyfunction!(path_suffixes_with_fallback, module)?)?;
     module.add_function(wrap_pyfunction!(zeia_archive_inventory, module)?)?;
     module.add_function(wrap_pyfunction!(worklist_parse_contract_tip_mask, module)?)?;
     module.add_function(wrap_pyfunction!(worklist_execution_contract, module)?)?;

@@ -2817,6 +2817,30 @@ def path_suffixes_required(paths: Any) -> list[str] | None:
     return result
 
 
+def path_suffixes_with_fallback(paths: Any) -> tuple[list[str], bool] | None:
+    """Batch ASCII suffix extraction and request pathlib only for ambiguous names."""
+    if (
+        not enabled()
+        or type(paths) not in (list, tuple)
+        or not all(type(path) is str for path in paths)
+    ):
+        return None
+    try:
+        result = _native.path_suffixes_with_fallback(list(paths))
+        if (
+            type(result) is not tuple
+            or len(result) != 2
+            or type(result[0]) is not list
+            or len(result[0]) != len(paths)
+            or not all(type(suffix) is str for suffix in result[0])
+            or type(result[1]) is not bool
+        ):
+            return None
+        return result
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
 def extension_counts(suffixes: Any) -> dict[str, int] | None:
     """Count exact string suffixes natively and return them in sorted order."""
     if (
@@ -3574,7 +3598,7 @@ def zeia_archive_inventory(
     max_total_uncompressed_bytes: Any,
     max_member_uncompressed_bytes: Any,
     max_compression_ratio: Any,
-) -> tuple[list[tuple[Any, str]], int] | None:
+) -> tuple[list[tuple[Any, str]], int, bool] | None:
     """Validate ASCII ZIP metadata in Rust, otherwise request the Python path."""
     if (
         not enabled()
@@ -3601,9 +3625,10 @@ def zeia_archive_inventory(
         )
         if (
             type(result) is not tuple
-            or len(result) != 2
+            or len(result) != 3
             or type(result[0]) is not list
             or type(result[1]) is not int
+            or type(result[2]) is not bool
         ):
             return None
         if any(

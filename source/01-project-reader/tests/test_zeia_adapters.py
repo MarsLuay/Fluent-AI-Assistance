@@ -143,6 +143,20 @@ class TestEligibleMemberCounts(unittest.TestCase):
                 {"scripts": 2, "assets": 1},
             )
 
+    def test_batched_path_suffixes_match_pathlib_for_edge_names(self) -> None:
+        paths = [
+            "Assets/main.XSCR",
+            "Assets/....jpg",
+            "Assets/trailing.",
+            "Assets/folder/..",
+            "README",
+        ]
+        expected = [Path(path).suffix.casefold() for path in paths]
+        expected[-1] = "<none>"
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            actual = zeia_adapters_module._archive_path_suffixes(paths)
+        self.assertEqual(actual, expected)
+
     def test_eligible_member_counts_preserves_pathlib_edge_suffixes(self) -> None:
         entries = [
             "Assets/....jpg",

@@ -13,6 +13,26 @@ _DRIVE_QUALIFIER_PATTERN = re.compile(r"^[A-Za-z]:($|/)")
 
 
 class ZeiaMemberPathTests(unittest.TestCase):
+    def test_inventory_tracks_name_normalization(self) -> None:
+        def inventory_for(name: str, acceleration: str):
+            payload = BytesIO()
+            with zipfile.ZipFile(payload, "w") as archive:
+                archive.writestr(name, b"synthetic")
+            payload.seek(0)
+            with patch.dict(
+                os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": acceleration}
+            ), zipfile.ZipFile(payload) as archive:
+                return zeia_limits.build_zeia_archive_inventory(archive)
+
+        unchanged = inventory_for("plain.xscr", "0")
+        normalized = inventory_for(r"folder\child.xscr", "0")
+        fallback = inventory_for(r"folder\child.xscr", "1")
+
+        self.assertTrue(unchanged.names_unchanged)
+        self.assertFalse(normalized.names_unchanged)
+        self.assertFalse(fallback.names_unchanged)
+        self.assertEqual(normalized.names, fallback.names)
+
     def test_native_drive_qualifier_matches_python_regex_edges(self) -> None:
         values = [
             "C:",

@@ -67,6 +67,7 @@ class ZeiaArchiveInventory:
 
     members: tuple[ZeiaArchiveMember, ...]
     total_uncompressed_bytes: int
+    names_unchanged: bool = True
 
     @property
     def infos(self) -> tuple[zipfile.ZipInfo, ...]:
@@ -141,16 +142,18 @@ def build_zeia_archive_inventory(
         max_compression_ratio,
     )
     if native_inventory is not None:
-        native_members, total_uncompressed_bytes = native_inventory
+        native_members, total_uncompressed_bytes, names_unchanged = native_inventory
         return ZeiaArchiveInventory(
             tuple(
                 ZeiaArchiveMember(info=info, name=name)
                 for info, name in native_members
             ),
             total_uncompressed_bytes,
+            names_unchanged,
         )
 
     members: list[ZeiaArchiveMember] = []
+    names_unchanged = True
     seen: dict[str, str] = {}
     total_uncompressed = 0
     for info in infos:
@@ -165,6 +168,7 @@ def build_zeia_archive_inventory(
                 uncompressed_size=max(int(info.file_size), 0),
             ) from exc
 
+        names_unchanged &= info.filename == name
         duplicate_key = _casefold_member_name(name)
         previous = seen.get(duplicate_key)
         if previous is not None:
@@ -225,7 +229,7 @@ def build_zeia_archive_inventory(
             limit=max_total_uncompressed_bytes,
             uncompressed_size=total_uncompressed,
         )
-    return ZeiaArchiveInventory(tuple(members), total_uncompressed)
+    return ZeiaArchiveInventory(tuple(members), total_uncompressed, names_unchanged)
 
 
 def validate_zeia_archive_limits(

@@ -34,7 +34,7 @@ from tecan_common.native_acceleration import (
     has_visionx_namespace as _native_has_visionx_namespace,
 )
 from tecan_common.native_acceleration import (
-    path_suffixes as _native_path_suffixes,
+    path_suffixes_with_fallback as _native_path_suffixes_with_fallback,
 )
 from tecan_common.native_acceleration import (
     xml_regex_first_value as _native_xml_regex_first_value,
@@ -761,18 +761,14 @@ def inspect_canonical_archive(path: str | Path, **kwargs: Any) -> InspectionRepo
 
 
 def _archive_path_suffixes(paths: list[str]) -> list[str]:
-    native_suffixes = _native_path_suffixes(paths)
-    if native_suffixes is None:
+    native_result = _native_path_suffixes_with_fallback(paths)
+    if native_result is None:
         return [Path(path).suffix.casefold() for path in paths]
-
-    def requires_pathlib(path: str) -> bool:
-        filename = path.rsplit("/", 1)[-1]
-        return filename.startswith("..") or filename.endswith(".")
-
-    if not any(requires_pathlib(path) for path in paths):
+    native_suffixes, needs_pathlib_fallback = native_result
+    if not needs_pathlib_fallback:
         return native_suffixes
     return [
-        Path(path).suffix.casefold() if requires_pathlib(path) else suffix
+        Path(path).suffix.casefold() if not suffix else suffix
         for path, suffix in zip(paths, native_suffixes, strict=True)
     ]
 
@@ -782,9 +778,7 @@ def _archive_member_suffixes(
 ) -> tuple[list[str], list[str]]:
     raw_paths = [member.info.filename for member in inventory.members]
     raw_suffixes = _archive_path_suffixes(raw_paths)
-    if all(
-        member.info.filename == member.name for member in inventory.members
-    ):
+    if inventory.names_unchanged:
         return raw_suffixes, raw_suffixes
     normalized_paths = [member.name for member in inventory.members]
     return raw_suffixes, _archive_path_suffixes(normalized_paths)
