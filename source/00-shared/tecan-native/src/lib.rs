@@ -5617,6 +5617,334 @@ fn append_unique_ascii_string<'py>(
     Ok(Some(true))
 }
 
+fn registry_first_field<'py, I, S>(
+    py: Python<'py>,
+    fields: &HashMap<String, Py<PyAny>>,
+    names: I,
+) -> PyResult<Option<Option<Py<PyAny>>>>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    for name in names {
+        let name = name.as_ref();
+        if !name.is_ascii() {
+            return Ok(None);
+        }
+        let Some(value) = fields.get(&name.to_ascii_lowercase()) else {
+            continue;
+        };
+        let value = value.bind(py);
+        if value.is_none() {
+            continue;
+        }
+        if value.get_type().is(py.get_type::<PyString>()) {
+            if value.extract::<String>()?.is_empty() {
+                continue;
+            }
+            return Ok(Some(Some(value.clone().unbind())));
+        }
+        if value.get_type().is(py.get_type::<PyList>()) {
+            for item in value.cast::<PyList>()?.iter() {
+                if item.is_none() {
+                    continue;
+                }
+                if item.get_type().is(py.get_type::<PyString>()) {
+                    if item.extract::<String>()?.is_empty() {
+                        continue;
+                    }
+                    return Ok(Some(Some(item.unbind())));
+                }
+                if item.get_type().is(py.get_type::<PyList>())
+                    && item.cast::<PyList>()?.iter().next().is_none()
+                {
+                    continue;
+                }
+                return Ok(None);
+            }
+            continue;
+        }
+        return Ok(None);
+    }
+    Ok(Some(None))
+}
+
+#[pyfunction]
+fn registry_template_values<'py>(
+    py: Python<'py>,
+    fields: &Bound<'py, PyAny>,
+    aliases: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyDict>>> {
+    if !fields.get_type().is(py.get_type::<PyDict>())
+        || !aliases.get_type().is(py.get_type::<PyDict>())
+    {
+        return Ok(None);
+    }
+
+    let mut normalized_fields = HashMap::new();
+    for (key, value) in fields.cast::<PyDict>()?.iter() {
+        if !key.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let key = key.extract::<String>()?;
+        if !key.is_ascii() {
+            return Ok(None);
+        }
+        normalized_fields.insert(key.to_ascii_lowercase(), value.unbind());
+    }
+
+    let output = PyDict::new(py);
+    let mut defined_names = HashSet::new();
+    for (canonical, names) in aliases.cast::<PyDict>()?.iter() {
+        if !names.get_type().is(py.get_type::<PyList>()) {
+            continue;
+        }
+        if !canonical.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let canonical = canonical.extract::<String>()?;
+        if !canonical.is_ascii() {
+            return Ok(None);
+        }
+
+        let mut field_names = Vec::new();
+        for name in names.cast::<PyList>()?.iter() {
+            if !name.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            let name = name.extract::<String>()?;
+            if !name.is_ascii() {
+                return Ok(None);
+            }
+            field_names.push(name);
+        }
+        let Some(value) = registry_first_field(py, &normalized_fields, field_names.iter())? else {
+            return Ok(None);
+        };
+        if let Some(value) = value {
+            output.set_item(&canonical, value.bind(py))?;
+        } else {
+            output.set_item(&canonical, py.None())?;
+        }
+        defined_names.insert(canonical);
+    }
+
+    let defaults: [(&str, &[&str]); 12] = [
+        (
+            "labware",
+            &["LabwareName", "LabwareLable", "RackLabel", "RackType"],
+        ),
+        ("volume_ul", &["Volume"]),
+        (
+            "liquid_class",
+            &["LiquidClassNameBySelection", "LiquidClassName"],
+        ),
+        ("worklist", &["WorklistName", "FileName", "Path"]),
+        ("prompt", &["QueryPrompt", "Comment", "Name"]),
+        ("variable", &["VariableName", "Name"]),
+        ("value", &["Value", "VariableValue", "DefaultValue"]),
+        (
+            "minimum",
+            &["MinimumText", "MinValue", "UnresolvedMinValue"],
+        ),
+        (
+            "maximum",
+            &["MaximumText", "MaxValue", "UnresolvedMaxValue"],
+        ),
+        ("timeout", &["Timeout", "TimeOut", "RUPTimeOut"]),
+        ("device_alias", &["DeviceAlias", "AvailableID", "Name"]),
+        ("comment", &["Comment", "Name"]),
+    ];
+    for (canonical, names) in defaults {
+        if defined_names.contains(canonical) {
+            continue;
+        }
+        let Some(value) = registry_first_field(py, &normalized_fields, names.iter().copied())?
+        else {
+            return Ok(None);
+        };
+        if let Some(value) = value {
+            output.set_item(canonical, value.bind(py))?;
+        } else {
+            output.set_item(canonical, py.None())?;
+        }
+    }
+    Ok(Some(output))
+}
+
+#[pyfunction]
+fn registry_lookup_keys<'py>(
+    py: Python<'py>,
+    candidates: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyList>>> {
+    if !candidates.get_type().is(py.get_type::<PySet>()) {
+        return Ok(None);
+    }
+    let output = PyList::empty(py);
+    for candidate in candidates.cast::<PySet>()?.iter() {
+        if !candidate.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let candidate = candidate.extract::<String>()?;
+        if !candidate.is_ascii() {
+            return Ok(None);
+        }
+        if candidate.is_empty() {
+            continue;
+        }
+        let lowered = candidate.to_ascii_lowercase();
+        let Some(normalized) = ascii_lower_alnum_compact(&lowered) else {
+            return Ok(None);
+        };
+        output.append(normalized)?;
+    }
+    Ok(Some(output))
+}
+
+fn pattern_specification_field<'py>(
+    py: Python<'py>,
+    fields: &Bound<'py, PyDict>,
+    name: &str,
+) -> PyResult<Option<Option<String>>> {
+    let Some(value) = fields.get_item(name)? else {
+        return Ok(Some(None));
+    };
+    if value.is_none() {
+        return Ok(Some(None));
+    }
+    if !value.get_type().is(py.get_type::<PyString>()) {
+        return Ok(None);
+    }
+    let value = value.extract::<String>()?;
+    if !value.is_ascii() {
+        return Ok(None);
+    }
+    Ok(Some(Some(value)))
+}
+
+fn add_pattern_specification(
+    groups: &mut [Vec<String>; 9],
+    seen: &mut [HashSet<String>; 9],
+    group: usize,
+    value: Option<String>,
+) {
+    let Some(value) = value else {
+        return;
+    };
+    let value = trim_python_ascii_whitespace(&value);
+    if value.is_empty() {
+        return;
+    }
+    let value = value.to_owned();
+    if seen[group].insert(value.clone()) {
+        groups[group].push(value);
+    }
+}
+
+#[pyfunction]
+fn pattern_collect_specifications<'py>(
+    py: Python<'py>,
+    steps: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyDict>>> {
+    if !steps.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+
+    let group_names = [
+        "labware",
+        "rack_labels",
+        "rack_types",
+        "liquid_classes",
+        "volumes",
+        "device_aliases",
+        "worklists",
+        "variables",
+        "conditions",
+    ];
+    let mut groups: [Vec<String>; 9] = std::array::from_fn(|_| Vec::new());
+    let mut seen: [HashSet<String>; 9] = std::array::from_fn(|_| HashSet::new());
+
+    for step in steps.cast::<PyList>()?.iter() {
+        if !step.get_type().is(py.get_type::<PyDict>()) {
+            return Ok(None);
+        }
+        let step = step.cast::<PyDict>()?;
+        for (key, _) in step.iter() {
+            if !key.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+        }
+        let Some(fields) = step.get_item("fields")? else {
+            continue;
+        };
+        if !fields.get_type().is(py.get_type::<PyDict>()) {
+            return Ok(None);
+        }
+        let fields = fields.cast::<PyDict>()?;
+        for (key, _) in fields.iter() {
+            if !key.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+        }
+
+        macro_rules! field {
+            ($name:literal) => {
+                match pattern_specification_field(py, fields, $name)? {
+                    Some(value) => value,
+                    None => return Ok(None),
+                }
+            };
+        }
+
+        add_pattern_specification(&mut groups, &mut seen, 0, field!("LabwareName"));
+        add_pattern_specification(&mut groups, &mut seen, 0, field!("LabwareLable"));
+        add_pattern_specification(&mut groups, &mut seen, 0, field!("LabwareLabel"));
+        let rack_label = field!("RackLabel");
+        add_pattern_specification(&mut groups, &mut seen, 0, rack_label.clone());
+        add_pattern_specification(&mut groups, &mut seen, 1, rack_label);
+        add_pattern_specification(&mut groups, &mut seen, 2, field!("RackType"));
+        add_pattern_specification(&mut groups, &mut seen, 3, field!("LiquidClassName"));
+        add_pattern_specification(
+            &mut groups,
+            &mut seen,
+            3,
+            field!("LiquidClassNameBySelection"),
+        );
+        add_pattern_specification(&mut groups, &mut seen, 4, field!("Volume"));
+        add_pattern_specification(&mut groups, &mut seen, 5, field!("DeviceAlias"));
+        add_pattern_specification(&mut groups, &mut seen, 6, field!("WorklistName"));
+
+        let file_name = field!("FileName");
+        let path = field!("Path");
+        let worklist_source = match file_name {
+            Some(value) if !value.is_empty() => Some(value),
+            _ => path,
+        };
+        if let Some(value) = worklist_source {
+            if value.to_ascii_lowercase().ends_with(".gwl") {
+                add_pattern_specification(&mut groups, &mut seen, 6, Some(value));
+            }
+        }
+
+        add_pattern_specification(&mut groups, &mut seen, 7, field!("Name"));
+        add_pattern_specification(&mut groups, &mut seen, 7, field!("LoopVariable"));
+        add_pattern_specification(&mut groups, &mut seen, 8, field!("Condition"));
+    }
+
+    let output = PyDict::new(py);
+    for (index, name) in group_names.iter().enumerate() {
+        if groups[index].is_empty() {
+            continue;
+        }
+        let values = PyList::empty(py);
+        for value in &groups[index] {
+            values.append(value)?;
+        }
+        output.set_item(*name, values)?;
+    }
+    Ok(Some(output))
+}
+
 #[pyfunction]
 fn pattern_specification_groups<'py>(
     py: Python<'py>,
@@ -6875,6 +7203,172 @@ fn asset_reference_candidates(values: Vec<String>) -> Option<Vec<String>> {
     )
 }
 
+fn script_dependency_group<'a>(
+    groups: &'a HashMap<String, Vec<String>>,
+    name: &str,
+) -> &'a [String] {
+    groups.get(name).map(Vec::as_slice).unwrap_or(&[])
+}
+
+fn script_sorted_unique(groups: &[&[String]]) -> Vec<String> {
+    let mut values = BTreeSet::new();
+    for group in groups {
+        values.extend(group.iter().cloned());
+    }
+    values.into_iter().collect()
+}
+
+fn set_script_dependency_list<'py>(
+    py: Python<'py>,
+    output: &Bound<'py, PyDict>,
+    name: &str,
+    values: &[String],
+) -> PyResult<()> {
+    let list = PyList::empty(py);
+    for value in values {
+        list.append(value)?;
+    }
+    output.set_item(name, list)?;
+    Ok(())
+}
+
+#[pyfunction]
+fn xscr_dependencies_from_texts<'py>(
+    py: Python<'py>,
+    grouped: &Bound<'py, PyAny>,
+    all_text: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyDict>>> {
+    if !grouped.get_type().is(py.get_type::<PyDict>())
+        || !all_text.get_type().is(py.get_type::<PyList>())
+    {
+        return Ok(None);
+    }
+
+    let mut grouped_values = HashMap::new();
+    for (key, values) in grouped.cast::<PyDict>()?.iter() {
+        if !key.get_type().is(py.get_type::<PyString>())
+            || !values.get_type().is(py.get_type::<PyList>())
+        {
+            return Ok(None);
+        }
+        let key = key.extract::<String>()?;
+        if !key.is_ascii() {
+            return Ok(None);
+        }
+        let mut text_values = Vec::new();
+        for value in values.cast::<PyList>()?.iter() {
+            if !value.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            let value = value.extract::<String>()?;
+            if !value.is_ascii() {
+                return Ok(None);
+            }
+            text_values.push(value);
+        }
+        grouped_values.insert(key, text_values);
+    }
+
+    let mut all_text_values = Vec::new();
+    for value in all_text.cast::<PyList>()?.iter() {
+        if !value.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let value = value.extract::<String>()?;
+        if !value.is_ascii() {
+            return Ok(None);
+        }
+        all_text_values.push(value);
+    }
+
+    let liquid_classes = script_sorted_unique(&[
+        script_dependency_group(&grouped_values, "LiquidClassName"),
+        script_dependency_group(&grouped_values, "LiquidClassNameBySelection"),
+    ]);
+    let external = script_sorted_unique(&[
+        script_dependency_group(&grouped_values, "ScriptName"),
+        script_dependency_group(&grouped_values, "MethodName"),
+        script_dependency_group(&grouped_values, "ApplicationName"),
+        script_dependency_group(&grouped_values, "FileName"),
+        script_dependency_group(&grouped_values, "Path"),
+        script_dependency_group(&grouped_values, "WorklistName"),
+        script_dependency_group(&grouped_values, "SubRoutine"),
+    ]);
+    let labware_names = script_sorted_unique(&[
+        script_dependency_group(&grouped_values, "LabwareName"),
+        script_dependency_group(&grouped_values, "LabwareLabel"),
+        script_dependency_group(&grouped_values, "LabwareLable"),
+    ]);
+    let rack_types = script_sorted_unique(&[
+        script_dependency_group(&grouped_values, "RackType"),
+        script_dependency_group(&grouped_values, "LabwareType"),
+    ]);
+
+    let locations = script_dependency_group(&grouped_values, "Location");
+    let pin_locations: Vec<String> = locations
+        .iter()
+        .filter(|value| value.to_ascii_lowercase().contains("pin"))
+        .cloned()
+        .collect();
+    let worktable_pin_locations = script_sorted_unique(&[&pin_locations]);
+
+    let custom_asset_sources =
+        script_dependency_group(&grouped_values, "CustomDetailImageFilePath").to_vec();
+    let Some(custom_asset_names) = asset_reference_names(custom_asset_sources) else {
+        return Ok(None);
+    };
+    let Some(asset_candidates) = asset_reference_candidates(all_text_values.clone()) else {
+        return Ok(None);
+    };
+    let Some(text_asset_names) = asset_reference_names(asset_candidates) else {
+        return Ok(None);
+    };
+    let custom_asset_refs = script_sorted_unique(&[&custom_asset_names, &text_asset_names]);
+
+    let Some(pin_references) = pin_reference_candidates(all_text_values) else {
+        return Ok(None);
+    };
+    let pin_refs = script_sorted_unique(&[
+        script_dependency_group(&grouped_values, "PinNumber"),
+        &pin_references,
+    ]);
+
+    let workspace_guids = script_dependency_group(&grouped_values, "BaseWorkspaceName").to_vec();
+    let rack_labels =
+        script_sorted_unique(&[script_dependency_group(&grouped_values, "RackLabel")]);
+    let device_aliases =
+        script_sorted_unique(&[script_dependency_group(&grouped_values, "DeviceAlias")]);
+    let available_ids =
+        script_sorted_unique(&[script_dependency_group(&grouped_values, "AvailableID")]);
+    let subroutine_refs =
+        script_sorted_unique(&[script_dependency_group(&grouped_values, "SubRoutine")]);
+    let barcode_refs = script_sorted_unique(&[script_dependency_group(&grouped_values, "Barcode")]);
+    let touchtools_titles =
+        script_sorted_unique(&[script_dependency_group(&grouped_values, "RUPScreenTitle")]);
+
+    let output = PyDict::new(py);
+    set_script_dependency_list(py, &output, "workspace_guids", &workspace_guids)?;
+    set_script_dependency_list(py, &output, "labware_names", &labware_names)?;
+    set_script_dependency_list(py, &output, "rack_labels", &rack_labels)?;
+    set_script_dependency_list(py, &output, "rack_types", &rack_types)?;
+    set_script_dependency_list(py, &output, "liquid_classes", &liquid_classes)?;
+    set_script_dependency_list(py, &output, "device_aliases", &device_aliases)?;
+    set_script_dependency_list(py, &output, "available_ids", &available_ids)?;
+    set_script_dependency_list(py, &output, "external_or_worklist_refs", &external)?;
+    set_script_dependency_list(py, &output, "subroutine_refs", &subroutine_refs)?;
+    set_script_dependency_list(py, &output, "barcode_refs", &barcode_refs)?;
+    set_script_dependency_list(py, &output, "custom_asset_refs", &custom_asset_refs)?;
+    set_script_dependency_list(py, &output, "pin_refs", &pin_refs)?;
+    set_script_dependency_list(
+        py,
+        &output,
+        "worktable_pin_locations",
+        &worktable_pin_locations,
+    )?;
+    set_script_dependency_list(py, &output, "touchtools_titles", &touchtools_titles)?;
+    Ok(Some(output))
+}
+
 #[pyfunction]
 fn compact_list(values: Vec<String>, limit: i64) -> Vec<String> {
     let mut output = Vec::new();
@@ -8001,6 +8495,9 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(render_compare_report, module)?)?;
     module.add_function(wrap_pyfunction!(render_pattern_specs, module)?)?;
     module.add_function(wrap_pyfunction!(append_unique_ascii_string, module)?)?;
+    module.add_function(wrap_pyfunction!(registry_template_values, module)?)?;
+    module.add_function(wrap_pyfunction!(registry_lookup_keys, module)?)?;
+    module.add_function(wrap_pyfunction!(pattern_collect_specifications, module)?)?;
     module.add_function(wrap_pyfunction!(pattern_specification_groups, module)?)?;
     module.add_function(wrap_pyfunction!(pattern_join_summary, module)?)?;
     module.add_function(wrap_pyfunction!(pattern_liquid_step, module)?)?;
@@ -8048,6 +8545,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(entry_object_guid, module)?)?;
     module.add_function(wrap_pyfunction!(asset_reference_candidates, module)?)?;
     module.add_function(wrap_pyfunction!(asset_reference_names, module)?)?;
+    module.add_function(wrap_pyfunction!(xscr_dependencies_from_texts, module)?)?;
     module.add_function(wrap_pyfunction!(xml_asset_reference_names, module)?)?;
     module.add_function(wrap_pyfunction!(collapse_ascii_whitespace, module)?)?;
     module.add_function(wrap_pyfunction!(pin_reference_candidates, module)?)?;

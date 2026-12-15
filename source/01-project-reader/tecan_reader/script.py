@@ -313,6 +313,11 @@ def _dependencies(root: ET.Element) -> dict[str, list[str]]:
             "RUPScreenTitle",
         },
     )
+    all_text = _all_text_values(root)
+    native = native_acceleration.xscr_dependencies_from_texts(grouped, all_text)
+    if native is not None:
+        return native
+
     liquid_classes = _sorted_unique_strings(
         grouped.get("LiquidClassName", []),
         grouped.get("LiquidClassNameBySelection", []),
@@ -357,10 +362,10 @@ def _dependencies(root: ET.Element) -> dict[str, list[str]]:
         "barcode_refs": _sorted_unique_strings(grouped.get("Barcode", [])),
         "custom_asset_refs": _sorted_unique_strings(
             _asset_refs(grouped.get("CustomDetailImageFilePath", [])),
-            _asset_refs_from_text(_all_text_values(root)),
+            _asset_refs_from_text(all_text),
         ),
         "pin_refs": _sorted_unique_strings(
-            grouped.get("PinNumber", []), _pin_refs(_all_text_values(root))
+            grouped.get("PinNumber", []), _pin_refs(all_text)
         ),
         "worktable_pin_locations": worktable_pin_locations,
         "touchtools_titles": _sorted_unique_strings(grouped.get("RUPScreenTitle", [])),

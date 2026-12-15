@@ -66,6 +66,34 @@ class CommandRegistryTests(unittest.TestCase):
                 ]
         self.assertEqual(forced_fallback, expected)
 
+    def test_lookup_keys_use_batched_native_normalization_with_unicode_fallback(self):
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "registry_lookup_keys"
+        ):
+            self.skipTest("optional Rust registry lookup helper is not built")
+
+        values = [
+            "Tecan.Core.Scripting.Commands.Mca384.Mca384AspirateScriptCommandDataV2",
+            "A_09",
+            "Straße",
+            "!!!",
+        ]
+        shared_command_registry._lookup_keys_for_text.cache_clear()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+            expected = [shared_command_registry.lookup_keys(value) for value in values]
+        shared_command_registry._lookup_keys_for_text.cache_clear()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            with patch.object(
+                shared_command_registry,
+                "_native_registry_lookup_keys",
+                wraps=native_acceleration.registry_lookup_keys,
+            ) as native_call:
+                actual = [shared_command_registry.lookup_keys(value) for value in values]
+                self.assertEqual(native_call.call_count, len(values))
+        self.assertEqual(actual, expected)
+        self.assertEqual(actual[1], ["a09"])
+        self.assertEqual(actual[3], [""])
+
     def test_first_field_uses_native_ascii_lower_with_unicode_fallback(self):
         fields = {
             "LabwareName": "first",
@@ -103,6 +131,52 @@ class CommandRegistryTests(unittest.TestCase):
                     for name in names
                 ]
         self.assertEqual(forced_fallback, expected)
+
+    def test_template_values_use_native_batch_with_compatible_fallback(self):
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "registry_template_values"
+        ):
+            self.skipTest("optional Rust registry template helper is not built")
+
+        entry = {
+            "field_aliases": {
+                "labware": ["LabwareName"],
+                "sample": ["SampleName"],
+            }
+        }
+        fields = {
+            "LabwareName": "first",
+            "LABWAREname": "last",
+            "SampleName": ["", None, " Sample "],
+            "Volume": "20",
+        }
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+            expected = shared_command_registry._template_values(entry, fields)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            with patch.object(
+                shared_command_registry,
+                "_native_registry_template_values",
+                wraps=native_acceleration.registry_template_values,
+            ) as native_call:
+                actual = shared_command_registry._template_values(entry, fields)
+                native_call.assert_called_once_with(fields, entry["field_aliases"])
+        self.assertEqual(actual, expected)
+        self.assertEqual(actual["labware"], "last")
+        self.assertEqual(actual["sample"], " Sample ")
+        self.assertEqual(actual["volume_ul"], "20")
+
+        unicode_fields = {"Straße": "value"}
+        unicode_entry = {"field_aliases": {"sample": ["Straße"]}}
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+            expected_unicode = shared_command_registry._template_values(
+                unicode_entry, unicode_fields
+            )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            actual_unicode = shared_command_registry._template_values(
+                unicode_entry, unicode_fields
+            )
+        self.assertEqual(actual_unicode, expected_unicode)
+        self.assertEqual(actual_unicode["sample"], "value")
 
     def test_common_registry_helpers_are_shared(self):
         helpers = {

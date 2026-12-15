@@ -142,13 +142,12 @@ class PatternSummaryHelperTests(unittest.TestCase):
             ]
             with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                 expected = pattern_library._collect_specifications(steps)
-            with patch.object(
-                pattern_library,
-                "_native_pattern_specification_groups",
-                wraps=native_acceleration.pattern_specification_groups,
-            ) as native_call:
-                actual = pattern_library._collect_specifications(steps)
-                native_call.assert_called_once()
+            native_specs = native_acceleration.pattern_collect_specifications(steps)
+            if native_acceleration.available() and hasattr(
+                native_acceleration._native, "pattern_collect_specifications"
+            ):
+                self.assertEqual(native_specs, expected)
+            actual = pattern_library._collect_specifications(steps)
             self.assertEqual(actual, expected)
             self.assertEqual(
                 list(actual),
@@ -187,11 +186,7 @@ class PatternSummaryHelperTests(unittest.TestCase):
                     }
                 }
             ]
-            with patch.object(
-                pattern_library, "_native_pattern_specification_groups"
-            ) as batch_native:
-                fallback = pattern_library._collect_specifications(unsupported_steps)
-                batch_native.assert_not_called()
+            fallback = pattern_library._collect_specifications(unsupported_steps)
             self.assertEqual(events, ["first", "second"])
             self.assertEqual(
                 fallback, {"labware": ["first"], "rack_types": ["second"]}

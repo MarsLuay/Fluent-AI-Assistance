@@ -68,6 +68,8 @@ class ScriptTests(unittest.TestCase):
                 native_acceleration, "ascii_casefold_trim_required", return_value=None
             ):
                 expected = script._dependencies(root)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            self.assertEqual(script._dependencies(root), expected)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             with patch.object(
                 native_acceleration._native,
@@ -105,6 +107,7 @@ class ScriptTests(unittest.TestCase):
                     ["Pin café"], "pin"
                 )
             )
+            self.assertEqual(script._dependencies(unicode_root), unicode_expected)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             with patch.object(
                 native_acceleration,

@@ -3917,6 +3917,67 @@ def ordered_string_counts_required(values: Any) -> dict[str, int] | None:
     return result
 
 
+def registry_lookup_keys(candidates: Any) -> list[str] | None:
+    """Normalize exact ASCII registry lookup candidates in one Rust batch."""
+    if (
+        not enabled()
+        or type(candidates) is not set
+        or not all(
+            type(candidate) is str and candidate.isascii()
+            for candidate in candidates
+        )
+    ):
+        return None
+    try:
+        result = _native.registry_lookup_keys(candidates)
+        if type(result) is list and all(type(value) is str for value in result):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def registry_template_values(
+    fields: Any, aliases: Any
+) -> dict[str, Any] | None:
+    """Resolve registry template aliases in one Rust batch for exact ASCII data."""
+    if (
+        not enabled()
+        or type(fields) is not dict
+        or type(aliases) is not dict
+        or any(
+            isinstance(value, list) and type(value) is not list
+            for value in aliases.values()
+        )
+    ):
+        return None
+    try:
+        result = _native.registry_template_values(fields, aliases)
+        if type(result) is dict and all(type(key) is str for key in result):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def pattern_collect_specifications(steps: Any) -> dict[str, list[str]] | None:
+    """Collect supported ASCII script specifications in Rust."""
+    if not enabled() or type(steps) is not list:
+        return None
+    try:
+        result = _native.pattern_collect_specifications(steps)
+        if type(result) is dict and all(
+            type(key) is str
+            and type(values) is list
+            and all(type(value) is str for value in values)
+            for key, values in result.items()
+        ):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
 def pattern_specification_groups(groups: Any) -> dict[str, list[str]] | None:
     """Normalize and deduplicate exact ASCII pattern specification groups."""
     if (
@@ -4025,6 +4086,30 @@ def sort_string_keys_required(mapping: Any) -> dict[str, Any] | None:
     if type(result) is not dict or not all(type(key) is str for key in result):
         raise RuntimeError("required Rust string-key sorter returned invalid data")
     return result
+
+
+def xscr_dependencies_from_texts(
+    grouped: Any, all_text: Any
+) -> dict[str, list[str]] | None:
+    """Aggregate supported ASCII XSCR dependencies in one Rust batch."""
+    if (
+        not enabled()
+        or type(grouped) is not dict
+        or type(all_text) is not list
+    ):
+        return None
+    try:
+        result = _native.xscr_dependencies_from_texts(grouped, all_text)
+        if type(result) is dict and all(
+            type(key) is str
+            and type(values) is list
+            and all(type(value) is str for value in values)
+            for key, values in result.items()
+        ):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
 
 
 def asset_reference_names(values: Any) -> list[str] | None:
