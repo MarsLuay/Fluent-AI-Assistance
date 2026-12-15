@@ -94,6 +94,14 @@ def _lower_suffix(suffix: str) -> str:
     return native if native is not None else suffix.lower()
 
 
+def extension_counts_from_suffixes(suffixes: Iterable[str]) -> dict[str, int]:
+    normalized_suffixes = [suffix or "<none>" for suffix in suffixes]
+    native = _native_extension_counts(normalized_suffixes)
+    if native is not None:
+        return native
+    return dict(sorted(Counter(normalized_suffixes).items()))
+
+
 def extension_counts(names: Iterable[str | Path]) -> dict[str, int]:
     if type(names) in (list, tuple):
         suffixes = _native_path_suffixes(names)
@@ -101,10 +109,7 @@ def extension_counts(names: Iterable[str | Path]) -> dict[str, int]:
             suffixes = [
                 _lower_suffix(Path(name).suffix) or "<none>" for name in names
             ]
-        native = _native_extension_counts(suffixes)
-        if native is not None:
-            return native
-        return dict(sorted(Counter(suffixes).items()))
+        return extension_counts_from_suffixes(suffixes)
     counts: Counter[str] = Counter()
     for name in names:
         suffix = _lower_suffix(Path(name).suffix) or "<none>"

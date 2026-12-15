@@ -207,6 +207,37 @@ class ZeiaAdapterTests(unittest.TestCase):
             "Scripts/main.xscr",
         )
 
+    def test_ingest_extension_counts_reuse_inventory_suffixes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ascii_archive = self._archive(
+                root,
+                "ascii.zeia",
+                {
+                    "Scripts/main.xscr": LEGACY_SCRIPT,
+                    "Assets/data.TXT": "text",
+                    "README": "notes",
+                },
+            )
+            unicode_archive = self._archive(
+                root,
+                "unicode.zeia",
+                {
+                    "Scripts/main.xscr": LEGACY_SCRIPT,
+                    "Assets/data.ß": "text",
+                },
+            )
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+                ascii_counts = ingest_zeia(ascii_archive).source_metadata[
+                    "extension_counts"
+                ]
+                unicode_counts = ingest_zeia(unicode_archive).source_metadata[
+                    "extension_counts"
+                ]
+
+        self.assertEqual(ascii_counts, {"<none>": 1, ".txt": 1, ".xscr": 1})
+        self.assertEqual(unicode_counts, {".ß": 1, ".xscr": 1})
+
     def test_versioned_visionx_variants_are_selected_deterministically(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

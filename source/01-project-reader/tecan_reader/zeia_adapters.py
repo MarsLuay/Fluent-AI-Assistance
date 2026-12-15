@@ -65,7 +65,7 @@ from tecan_common.zeia_limits import (
     normalize_zeia_member_name,
 )
 
-from .common import extension_counts
+from .common import extension_counts, extension_counts_from_suffixes
 from .diagnostics import (
     DiagnosticCode,
     IngestionArchiveError,
@@ -686,7 +686,11 @@ def ingest_zeia(
         )
     source_metadata = {
         "entry_count": len(detection.entries),
-        "extension_counts": extension_counts(detection.entries),
+        "extension_counts": (
+            extension_counts(detection.entries)
+            if any(not entry.isascii() for entry in detection.entries)
+            else extension_counts_from_suffixes(normalized_suffixes)
+        ),
         "script_count_total": eligible_member_counts["scripts"],
         "format_family": selected.format_family,
         "software_family": detection.to_dict()["software_family"],
