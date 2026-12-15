@@ -1,4 +1,4 @@
-"""Required Rust kernels with narrow Python compatibility adapters."""
+"""Rust kernels with narrow Python compatibility adapters."""
 
 from __future__ import annotations
 
@@ -21,7 +21,12 @@ from typing import Any
 _PathType = type(Path())
 _FLUENT_INSTANCE_SUFFIX_RE = re.compile(r"\[\s*[^\]]+\s*\]\s*$")
 
-from tecan_native import _native
+try:
+    from tecan_native import _native
+except ModuleNotFoundError as exc:
+    if exc.name != "tecan_native":
+        raise
+    _native = None
 
 
 def enabled() -> bool:
@@ -4235,6 +4240,104 @@ def catalog_content_fingerprints(
         return dict(_native.catalog_content_fingerprints(str(install_path), include_all_connectors))
     except (OSError, ValueError, TypeError):
         return None
+
+
+def infer_component_category(
+    name: Any,
+    functional_group: Any,
+    dim_z_mm: Any,
+    has_pipettable: Any,
+    sites_in_x: Any,
+    sites_in_y: Any,
+) -> str | None:
+    """Infer a built-in catalog category in Rust, excluding user overrides."""
+    if (
+        not enabled()
+        or type(name) is not str
+        or not name.isascii()
+        or (
+            functional_group is not None
+            and (
+                type(functional_group) is not str
+                or not functional_group.isascii()
+            )
+        )
+        or (dim_z_mm is not None and type(dim_z_mm) not in (int, float))
+        or type(has_pipettable) is not bool
+        or (sites_in_x is not None and type(sites_in_x) is not int)
+        or (sites_in_y is not None and type(sites_in_y) is not int)
+    ):
+        return None
+    try:
+        result = _native.infer_component_category(
+            name,
+            functional_group,
+            dim_z_mm,
+            has_pipettable,
+            sites_in_x,
+            sites_in_y,
+        )
+    except (OSError, OverflowError, ValueError, TypeError):
+        return None
+    return result if type(result) is str else None
+
+
+def catalog_component_index_metadata(
+    paths: Any, max_bytes: int, max_depth: int
+) -> list[dict[str, Any] | None] | None:
+    """Extract index-relevant XCMP fields with one bounded Rust batch parse."""
+    if (
+        not enabled()
+        or type(paths) not in (list, tuple)
+        or not all(type(path) is str for path in paths)
+    ):
+        return None
+    try:
+        rows = _native.catalog_component_index_metadata(paths, max_bytes, max_depth)
+    except (OSError, ValueError, TypeError):
+        return None
+    if type(rows) is not list or len(rows) != len(paths):
+        return None
+
+    expected_keys = {
+        "guid",
+        "name",
+        "functional_group",
+        "dimension_axes",
+        "arrangement_site_counts",
+        "pipettable_wells",
+    }
+    for row in rows:
+        if row is None:
+            continue
+        if type(row) is not dict or set(row) != expected_keys:
+            return None
+        if any(
+            row[key] is not None and type(row[key]) is not str
+            for key in ("guid", "name", "functional_group")
+        ):
+            return None
+        axes = row["dimension_axes"]
+        if type(axes) is not list or any(
+            type(axis) is not tuple
+            or len(axis) != 2
+            or type(axis[0]) is not str
+            or type(axis[1]) is not str
+            for axis in axes
+        ):
+            return None
+        for key, expected_length in (
+            ("arrangement_site_counts", 3),
+            ("pipettable_wells", 2),
+        ):
+            values = row[key]
+            if values is not None and (
+                type(values) is not list
+                or len(values) != expected_length
+                or any(value is not None and type(value) is not str for value in values)
+            ):
+                return None
+    return rows
 
 
 def xscr_command_records(

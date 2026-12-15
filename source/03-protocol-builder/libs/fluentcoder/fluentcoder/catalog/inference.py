@@ -32,6 +32,9 @@ from tecan_common.native_acceleration import (
 from tecan_common.native_acceleration import (
     ascii_profile_slug as _native_ascii_profile_slug,
 )
+from tecan_common.native_acceleration import (
+    infer_component_category as _native_infer_component_category,
+)
 
 from .xcmp import XcmpComponent
 
@@ -54,13 +57,22 @@ def infer_category(comp: XcmpComponent) -> str:
     items still load.
     """
     name = comp.name or ""
-    fg = (comp.functional_group or "").strip()
+    category = _native_infer_component_category(
+        name,
+        comp.functional_group,
+        comp.dim_mm[2] if comp.dim_mm else None,
+        comp.pipettable is not None,
+        comp.arrangement.sites_in_x if comp.arrangement else None,
+        comp.arrangement.sites_in_y if comp.arrangement else None,
+    )
+    if category is None:
+        builtin = _lookup_builtin_category_override(name)
+        if builtin is not None:
+            return builtin
+        category = _infer_category_from_rules(
+            comp, name, (comp.functional_group or "").strip()
+        )
 
-    builtin = _lookup_builtin_category_override(name)
-    if builtin is not None:
-        return builtin
-
-    category = _infer_category_from_rules(comp, name, fg)
     from .category_overrides import get_category_override
 
     override = get_category_override(name)

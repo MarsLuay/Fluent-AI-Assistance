@@ -61,6 +61,19 @@ class DesktopAutomationSetupTests(unittest.TestCase):
         self.assertTrue(commands)
         self.assertEqual(commands[-1], ["python", "-m", "pip", "check"])
 
+    def test_bootstrap_installs_desktop_automation_only_on_windows(self):
+        for platform, should_install in (("darwin", False), ("win32", True)):
+            with self.subTest(platform=platform):
+                with (
+                    mock.patch.object(bootstrap.sys, "platform", platform),
+                    mock.patch.object(bootstrap, "upgrade_pip"),
+                    mock.patch.object(bootstrap, "install_editable_workspace"),
+                    mock.patch.object(bootstrap, "install_desktop_automation_dependencies") as install_desktop,
+                    mock.patch.object(bootstrap, "run_pip_check"),
+                ):
+                    bootstrap.bootstrap_workspace(bootstrap.Path("python"))
+                self.assertEqual(install_desktop.called, should_install)
+
     def test_main_supports_skip_desktop_automation(self):
         with mock.patch.object(bootstrap, "bootstrap_workspace") as bootstrap_workspace:
             exit_code = bootstrap.main(["--skip-desktop-automation"])

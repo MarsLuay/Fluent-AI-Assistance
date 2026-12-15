@@ -16,7 +16,10 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
+mod catalog;
 mod fluent_naming;
+
+use catalog::{catalog_component_index_metadata, infer_component_category};
 
 struct ElementFrame {
     node: Py<PyAny>,
@@ -8517,6 +8520,8 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(catalog_stat_fingerprint, module)?)?;
     module.add_function(wrap_pyfunction!(source_content_fingerprint, module)?)?;
     module.add_function(wrap_pyfunction!(catalog_content_fingerprints, module)?)?;
+    module.add_function(wrap_pyfunction!(catalog_component_index_metadata, module)?)?;
+    module.add_function(wrap_pyfunction!(infer_component_category, module)?)?;
     module.add_function(wrap_pyfunction!(sha256_text, module)?)?;
     module.add_function(wrap_pyfunction!(sha256_file, module)?)?;
     module.add_function(wrap_pyfunction!(canonical_json, module)?)?;

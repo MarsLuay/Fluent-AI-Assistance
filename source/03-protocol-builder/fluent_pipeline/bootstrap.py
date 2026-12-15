@@ -15,6 +15,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+_SHARED_SOURCE_DIR = Path(__file__).resolve().parents[2] / "00-shared"
+if _SHARED_SOURCE_DIR.is_dir() and str(_SHARED_SOURCE_DIR) not in sys.path:
+    sys.path.insert(0, str(_SHARED_SOURCE_DIR))
+
 from .config import (
     PROJECT_DIR,
     SHARED_TEMP_DIR,
@@ -121,7 +125,7 @@ def bootstrap_workspace(
     python = python or fluentcoder_python()
     upgrade_pip(python, cwd=cwd)
     install_editable_workspace(python, cwd=cwd)
-    if include_desktop_automation:
+    if include_desktop_automation and sys.platform == "win32":
         install_desktop_automation_dependencies(python, cwd=cwd)
     run_pip_check(python, cwd=cwd)
 
@@ -346,7 +350,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--skip-desktop-automation",
         action="store_true",
-        help="install only the editable workspace packages before checking",
+        help="skip Windows desktop-automation dependencies",
     )
     args = parser.parse_args(argv)
     try:

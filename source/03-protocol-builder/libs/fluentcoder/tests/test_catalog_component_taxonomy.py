@@ -11,6 +11,7 @@ from fluentcoder.catalog.catalog import (
 from fluentcoder.catalog.indexer import build_index
 from fluentcoder.catalog.inference import component_taxonomy, infer_category
 from fluentcoder.catalog.xcmp import XcmpArrangement, XcmpComponent, XcmpPipettable
+from tecan_common import native_acceleration
 
 
 def test_existing_component_schema_migrates_taxonomy_columns(tmp_path: Path) -> None:
@@ -130,6 +131,93 @@ def test_infer_category_preserves_carrier_magnet_nest_as_fixed_deck() -> None:
         functional_group="Carrier.Nest",
     )
     assert infer_category(comp) == "fixed_deck"
+
+
+def test_native_category_rules_match_python_fallback(monkeypatch) -> None:
+    def component(
+        name: str,
+        functional_group: str | None = None,
+        *,
+        dim_mm: tuple[float, float, float] | None = None,
+        arrangement: XcmpArrangement | None = None,
+        pipettable: XcmpPipettable | None = None,
+    ) -> XcmpComponent:
+        return XcmpComponent(
+            guid=name,
+            name=name,
+            file_path=Path(f"{name}.xcmp"),
+            dim_mm=dim_mm,
+            functional_group=functional_group,
+            arrangement=arrangement,
+            pipettable=pipettable,
+        )
+
+    plate_grid = XcmpArrangement(
+        sites_in_x=12,
+        sites_in_y=8,
+        sites_in_z=1,
+        site_spacing_mm=(0.0, 0.0, 0.0),
+        position_in_parent_mm=(0.0, 0.0, 0.0),
+    )
+    cases = [
+        component("MCA Adapter", dim_mm=(1.0, 1.0, 15.0)),
+        component("Adapter Nest", dim_mm=(1.0, 1.0, 15.0)),
+        component("Waste Chute"),
+        component("Wash Station"),
+        component("Eppendorf Tube Rack"),
+        component(
+            "Landscape Nest Magnet Teleshake Segment",
+            "Carrier.Nest",
+        ),
+        component("Magnet Rack"),
+        component("Labware classification", "Labware.Microplate"),
+        component("Waste reservoir", "Labware.Wash and Waste"),
+        component("Stack2 Hotel"),
+        component("MCA96 DiTi Box", arrangement=plate_grid),
+        component("Tube Runner"),
+        component("Trough Runner"),
+        component("96 Well Plate", pipettable=_pipettable()),
+        component("Reservoir"),
+        component("Unknown"),
+        component("LV_Alpaqua_A000350", "Carrier.Nest"),
+        component("Storage", "Carrier.Hotel"),
+    ]
+
+    monkeypatch.setenv("TECAN_DISABLE_RUST_ACCELERATION", "1")
+    python_categories = [infer_category(comp) for comp in cases]
+    monkeypatch.setenv("TECAN_DISABLE_RUST_ACCELERATION", "0")
+    native_categories = [infer_category(comp) for comp in cases]
+    native_results = [
+        native_acceleration.infer_component_category(
+            comp.name,
+            comp.functional_group,
+            comp.dim_mm[2] if comp.dim_mm else None,
+            comp.pipettable is not None,
+            comp.arrangement.sites_in_x if comp.arrangement else None,
+            comp.arrangement.sites_in_y if comp.arrangement else None,
+        )
+        for comp in cases
+    ]
+
+    assert all(category is not None for category in native_results)
+    assert native_categories == python_categories
+
+    unicode_component = component("Magnét Rack")
+    monkeypatch.setenv("TECAN_DISABLE_RUST_ACCELERATION", "1")
+    python_category = infer_category(unicode_component)
+    monkeypatch.setenv("TECAN_DISABLE_RUST_ACCELERATION", "0")
+    assert (
+        native_acceleration.infer_component_category(
+            unicode_component.name,
+            unicode_component.functional_group,
+            None,
+            False,
+            None,
+            None,
+        )
+        is None
+    )
+    assert infer_category(unicode_component) == python_category
 
 
 def _arrangement() -> XcmpArrangement:
