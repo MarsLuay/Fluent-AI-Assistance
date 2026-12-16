@@ -6852,8 +6852,8 @@ struct ProjectIndexSequenceCommand {
     index: i64,
     command_type: String,
     family: String,
-    line: String,
-    raw_type: String,
+    line_json: String,
+    raw_type_json: String,
 }
 
 fn project_index_sequence_text<'py>(
@@ -7037,12 +7037,16 @@ fn project_index_command_sequence_rows<'py>(
         let Some(raw_type) = project_index_sequence_text(py, command, "raw_type")? else {
             return Ok(None);
         };
+        let line_json = serde_json::to_string(&line)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        let raw_type_json = serde_json::to_string(&raw_type)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
         command_rows.push(ProjectIndexSequenceCommand {
             index,
             command_type,
             family,
-            line,
-            raw_type,
+            line_json,
+            raw_type_json,
         });
     }
 
@@ -7069,16 +7073,14 @@ fn project_index_command_sequence_rows<'py>(
                 if index > 0 {
                     metadata.extend_from_slice(b", ");
                 }
-                serde_json::to_writer(&mut metadata, &command.line)
-                    .map_err(|error| PyValueError::new_err(error.to_string()))?;
+                metadata.extend_from_slice(command.line_json.as_bytes());
             }
             metadata.extend_from_slice(b"], \"raw_types\": [");
             for (index, command) in window.iter().enumerate() {
                 if index > 0 {
                     metadata.extend_from_slice(b", ");
                 }
-                serde_json::to_writer(&mut metadata, &command.raw_type)
-                    .map_err(|error| PyValueError::new_err(error.to_string()))?;
+                metadata.extend_from_slice(command.raw_type_json.as_bytes());
             }
             metadata.extend_from_slice(b"]}");
             let metadata = String::from_utf8(metadata)
