@@ -4227,18 +4227,18 @@ def sort_string_keys_required(mapping: Any) -> dict[str, Any] | None:
     return result
 
 
-def xscr_dependencies_from_texts(
-    grouped: Any, all_text: Any
+def xscr_dependencies(
+    root: Any, field_names: Any, element_type: Any
 ) -> dict[str, list[str]] | None:
-    """Aggregate supported ASCII XSCR dependencies in one Rust batch."""
+    """Extract XSCR dependencies from XML in one Rust traversal."""
     if (
         not enabled()
-        or type(grouped) is not dict
-        or type(all_text) is not list
+        or type(field_names) not in (list, tuple)
+        or not all(type(name) is str for name in field_names)
     ):
         return None
     try:
-        result = _native.xscr_dependencies_from_texts(grouped, all_text)
+        result = _native.xscr_dependencies(root, list(field_names), element_type)
         if type(result) is dict and all(
             type(key) is str
             and type(values) is list
@@ -4348,6 +4348,33 @@ def command_classifications(
                 and type(row[1]) is str
                 for row in result
             )
+        ):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def xscr_warning_flags(
+    raw_types: Any, field_values: Any
+) -> tuple[list[bool], bool] | None:
+    if (
+        not enabled()
+        or type(raw_types) is not list
+        or not all(type(raw_type) is str for raw_type in raw_types)
+        or type(field_values) is not list
+        or not all(type(value) is str for value in field_values)
+    ):
+        return None
+    try:
+        result = _native.xscr_warning_flags(raw_types, field_values)
+        if (
+            type(result) is tuple
+            and len(result) == 2
+            and type(result[0]) is list
+            and len(result[0]) == 4
+            and all(type(match) is bool for match in result[0])
+            and type(result[1]) is bool
         ):
             return result
         return None
@@ -4504,6 +4531,31 @@ def catalog_component_index_metadata(
     return rows
 
 
+def _xscr_command_records_result(
+    result: Any,
+) -> list[tuple[str, dict[str, str]]] | None:
+    if type(result) is not list:
+        return None
+    records: list[tuple[str, dict[str, str]]] = []
+    for row in result:
+        if type(row) is not list or len(row) != 2 or type(row[0]) is not str:
+            return None
+        if type(row[1]) is not list:
+            return None
+        fields: dict[str, str] = {}
+        for pair in row[1]:
+            if (
+                type(pair) is not tuple
+                or len(pair) != 2
+                or type(pair[0]) is not str
+                or type(pair[1]) is not str
+            ):
+                return None
+            fields[pair[0]] = pair[1]
+        records.append((row[0], fields))
+    return records
+
+
 def xscr_command_records(
     root: Any, field_names: Any, element_type: Any
 ) -> list[tuple[str, dict[str, str]]] | None:
@@ -4516,26 +4568,41 @@ def xscr_command_records(
     ):
         return None
     try:
-        result = _native.xscr_command_records(root, list(field_names), element_type)
+        return _xscr_command_records_result(
+            _native.xscr_command_records(root, list(field_names), element_type)
+        )
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+
+
+def xscr_variable_records(
+    root: Any, element_type: Any
+) -> list[tuple[str, str, str, str, str, str, list[str]]] | None:
+    """Collect XSCR variable fields and defaults in one Rust traversal."""
+    if not enabled() or type(root) is not element_type:
+        return None
+    try:
+        result = _native.xscr_variable_records(root, element_type)
         if type(result) is not list:
             return None
-        records: list[tuple[str, dict[str, str]]] = []
+        records: list[tuple[str, str, str, str, str, str, list[str]]] = []
         for row in result:
-            if type(row) is not list or len(row) != 2 or type(row[0]) is not str:
+            if (
+                type(row) is not list
+                or len(row) != 7
+                or any(type(value) is not str for value in row[:6])
+                or type(row[6]) is not list
+                or any(type(value) is not str for value in row[6])
+            ):
                 return None
-            if type(row[1]) is not list:
-                return None
-            fields: dict[str, str] = {}
-            for pair in row[1]:
-                if (
-                    type(pair) is not tuple
-                    or len(pair) != 2
-                    or type(pair[0]) is not str
-                    or type(pair[1]) is not str
-                ):
-                    return None
-                fields[pair[0]] = pair[1]
-            records.append((row[0], fields))
+            records.append((*row[:6], row[6]))
         return records
     except (
         AttributeError,
@@ -4545,6 +4612,32 @@ def xscr_command_records(
         OverflowError,
         RecursionError,
     ):
+        return None
+
+
+def xscr_record_sets(
+    root: Any, element_type: Any
+) -> tuple[list[list[str]], list[list[str]], list[list[str]]] | None:
+    """Extract XSCR reference and variable rows in one Rust traversal."""
+    if not enabled() or type(root) is not element_type:
+        return None
+    try:
+        result = _native.xscr_record_sets(root, element_type)
+        if type(result) is not list or len(result) != 3:
+            return None
+        expected_lengths = (4, 5, 3)
+        groups: list[list[list[str]]] = []
+        for rows, expected_length in zip(result, expected_lengths, strict=True):
+            if type(rows) is not list or any(
+                type(row) is not list
+                or len(row) != expected_length
+                or any(type(value) is not str for value in row)
+                for row in rows
+            ):
+                return None
+            groups.append(rows)
+        return groups[0], groups[1], groups[2]
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
         return None
 
 

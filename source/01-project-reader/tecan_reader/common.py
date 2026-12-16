@@ -85,8 +85,11 @@ def parse_xml_text(
     *,
     max_bytes: int = ET.MAX_XML_BYTES,
     max_depth: int = ET.MAX_XML_DEPTH,
+    use_native: bool = True,
 ) -> ET.Element:
-    return ET.fromstring(text, max_bytes=max_bytes, max_depth=max_depth)
+    return ET.fromstring(
+        text, max_bytes=max_bytes, max_depth=max_depth, use_native=use_native
+    )
 
 
 def _lower_suffix(suffix: str) -> str:

@@ -130,10 +130,16 @@ def fromstring(
     *,
     max_bytes: int = MAX_XML_BYTES,
     max_depth: int = MAX_XML_DEPTH,
+    use_native: bool = True,
 ) -> Element:
     """Parse XML from a string or bytes payload."""
     del parser
-    return _parse_bytes(_coerce_xml_bytes(text), max_bytes=max_bytes, max_depth=max_depth)
+    return _parse_bytes(
+        _coerce_xml_bytes(text),
+        max_bytes=max_bytes,
+        max_depth=max_depth,
+        use_native=use_native,
+    )
 
 
 def fromstringlist(

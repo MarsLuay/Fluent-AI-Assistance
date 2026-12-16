@@ -1142,6 +1142,15 @@ class ReaderTests(unittest.TestCase):
         ET.SubElement(values, f"{namespace}Value").text = "1"
         ET.SubElement(values, f"{namespace}Value").text = "2"
 
+        duplicate = ET.SubElement(root, f"{namespace}VariableDefinitionHelper")
+        ET.SubElement(duplicate, f"{namespace}Name").text = "Volume"
+        ET.SubElement(duplicate, f"{namespace}TypeName").text = "Float"
+        ET.SubElement(duplicate, f"{namespace}Scope").text = "Script"
+        ET.SubElement(duplicate, f"{namespace}QueryOnStartup").text = "false"
+        ET.SubElement(duplicate, f"{namespace}QueryOnStartupString").text = (
+            "Use saved volume"
+        )
+
         hinted = ET.SubElement(
             root,
             f"{namespace}Other",
@@ -1158,19 +1167,27 @@ class ReaderTests(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_declarations = reader_script._variable_declarations(root)
             expected_startup = reader_script._startup_variables(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
-            reader_script.native_acceleration,
-            "xml_variable_definition_elements",
-            wraps=native_acceleration.xml_variable_definition_elements,
-        ) as native_call:
-            declarations = reader_script._variable_declarations(root)
-            startup = reader_script._startup_variables(root)
-            self.assertEqual(native_call.call_count, 2)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            native_records = native_acceleration.xscr_variable_records(
+                root, ET.Element
+            )
+            self.assertIsNotNone(native_records)
+            declarations, startup = reader_script._variable_reports_from_records(
+                native_records
+            )
+            self.assertEqual(
+                reader_script._xscr_variable_reports(root),
+                (expected_declarations, expected_startup),
+            )
         self.assertEqual(declarations, expected_declarations)
         self.assertEqual(startup, expected_startup)
         self.assertEqual([item["name"] for item in declarations], ["Volume", "Operator"])
-        self.assertEqual([item["name"] for item in startup], ["Volume", "Operator"])
+        self.assertEqual(
+            [item["name"] for item in startup], ["Volume", "Volume", "Operator"]
+        )
         self.assertEqual(startup[0]["default_values"], ["1", "2"])
+        self.assertFalse(startup[1]["query_on_startup"])
+        self.assertEqual(startup[1]["prompt"], "Use saved volume")
 
         ET.SubElement(root, f"{namespace}Café", {"metadata": "résumé"}).text = (
             "unrelated unicode element"
@@ -1196,6 +1213,9 @@ class ReaderTests(unittest.TestCase):
             )
             self.assertEqual(
                 reader_script._variable_declarations(root), fallback_declarations
+            )
+            self.assertIsNone(
+                native_acceleration.xscr_variable_records(root, ET.Element)
             )
 
     def test_xml_custom_part_detection_uses_native_ascii_with_unicode_fallback(self) -> None:
@@ -1494,6 +1514,10 @@ class ReaderTests(unittest.TestCase):
         ET.SubElement(nested, "Name").text = "nested-x"
         second = ET.SubElement(root, "Object", {"Type": "Namespace.OtherCommand"})
         ET.SubElement(second, "Value").text = "2"
+        untyped_container = ET.SubElement(root, "Object")
+        ET.SubElement(
+            untyped_container, "Object", {"Type": "Namespace.UnnestedCommand"}
+        )
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = reader_script._commands(root)
@@ -1518,8 +1542,10 @@ class ReaderTests(unittest.TestCase):
                         {"Name": "nested-x"},
                     ),
                     ("Namespace.OtherCommand", {"Value": "2"}),
+                    ("Namespace.UnnestedCommand", {}),
                 ],
             )
+
             with patch.object(
                 reader_script.native_acceleration,
                 "xscr_command_records",
@@ -1528,7 +1554,7 @@ class ReaderTests(unittest.TestCase):
                 actual = reader_script._commands(root)
                 native_call.assert_called_once()
         self.assertEqual(actual, expected)
-        self.assertEqual([command["index"] for command in actual], [1, 2, 3])
+        self.assertEqual([command["index"] for command in actual], [1, 2, 3, 4])
         self.assertEqual(actual[0]["type"], "SampleCommand")
         self.assertEqual(actual[0]["family"], "Other")
         self.assertEqual(actual[0]["line"], "9")

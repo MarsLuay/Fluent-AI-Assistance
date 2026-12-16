@@ -50,7 +50,7 @@ class ScriptTests(unittest.TestCase):
     def test_worktable_pin_location_filter_uses_native_ascii_with_fallback(self) -> None:
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native,
-            "ascii_case_insensitive_substring_match_values",
+            "xscr_dependencies",
         ):
             self.skipTest("optional Rust substring matcher is not built")
         source = (
@@ -66,8 +66,15 @@ class ScriptTests(unittest.TestCase):
             native_acceleration, "ascii_casefold_trim_required", return_value=None
         ):
             expected = script._dependencies(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration._native,
+            "xscr_dependencies",
+            wraps=native_acceleration._native.xscr_dependencies,
+        ) as rust_dependencies:
             self.assertEqual(script._dependencies(root), expected)
+            rust_dependencies.assert_called_once_with(
+                root, list(script.DEPENDENCY_FIELDS), script.ET.Element
+            )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
             native_acceleration._native,
             "ascii_case_insensitive_substring_match_values",
@@ -99,8 +106,8 @@ class ScriptTests(unittest.TestCase):
             unicode_expected = script._dependencies(unicode_root)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             self.assertIsNone(
-                native_acceleration.ascii_case_insensitive_substring_match_values(
-                    ["Pin café"], "pin"
+                native_acceleration.xscr_dependencies(
+                    unicode_root, script.DEPENDENCY_FIELDS, script.ET.Element
                 )
             )
             self.assertEqual(script._dependencies(unicode_root), unicode_expected)
@@ -309,14 +316,19 @@ class ScriptTests(unittest.TestCase):
             ],
         )
 
-    def test_inspection_reuses_variable_definition_scan(self) -> None:
+    def test_inspection_batches_variable_and_record_scans(self) -> None:
         with patch.object(
-            script,
-            "_variable_definition_elements",
-            wraps=script._variable_definition_elements,
-        ) as native_call:
+            native_acceleration,
+            "xscr_variable_records",
+            wraps=native_acceleration.xscr_variable_records,
+        ) as variable_scan, patch.object(
+            native_acceleration,
+            "xscr_record_sets",
+            wraps=native_acceleration.xscr_record_sets,
+        ) as record_scan:
             inspect_xscr_text(SAMPLE_XSCR, source_name="Scripts/example.xscr")
-        native_call.assert_called_once()
+        variable_scan.assert_called_once()
+        record_scan.assert_called_once()
 
     def test_inspect_xscr_reads_from_path(self) -> None:
         with TemporaryDirectory() as tmpdir:
@@ -628,7 +640,7 @@ class ScriptTests(unittest.TestCase):
 
     def test_warning_substring_scans_use_rust_with_unicode_fallback(self) -> None:
         if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "ascii_case_insensitive_substring_match_groups"
+            native_acceleration._native, "xscr_warning_flags"
         ):
             self.skipTest("optional Rust ASCII substring matcher is not built")
         commands = [
@@ -648,25 +660,15 @@ class ScriptTests(unittest.TestCase):
             return_value=None,
         ):
             expected = script._warnings(commands)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             native_acceleration._native,
-            "ascii_case_insensitive_substring_match_groups",
-            wraps=(
-                native_acceleration._native.ascii_case_insensitive_substring_match_groups
-            ),
-        ) as rust_matcher:
+            "xscr_warning_flags",
+            wraps=native_acceleration._native.xscr_warning_flags,
+        ) as rust_flags:
             actual = script._warnings(commands)
-            self.assertEqual(rust_matcher.call_count, 2)
-            rust_matcher.assert_any_call(
-                [command["raw_type"] for command in commands],
-                [
-                    ["subroutine"],
-                    ["executevbscript", "executeapplication"],
-                    ["worklist"],
-                    ["touchtools", ".rup."],
-                ],
+            rust_flags.assert_called_once_with(
+                [command["raw_type"] for command in commands], ["PIN-2"]
             )
-            rust_matcher.assert_any_call(["PIN-2"], [["pin"]])
         self.assertEqual(actual, expected)
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(script._warnings(commands), expected)
@@ -701,12 +703,19 @@ class ScriptTests(unittest.TestCase):
                     raw_types, [("subroutine",), ("executeapplication",)]
                 )
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration._native,
+            "xscr_warning_flags",
+            wraps=native_acceleration._native.xscr_warning_flags,
+        ) as rust_flags, patch.object(
             native_acceleration._native,
             "ascii_lower",
             wraps=native_acceleration._native.ascii_lower,
         ) as rust_lower:
             self.assertEqual(script._warnings(unicode_commands), unicode_expected)
+            rust_flags.assert_called_once_with(
+                [command["raw_type"] for command in unicode_commands], []
+            )
             rust_lower.assert_called_once_with("Vendor.ExecuteApplication")
 
         unicode_field_commands = [
@@ -720,24 +729,16 @@ class ScriptTests(unittest.TestCase):
             native_acceleration, "ascii_lower_required", return_value=None
         ):
             unicode_field_expected = script._warnings(unicode_field_commands)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             native_acceleration._native,
-            "ascii_case_insensitive_substring_match_groups",
-            wraps=(
-                native_acceleration._native.ascii_case_insensitive_substring_match_groups
-            ),
-        ) as rust_matcher:
+            "xscr_warning_flags",
+            wraps=native_acceleration._native.xscr_warning_flags,
+        ) as rust_flags:
             self.assertEqual(
                 script._warnings(unicode_field_commands), unicode_field_expected
             )
-            rust_matcher.assert_called_once_with(
-                ["FcaPipette"],
-                [
-                    ["subroutine"],
-                    ["executevbscript", "executeapplication"],
-                    ["worklist"],
-                    ["touchtools", ".rup."],
-                ],
+            rust_flags.assert_called_once_with(
+                ["FcaPipette"], ["İPIN-controlled"]
             )
         self.assertIn(
             "Contains pin-controlled or pin-located hardware references.",
