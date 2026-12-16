@@ -878,7 +878,7 @@ def _count(conn: sqlite3.Connection, table: str) -> int:
 
 def _dump(value: Any) -> str:
     try:
-        return fast_json_dumps(value)
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
     except TypeError:
         return fast_json_dumps(to_jsonable(value))
 
