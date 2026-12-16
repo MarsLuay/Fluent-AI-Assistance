@@ -8133,9 +8133,6 @@ fn xscr_dependencies<'py>(
         if cleaned.is_empty() {
             continue;
         }
-        if !cleaned.is_ascii() {
-            return Ok(None);
-        }
         all_text_seen.insert(cleaned.to_owned());
         if let Some(index) = positions.get(local).copied() {
             if grouped_seen.insert((index, cleaned.to_owned())) {
@@ -8173,6 +8170,9 @@ fn xscr_dependencies<'py>(
     ]);
 
     let locations = script_dependency_group(&grouped_values, "Location");
+    if locations.iter().any(|value| !value.is_ascii()) {
+        return Ok(None);
+    }
     let pin_locations: Vec<String> = locations
         .iter()
         .filter(|value| value.to_ascii_lowercase().contains("pin"))
@@ -8181,10 +8181,12 @@ fn xscr_dependencies<'py>(
     let worktable_pin_locations = script_sorted_unique(&[&pin_locations]);
 
     let custom_asset_sources =
-        script_dependency_group(&grouped_values, "CustomDetailImageFilePath").to_vec();
-    let Some(custom_asset_names) = asset_reference_names(custom_asset_sources) else {
-        return Ok(None);
-    };
+        script_dependency_group(&grouped_values, "CustomDetailImageFilePath");
+    let custom_asset_names = custom_asset_sources
+        .iter()
+        .filter_map(|value| path_basename(value))
+        .filter(|name| !name.is_empty())
+        .collect::<Vec<_>>();
     let text_asset_names = all_text_values
         .iter()
         .filter(|value| has_supported_asset_extension(value))
@@ -8193,9 +8195,18 @@ fn xscr_dependencies<'py>(
         .collect::<Vec<_>>();
     let custom_asset_refs = script_sorted_unique(&[&custom_asset_names, &text_asset_names]);
 
-    let Some(pin_references) = pin_reference_candidates(all_text_values) else {
-        return Ok(None);
-    };
+    let mut pin_reference_set = BTreeSet::new();
+    for value in all_text_values {
+        if value.is_ascii() {
+            ascii_pin_references(&value, &mut pin_reference_set);
+        } else if ["GIO", "Worktable_", "WorktablePin_"]
+            .iter()
+            .any(|prefix| value.contains(prefix))
+        {
+            return Ok(None);
+        }
+    }
+    let pin_references = pin_reference_set.into_iter().collect::<Vec<_>>();
     let pin_refs = script_sorted_unique(&[
         script_dependency_group(&grouped_values, "PinNumber"),
         &pin_references,
@@ -8613,12 +8624,27 @@ fn xscr_report_native<'py>(
     let command_counts = xscr_report_ordered_counts(py, &command_types)?;
     let family_counts = xscr_report_ordered_counts(py, &families)?;
 
-    let Some((matches, contains_pin)) = xscr_warning_flags(raw_types, field_values) else {
-        return Ok(None);
-    };
-    if matches.len() != 4 {
-        return Ok(None);
-    }
+    let lowered_types = raw_types
+        .iter()
+        .map(|raw_type| raw_type.to_ascii_lowercase())
+        .collect::<Vec<_>>();
+    let matches = [
+        lowered_types
+            .iter()
+            .any(|raw_type| raw_type.contains("subroutine")),
+        lowered_types.iter().any(|raw_type| {
+            raw_type.contains("executevbscript") || raw_type.contains("executeapplication")
+        }),
+        lowered_types
+            .iter()
+            .any(|raw_type| raw_type.contains("worklist")),
+        lowered_types
+            .iter()
+            .any(|raw_type| raw_type.contains("touchtools") || raw_type.contains(".rup.")),
+    ];
+    let contains_pin = field_values
+        .iter()
+        .any(|value| value.to_lowercase().contains("pin"));
     let warnings = PyList::empty(py);
     if matches[0] {
         warnings.append("Contains subroutine calls; inspect referenced scripts before editing.")?;

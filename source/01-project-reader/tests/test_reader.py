@@ -2298,6 +2298,8 @@ class ReaderTests(unittest.TestCase):
         ):
             self.skipTest("optional Rust XSCR report builder is not built")
         root = parse_xml_text(SAMPLE_XSCR, use_native=False)
+        ET.SubElement(root, "Comment").text = "Café ☕"
+        ET.SubElement(root, "CustomDetailImageFilePath").text = "Assets/café.png"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = inspect_xscr_text(
                 SAMPLE_XSCR, source_name="sample.xscr", root=root
@@ -2317,6 +2319,8 @@ class ReaderTests(unittest.TestCase):
             )
         self.assertEqual(native_report, expected)
         self.assertEqual(actual, expected)
+        self.assertIn("Café ☕", actual["comments"])
+        self.assertIn("café.png", actual["dependencies"]["custom_asset_refs"])
 
     def test_parse_xml_text_rejects_malformed_xml(self) -> None:
         with self.assertRaises(ET.ParseError):
