@@ -163,7 +163,7 @@ def inspect_xscr_text(
     source_name: str,
     root: ET.Element | None = None,
 ) -> dict[str, Any]:
-    root = root if root is not None else parse_xml_text(text)
+    root = root if root is not None else parse_xml_text(text, use_native=False)
     native_report = native_acceleration.xscr_report(
         root,
         source_name,
