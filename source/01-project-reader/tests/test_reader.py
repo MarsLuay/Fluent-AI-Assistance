@@ -2300,6 +2300,17 @@ class ReaderTests(unittest.TestCase):
         root = parse_xml_text(SAMPLE_XSCR, use_native=False)
         ET.SubElement(root, "Comment").text = "Café ☕ Worktable_Pin2;éWorktable_Pin3"
         ET.SubElement(root, "CustomDetailImageFilePath").text = "Assets/café.png"
+        ET.SubElement(root, "Location").text = "Worktable_PIN café"
+        unicode_command = ET.SubElement(
+            root, "Object", {"Type": "Técan.LiHa.CustomUnicodeCommandDataV5"}
+        )
+        ET.SubElement(unicode_command, "Name").text = "Unicode command"
+        ET.SubElement(unicode_command, "LineNumber").text = "9"
+        ET.SubElement(unicode_command, "Location").text = "Worktable_PIN café"
+        for element in root.iter():
+            if element.tag.endswith("QueryOnStartup"):
+                element.text = "TİUE"
+                break
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = inspect_xscr_text(
                 SAMPLE_XSCR, source_name="sample.xscr", root=root
@@ -2319,10 +2330,29 @@ class ReaderTests(unittest.TestCase):
             )
         self.assertEqual(native_report, expected)
         self.assertEqual(actual, expected)
+        self.assertEqual(
+            list(actual["command_counts"].items()),
+            list(expected["command_counts"].items()),
+        )
+        self.assertEqual(
+            list(actual["family_counts"].items()),
+            list(expected["family_counts"].items()),
+        )
         self.assertIn("Café ☕ Worktable_Pin2;éWorktable_Pin3", actual["comments"])
         self.assertIn("café.png", actual["dependencies"]["custom_asset_refs"])
         self.assertIn("Worktable_Pin2", actual["dependencies"]["pin_refs"])
         self.assertNotIn("Worktable_Pin3", actual["dependencies"]["pin_refs"])
+        self.assertIn(
+            "Worktable_PIN café", actual["dependencies"]["worktable_pin_locations"]
+        )
+        unicode_commands = [
+            command
+            for command in actual["commands"]
+            if command["raw_type"] == "Técan.LiHa.CustomUnicodeCommandDataV5"
+        ]
+        self.assertEqual(len(unicode_commands), 1)
+        self.assertEqual(unicode_commands[0]["type"], "CustomUnicodeCommand")
+        self.assertEqual(unicode_commands[0]["family"], "LiHa/FCA")
 
     def test_parse_xml_text_rejects_malformed_xml(self) -> None:
         with self.assertRaises(ET.ParseError):

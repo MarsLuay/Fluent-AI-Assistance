@@ -47,7 +47,7 @@ SAMPLE_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 
 
 class ScriptTests(unittest.TestCase):
-    def test_worktable_pin_location_filter_uses_native_ascii_with_fallback(self) -> None:
+    def test_worktable_pin_location_filter_native_ascii_and_unicode(self) -> None:
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native,
             "xscr_dependencies",
@@ -105,27 +105,11 @@ class ScriptTests(unittest.TestCase):
         ):
             unicode_expected = script._dependencies(unicode_root)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            self.assertIsNone(
-                native_acceleration.xscr_dependencies(
-                    unicode_root, script.DEPENDENCY_FIELDS, script.ET.Element
-                )
+            unicode_actual = native_acceleration.xscr_dependencies(
+                unicode_root, script.DEPENDENCY_FIELDS, script.ET.Element
             )
+            self.assertEqual(unicode_actual, unicode_expected)
             self.assertEqual(script._dependencies(unicode_root), unicode_expected)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
-            native_acceleration,
-            "ascii_case_insensitive_substring_match_values_required",
-            wraps=(
-                native_acceleration.ascii_case_insensitive_substring_match_values_required
-            ),
-        ) as required_match, patch.object(
-            native_acceleration._native,
-            "ascii_casefold_trim",
-            wraps=native_acceleration._native.ascii_casefold_trim,
-        ) as rust_fold:
-            unicode_actual = script._dependencies(unicode_root)
-            required_match.assert_called_once_with(["Pin café", "spindle"], "pin")
-            rust_fold.assert_called_once_with("spindle")
-        self.assertEqual(unicode_actual, unicode_expected)
         self.assertEqual(
             unicode_actual["worktable_pin_locations"], ["Pin café", "spindle"],
         )

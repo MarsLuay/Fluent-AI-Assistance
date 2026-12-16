@@ -7700,24 +7700,28 @@ fn count_string_groups<'py>(
     Ok(Some(result.into_any()))
 }
 
-#[pyfunction]
-fn command_short_name(type_name: &str) -> Option<String> {
-    if !type_name.is_ascii() {
-        return None;
-    }
+fn command_short_name_for_type(type_name: &str) -> String {
     let short = type_name.rsplit('.').next().unwrap_or(type_name);
     let Some(suffix_start) = short.rfind("DataV") else {
-        return Some(short.to_owned());
+        return short.to_owned();
     };
     let digits = &short[suffix_start + "DataV".len()..];
     if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        Some(short[..suffix_start].to_owned())
+        short[..suffix_start].to_owned()
     } else {
-        Some(short.to_owned())
+        short.to_owned()
     }
 }
-fn fallback_command_family_ascii(type_name: &str) -> String {
-    let lowered = type_name.to_ascii_lowercase();
+
+#[pyfunction]
+fn command_short_name(type_name: &str) -> Option<String> {
+    type_name
+        .is_ascii()
+        .then(|| command_short_name_for_type(type_name))
+}
+
+fn fallback_command_family(type_name: &str) -> String {
+    let lowered = type_name.to_lowercase();
     if lowered.contains("touchtools") || lowered.contains(".rup.") {
         "TouchTools/RUP"
     } else if lowered.contains("liha") || lowered.contains("fca") {
@@ -7778,13 +7782,10 @@ fn command_classifications(
     }
     let mut classifications = Vec::with_capacity(type_names.len());
     for (type_name, registry_family) in type_names.into_iter().zip(registry_families) {
-        if !type_name.is_ascii() {
-            return None;
-        }
-        let short_name = command_short_name(&type_name)?;
+        let short_name = command_short_name_for_type(&type_name);
         let family = registry_family
             .filter(|value| !value.is_empty())
-            .unwrap_or_else(|| fallback_command_family_ascii(&type_name));
+            .unwrap_or_else(|| fallback_command_family(&type_name));
         classifications.push((short_name, family));
     }
     Some(classifications)
@@ -8156,6 +8157,29 @@ fn set_script_dependency_list<'py>(
     Ok(())
 }
 
+fn xscr_python_casefold_equals(py: Python<'_>, value: &str, expected: &str) -> PyResult<bool> {
+    if value.is_ascii() {
+        return Ok(value.eq_ignore_ascii_case(expected));
+    }
+    let folded = PyString::new(py, value)
+        .call_method0("casefold")?
+        .extract::<String>()?;
+    Ok(folded == expected)
+}
+
+fn xscr_python_casefold_contains(py: Python<'_>, value: &str, needle: &str) -> PyResult<bool> {
+    if value.is_ascii() {
+        return Ok(value
+            .as_bytes()
+            .windows(needle.len())
+            .any(|window| window.eq_ignore_ascii_case(needle.as_bytes())));
+    }
+    let folded = PyString::new(py, value)
+        .call_method0("casefold")?
+        .extract::<String>()?;
+    Ok(folded.contains(needle))
+}
+
 #[pyfunction]
 fn xscr_dependencies<'py>(
     py: Python<'py>,
@@ -8239,14 +8263,12 @@ fn xscr_dependencies<'py>(
     ]);
 
     let locations = script_dependency_group(&grouped_values, "Location");
-    if locations.iter().any(|value| !value.is_ascii()) {
-        return Ok(None);
+    let mut pin_locations = Vec::new();
+    for value in locations {
+        if xscr_python_casefold_contains(py, value, "pin")? {
+            pin_locations.push(value.to_owned());
+        }
     }
-    let pin_locations: Vec<String> = locations
-        .iter()
-        .filter(|value| value.to_ascii_lowercase().contains("pin"))
-        .cloned()
-        .collect();
     let worktable_pin_locations = script_sorted_unique(&[&pin_locations]);
 
     let custom_asset_sources =
@@ -8375,17 +8397,21 @@ fn xscr_report_ordered_counts<'py>(
     py: Python<'py>,
     values: &[String],
 ) -> PyResult<Bound<'py, PyDict>> {
-    let mut counts: Vec<(String, usize)> = Vec::new();
-    for value in values {
-        if let Some((_, count)) = counts.iter_mut().find(|(name, _)| name == value) {
-            *count += 1;
-        } else {
-            counts.push((value.clone(), 1));
-        }
+    let mut counts: HashMap<&str, (usize, usize)> = HashMap::with_capacity(values.len());
+    for (index, value) in values.iter().enumerate() {
+        let entry = counts.entry(value.as_str()).or_insert((index, 0));
+        entry.1 += 1;
     }
-    counts.sort_by_key(|row| std::cmp::Reverse(row.1));
+    let mut ordered = counts.into_iter().collect::<Vec<_>>();
+    ordered.sort_by(
+        |(_, (left_index, left_count)), (_, (right_index, right_count))| {
+            right_count
+                .cmp(left_count)
+                .then_with(|| left_index.cmp(right_index))
+        },
+    );
     let output = PyDict::new(py);
-    for (value, count) in counts {
+    for (value, (_, count)) in ordered {
         output.set_item(value, count)?;
     }
     Ok(output)
@@ -8528,9 +8554,7 @@ fn xscr_report_native<'py>(
         let [name, variable_type, scope, query, prompt, read_only] = values.as_slice() else {
             return Ok(None);
         };
-        if !query.is_ascii() || !read_only.is_ascii() {
-            return Ok(None);
-        }
+
         if name.is_empty() {
             continue;
         }
@@ -8543,14 +8567,17 @@ fn xscr_report_native<'py>(
             variable.set_item("read_only", read_only)?;
             variables.append(variable)?;
         }
-        let query_on_startup = query.eq_ignore_ascii_case("true");
+        let query_on_startup = xscr_python_casefold_equals(py, query, "true")?;
         let startup = PyDict::new(py);
         startup.set_item("name", name)?;
         startup.set_item("scope", scope)?;
         startup.set_item("type", variable_type)?;
         startup.set_item("query_on_startup", query_on_startup)?;
         startup.set_item("prompt", prompt)?;
-        startup.set_item("read_only", read_only.eq_ignore_ascii_case("true"))?;
+        startup.set_item(
+            "read_only",
+            xscr_python_casefold_equals(py, read_only, "true")?,
+        )?;
         startup.set_item("default_values", defaults_value)?;
         startup.set_item(
             "manual_review_required",
@@ -8584,9 +8611,6 @@ fn xscr_report_native<'py>(
         let Some(raw_type) = xscr_report_string(py, &raw_type_value)? else {
             return Ok(None);
         };
-        if !raw_type.is_ascii() {
-            return Ok(None);
-        }
         let field_rows = row.get_item(1)?;
         if !field_rows.get_type().is(py.get_type::<PyList>()) {
             return Ok(None);
@@ -8688,7 +8712,7 @@ fn xscr_report_native<'py>(
 
     let lowered_types = raw_types
         .iter()
-        .map(|raw_type| raw_type.to_ascii_lowercase())
+        .map(|raw_type| raw_type.to_lowercase())
         .collect::<Vec<_>>();
     let matches = [
         lowered_types
