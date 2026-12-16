@@ -7197,16 +7197,89 @@ fn pattern_specification_field<'py>(
     Ok(Some(Some(value)))
 }
 
+#[derive(Clone, Default)]
+struct PatternSpecificationFields {
+    labware_name: Option<String>,
+    labware_lable: Option<String>,
+    labware_label: Option<String>,
+    rack_label: Option<String>,
+    rack_type: Option<String>,
+    liquid_class_name: Option<String>,
+    liquid_class_name_by_selection: Option<String>,
+    volume: Option<String>,
+    device_alias: Option<String>,
+    worklist_name: Option<String>,
+    file_name: Option<String>,
+    path: Option<String>,
+    name: Option<String>,
+    loop_variable: Option<String>,
+    condition: Option<String>,
+}
+
+fn pattern_specification_fields<'py>(
+    py: Python<'py>,
+    step: &Bound<'py, PyAny>,
+) -> PyResult<Option<PatternSpecificationFields>> {
+    if !step.get_type().is(py.get_type::<PyDict>()) {
+        return Ok(None);
+    }
+    let step = step.cast::<PyDict>()?;
+    for (key, _) in step.iter() {
+        if !key.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+    }
+    let Some(fields) = step.get_item("fields")? else {
+        return Ok(Some(PatternSpecificationFields::default()));
+    };
+    if !fields.get_type().is(py.get_type::<PyDict>()) {
+        return Ok(None);
+    }
+    let fields = fields.cast::<PyDict>()?;
+    for (key, _) in fields.iter() {
+        if !key.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+    }
+
+    macro_rules! field {
+        ($name:literal) => {
+            match pattern_specification_field(py, fields, $name)? {
+                Some(value) => value,
+                None => return Ok(None),
+            }
+        };
+    }
+
+    Ok(Some(PatternSpecificationFields {
+        labware_name: field!("LabwareName"),
+        labware_lable: field!("LabwareLable"),
+        labware_label: field!("LabwareLabel"),
+        rack_label: field!("RackLabel"),
+        rack_type: field!("RackType"),
+        liquid_class_name: field!("LiquidClassName"),
+        liquid_class_name_by_selection: field!("LiquidClassNameBySelection"),
+        volume: field!("Volume"),
+        device_alias: field!("DeviceAlias"),
+        worklist_name: field!("WorklistName"),
+        file_name: field!("FileName"),
+        path: field!("Path"),
+        name: field!("Name"),
+        loop_variable: field!("LoopVariable"),
+        condition: field!("Condition"),
+    }))
+}
+
 fn add_pattern_specification(
     groups: &mut [Vec<String>; 9],
     seen: &mut [HashSet<String>; 9],
     group: usize,
-    value: Option<String>,
+    value: Option<&str>,
 ) {
     let Some(value) = value else {
         return;
     };
-    let value = trim_python_ascii_whitespace(&value);
+    let value = trim_python_ascii_whitespace(value);
     if value.is_empty() {
         return;
     }
@@ -7216,15 +7289,48 @@ fn add_pattern_specification(
     }
 }
 
-#[pyfunction]
-fn pattern_collect_specifications<'py>(
-    py: Python<'py>,
-    steps: &Bound<'py, PyAny>,
-) -> PyResult<Option<Bound<'py, PyDict>>> {
-    if !steps.get_type().is(py.get_type::<PyList>()) {
-        return Ok(None);
+fn add_pattern_specification_fields(
+    groups: &mut [Vec<String>; 9],
+    seen: &mut [HashSet<String>; 9],
+    fields: &PatternSpecificationFields,
+) {
+    add_pattern_specification(groups, seen, 0, fields.labware_name.as_deref());
+    add_pattern_specification(groups, seen, 0, fields.labware_lable.as_deref());
+    add_pattern_specification(groups, seen, 0, fields.labware_label.as_deref());
+    add_pattern_specification(groups, seen, 0, fields.rack_label.as_deref());
+    add_pattern_specification(groups, seen, 1, fields.rack_label.as_deref());
+    add_pattern_specification(groups, seen, 2, fields.rack_type.as_deref());
+    add_pattern_specification(groups, seen, 3, fields.liquid_class_name.as_deref());
+    add_pattern_specification(
+        groups,
+        seen,
+        3,
+        fields.liquid_class_name_by_selection.as_deref(),
+    );
+    add_pattern_specification(groups, seen, 4, fields.volume.as_deref());
+    add_pattern_specification(groups, seen, 5, fields.device_alias.as_deref());
+    add_pattern_specification(groups, seen, 6, fields.worklist_name.as_deref());
+
+    let worklist_source = fields
+        .file_name
+        .as_deref()
+        .filter(|value| !value.is_empty())
+        .or(fields.path.as_deref());
+    if let Some(value) = worklist_source {
+        if value.to_ascii_lowercase().ends_with(".gwl") {
+            add_pattern_specification(groups, seen, 6, Some(value));
+        }
     }
 
+    add_pattern_specification(groups, seen, 7, fields.name.as_deref());
+    add_pattern_specification(groups, seen, 7, fields.loop_variable.as_deref());
+    add_pattern_specification(groups, seen, 8, fields.condition.as_deref());
+}
+
+fn pattern_specifications_dict<'py>(
+    py: Python<'py>,
+    groups: [Vec<String>; 9],
+) -> PyResult<Bound<'py, PyDict>> {
     let group_names = [
         "labware",
         "rack_labels",
@@ -7236,76 +7342,6 @@ fn pattern_collect_specifications<'py>(
         "variables",
         "conditions",
     ];
-    let mut groups: [Vec<String>; 9] = std::array::from_fn(|_| Vec::new());
-    let mut seen: [HashSet<String>; 9] = std::array::from_fn(|_| HashSet::new());
-
-    for step in steps.cast::<PyList>()?.iter() {
-        if !step.get_type().is(py.get_type::<PyDict>()) {
-            return Ok(None);
-        }
-        let step = step.cast::<PyDict>()?;
-        for (key, _) in step.iter() {
-            if !key.get_type().is(py.get_type::<PyString>()) {
-                return Ok(None);
-            }
-        }
-        let Some(fields) = step.get_item("fields")? else {
-            continue;
-        };
-        if !fields.get_type().is(py.get_type::<PyDict>()) {
-            return Ok(None);
-        }
-        let fields = fields.cast::<PyDict>()?;
-        for (key, _) in fields.iter() {
-            if !key.get_type().is(py.get_type::<PyString>()) {
-                return Ok(None);
-            }
-        }
-
-        macro_rules! field {
-            ($name:literal) => {
-                match pattern_specification_field(py, fields, $name)? {
-                    Some(value) => value,
-                    None => return Ok(None),
-                }
-            };
-        }
-
-        add_pattern_specification(&mut groups, &mut seen, 0, field!("LabwareName"));
-        add_pattern_specification(&mut groups, &mut seen, 0, field!("LabwareLable"));
-        add_pattern_specification(&mut groups, &mut seen, 0, field!("LabwareLabel"));
-        let rack_label = field!("RackLabel");
-        add_pattern_specification(&mut groups, &mut seen, 0, rack_label.clone());
-        add_pattern_specification(&mut groups, &mut seen, 1, rack_label);
-        add_pattern_specification(&mut groups, &mut seen, 2, field!("RackType"));
-        add_pattern_specification(&mut groups, &mut seen, 3, field!("LiquidClassName"));
-        add_pattern_specification(
-            &mut groups,
-            &mut seen,
-            3,
-            field!("LiquidClassNameBySelection"),
-        );
-        add_pattern_specification(&mut groups, &mut seen, 4, field!("Volume"));
-        add_pattern_specification(&mut groups, &mut seen, 5, field!("DeviceAlias"));
-        add_pattern_specification(&mut groups, &mut seen, 6, field!("WorklistName"));
-
-        let file_name = field!("FileName");
-        let path = field!("Path");
-        let worklist_source = match file_name {
-            Some(value) if !value.is_empty() => Some(value),
-            _ => path,
-        };
-        if let Some(value) = worklist_source {
-            if value.to_ascii_lowercase().ends_with(".gwl") {
-                add_pattern_specification(&mut groups, &mut seen, 6, Some(value));
-            }
-        }
-
-        add_pattern_specification(&mut groups, &mut seen, 7, field!("Name"));
-        add_pattern_specification(&mut groups, &mut seen, 7, field!("LoopVariable"));
-        add_pattern_specification(&mut groups, &mut seen, 8, field!("Condition"));
-    }
-
     let output = PyDict::new(py);
     for (index, name) in group_names.iter().enumerate() {
         if groups[index].is_empty() {
@@ -7317,7 +7353,26 @@ fn pattern_collect_specifications<'py>(
         }
         output.set_item(*name, values)?;
     }
-    Ok(Some(output))
+    Ok(output)
+}
+
+#[pyfunction]
+fn pattern_collect_specifications<'py>(
+    py: Python<'py>,
+    steps: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyDict>>> {
+    if !steps.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let mut groups: [Vec<String>; 9] = std::array::from_fn(|_| Vec::new());
+    let mut seen: [HashSet<String>; 9] = std::array::from_fn(|_| HashSet::new());
+    for step in steps.cast::<PyList>()?.iter() {
+        let Some(fields) = pattern_specification_fields(py, &step)? else {
+            return Ok(None);
+        };
+        add_pattern_specification_fields(&mut groups, &mut seen, &fields);
+    }
+    Ok(Some(pattern_specifications_dict(py, groups)?))
 }
 
 #[pyfunction]
@@ -7328,11 +7383,29 @@ fn pattern_collect_specifications_batch<'py>(
     if !step_groups.get_type().is(py.get_type::<PyList>()) {
         return Ok(None);
     }
+    let mut cached_fields = std::collections::HashMap::new();
     let output = PyList::empty(py);
     for steps in step_groups.cast::<PyList>()?.iter() {
-        let Some(specifications) = pattern_collect_specifications(py, &steps)? else {
+        if !steps.get_type().is(py.get_type::<PyList>()) {
             return Ok(None);
-        };
+        }
+        let mut groups: [Vec<String>; 9] = std::array::from_fn(|_| Vec::new());
+        let mut seen: [HashSet<String>; 9] = std::array::from_fn(|_| HashSet::new());
+        for step in steps.cast::<PyList>()?.iter() {
+            let identity = step.as_ptr() as usize;
+            if let std::collections::hash_map::Entry::Vacant(entry) = cached_fields.entry(identity)
+            {
+                let Some(fields) = pattern_specification_fields(py, &step)? else {
+                    return Ok(None);
+                };
+                entry.insert(fields);
+            }
+            let Some(fields) = cached_fields.get(&identity) else {
+                return Ok(None);
+            };
+            add_pattern_specification_fields(&mut groups, &mut seen, fields);
+        }
+        let specifications = pattern_specifications_dict(py, groups)?;
         output.append(specifications.into_any())?;
     }
     Ok(Some(output))
