@@ -7917,6 +7917,75 @@ fn ascii_pin_references(value: &str, output: &mut BTreeSet<String>) {
     }
 }
 
+fn python_unicode_word_char(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
+}
+
+fn python_unicode_word_boundary_after(value: &str, end: usize) -> bool {
+    value
+        .get(end..)
+        .and_then(|tail| tail.chars().next())
+        .map(|character| !python_unicode_word_char(character))
+        .unwrap_or(true)
+}
+
+fn unicode_pin_references(value: &str, output: &mut BTreeSet<String>) {
+    let bytes = value.as_bytes();
+    for (start, character) in value.char_indices() {
+        if !matches!(character, 'G' | 'W') {
+            continue;
+        }
+        if start > 0
+            && value[..start]
+                .chars()
+                .next_back()
+                .is_some_and(python_unicode_word_char)
+        {
+            continue;
+        }
+
+        if value[start..].starts_with("GIO") {
+            let mut position = start + 3;
+            let digits_start = position;
+            while position < bytes.len() && bytes[position].is_ascii_digit() {
+                position += 1;
+            }
+            if position > digits_start && value[position..].starts_with("_Pin") {
+                position += 4;
+                let pin_digits_start = position;
+                while position < bytes.len() && bytes[position].is_ascii_digit() {
+                    position += 1;
+                }
+                if position > pin_digits_start
+                    && python_unicode_word_boundary_after(value, position)
+                {
+                    output.insert(value[start..position].to_owned());
+                }
+            }
+        }
+
+        for prefix in ["Worktable_", "WorktablePin_"] {
+            if !value[start..].starts_with(prefix) {
+                continue;
+            }
+            let body_start = start + prefix.len();
+            let mut end = body_start;
+            while end < bytes.len() && ascii_word_byte(bytes[end]) {
+                end += 1;
+            }
+            let body = &value[body_start..end];
+            let matched = if prefix == "Worktable_" {
+                body.contains("Pin")
+            } else {
+                !body.is_empty()
+            };
+            if matched && python_unicode_word_boundary_after(value, end) {
+                output.insert(value[start..end].to_owned());
+            }
+        }
+    }
+}
+
 #[pyfunction]
 fn pin_reference_candidates(values: Vec<String>) -> Option<Vec<String>> {
     if values.iter().any(|value| !value.is_ascii()) {
@@ -8197,14 +8266,7 @@ fn xscr_dependencies<'py>(
 
     let mut pin_reference_set = BTreeSet::new();
     for value in all_text_values {
-        if value.is_ascii() {
-            ascii_pin_references(&value, &mut pin_reference_set);
-        } else if ["GIO", "Worktable_", "WorktablePin_"]
-            .iter()
-            .any(|prefix| value.contains(prefix))
-        {
-            return Ok(None);
-        }
+        unicode_pin_references(&value, &mut pin_reference_set);
     }
     let pin_references = pin_reference_set.into_iter().collect::<Vec<_>>();
     let pin_refs = script_sorted_unique(&[
