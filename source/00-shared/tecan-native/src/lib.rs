@@ -8237,6 +8237,501 @@ fn xscr_dependencies<'py>(
     Ok(Some(output))
 }
 
+fn xscr_report_string<'py>(py: Python<'py>, value: &Bound<'py, PyAny>) -> PyResult<Option<String>> {
+    if !value.get_type().is(py.get_type::<PyString>()) {
+        return Ok(None);
+    }
+    Ok(Some(value.extract::<String>()?))
+}
+
+fn xscr_report_string_rows<'py>(
+    py: Python<'py>,
+    value: &Bound<'py, PyAny>,
+    width: usize,
+) -> PyResult<Option<Vec<Vec<String>>>> {
+    if !value.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let mut rows = Vec::new();
+    for row in value.try_iter()? {
+        let row = row?;
+        if !row.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        let row = row.cast::<PyList>()?;
+        if row.len() != width {
+            return Ok(None);
+        }
+        let mut values = Vec::with_capacity(width);
+        for value in row.try_iter()? {
+            let value = value?;
+            let Some(value) = xscr_report_string(py, &value)? else {
+                return Ok(None);
+            };
+            values.push(value);
+        }
+        rows.push(values);
+    }
+    Ok(Some(rows))
+}
+
+fn xscr_report_string_record<'py>(
+    py: Python<'py>,
+    names: &[&str],
+    values: &[String],
+) -> PyResult<Bound<'py, PyDict>> {
+    let output = PyDict::new(py);
+    for (name, value) in names.iter().zip(values) {
+        output.set_item(name, value)?;
+    }
+    Ok(output)
+}
+
+fn xscr_report_first_text<'py>(
+    py: Python<'py>,
+    texts: &Bound<'py, PyDict>,
+    name: &str,
+) -> PyResult<Option<String>> {
+    let Some(value) = texts.get_item(name)? else {
+        return Ok(Some(String::new()));
+    };
+    xscr_report_string(py, &value)
+}
+
+fn xscr_report_ordered_counts<'py>(
+    py: Python<'py>,
+    values: &[String],
+) -> PyResult<Bound<'py, PyDict>> {
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    for value in values {
+        if let Some((_, count)) = counts.iter_mut().find(|(name, _)| name == value) {
+            *count += 1;
+        } else {
+            counts.push((value.clone(), 1));
+        }
+    }
+    counts.sort_by_key(|row| std::cmp::Reverse(row.1));
+    let output = PyDict::new(py);
+    for (value, count) in counts {
+        output.set_item(value, count)?;
+    }
+    Ok(output)
+}
+
+#[pyfunction]
+fn xscr_report_native<'py>(
+    py: Python<'py>,
+    root: &Bound<'py, PyAny>,
+    source_name: &str,
+    interesting_fields: Vec<String>,
+    dependency_fields: Vec<String>,
+    known_fields: Vec<String>,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let Some(dependencies) = xscr_dependencies(py, root, dependency_fields, element_type)? else {
+        return Ok(None);
+    };
+
+    if !root.get_type().is(element_type) {
+        return Ok(None);
+    }
+
+    let Some(first_texts) = xml_first_nonempty_texts(py, root, element_type)? else {
+        return Ok(None);
+    };
+    let Ok(first_texts) = first_texts.cast::<PyDict>() else {
+        return Ok(None);
+    };
+    let Some(object_name) = xscr_report_first_text(py, first_texts, "ObjectName")? else {
+        return Ok(None);
+    };
+    let Some(checksum) = xscr_report_first_text(py, first_texts, "Checksum")? else {
+        return Ok(None);
+    };
+    let Some(folder) = xscr_report_first_text(py, first_texts, "ObjectSubfolderPath")? else {
+        return Ok(None);
+    };
+    let Some(base_worktable_name) = xscr_report_first_text(py, first_texts, "BaseWorktableName")?
+    else {
+        return Ok(None);
+    };
+    let Some(base_worktable_guid) = xscr_report_first_text(py, first_texts, "BaseWorktableGuid")?
+    else {
+        return Ok(None);
+    };
+    let Some(script_version) = xml_find_attribute(py, root, "Script", "version", "", element_type)?
+    else {
+        return Ok(None);
+    };
+    let Some(script_version) = xscr_report_string(py, &script_version)? else {
+        return Ok(None);
+    };
+
+    let Some(record_sets) = xscr_record_sets(py, root, element_type)? else {
+        return Ok(None);
+    };
+    if !record_sets.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let record_sets = record_sets.cast::<PyList>()?;
+    if record_sets.len() != 3 {
+        return Ok(None);
+    }
+    let reference_rows = record_sets.get_item(0)?;
+    let Some(reference_rows) = xscr_report_string_rows(py, &reference_rows, 4)? else {
+        return Ok(None);
+    };
+    let prompt_rows = record_sets.get_item(1)?;
+    let Some(prompt_rows) = xscr_report_string_rows(py, &prompt_rows, 5)? else {
+        return Ok(None);
+    };
+    let set_variable_rows = record_sets.get_item(2)?;
+    let Some(set_variable_rows) = xscr_report_string_rows(py, &set_variable_rows, 3)? else {
+        return Ok(None);
+    };
+
+    let references = PyList::empty(py);
+    for row in reference_rows {
+        let reference = PyDict::new(py);
+        reference.set_item("guid", &row[0])?;
+        reference.set_item("type_id", &row[1])?;
+        reference.set_item("object_name", &row[2])?;
+        reference.set_item("object_subfolder_path", &row[3])?;
+        reference.set_item("object_path", &row[3])?;
+        references.append(reference)?;
+    }
+    let prompts = PyList::empty(py);
+    for row in prompt_rows {
+        prompts.append(xscr_report_string_record(
+            py,
+            &["name", "prompt", "minimum", "maximum", "line"],
+            &row,
+        )?)?;
+    }
+    let set_variables = PyList::empty(py);
+    for row in set_variable_rows {
+        set_variables.append(xscr_report_string_record(
+            py,
+            &["name", "value", "line"],
+            &row,
+        )?)?;
+    }
+
+    let Some(variable_rows) = xscr_variable_records(py, root, element_type)? else {
+        return Ok(None);
+    };
+    if !variable_rows.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let variables = PyList::empty(py);
+    let startup_variables = PyList::empty(py);
+    let mut seen_variables = HashSet::new();
+    for row in variable_rows.try_iter()? {
+        let row = row?;
+        if !row.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        let row = row.cast::<PyList>()?;
+        if row.len() != 7 {
+            return Ok(None);
+        }
+        let mut values = Vec::with_capacity(6);
+        for index in 0..6 {
+            let value = row.get_item(index)?;
+            let Some(value) = xscr_report_string(py, &value)? else {
+                return Ok(None);
+            };
+            values.push(value);
+        }
+        let defaults_value = row.get_item(6)?;
+        if !defaults_value.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        for value in defaults_value.try_iter()? {
+            if !value?.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+        }
+        let [name, variable_type, scope, query, prompt, read_only] = values.as_slice() else {
+            return Ok(None);
+        };
+        if !query.is_ascii() || !read_only.is_ascii() {
+            return Ok(None);
+        }
+        if name.is_empty() {
+            continue;
+        }
+        if seen_variables.insert((name.clone(), scope.clone(), variable_type.clone())) {
+            let variable = PyDict::new(py);
+            variable.set_item("name", name)?;
+            variable.set_item("type", variable_type)?;
+            variable.set_item("scope", scope)?;
+            variable.set_item("query_on_startup", query)?;
+            variable.set_item("read_only", read_only)?;
+            variables.append(variable)?;
+        }
+        let query_on_startup = query.eq_ignore_ascii_case("true");
+        let startup = PyDict::new(py);
+        startup.set_item("name", name)?;
+        startup.set_item("scope", scope)?;
+        startup.set_item("type", variable_type)?;
+        startup.set_item("query_on_startup", query_on_startup)?;
+        startup.set_item("prompt", prompt)?;
+        startup.set_item("read_only", read_only.eq_ignore_ascii_case("true"))?;
+        startup.set_item("default_values", defaults_value)?;
+        startup.set_item(
+            "manual_review_required",
+            query_on_startup || !prompt.is_empty(),
+        )?;
+        startup_variables.append(startup)?;
+    }
+
+    let Some(command_rows) = xscr_command_records(py, root, interesting_fields, element_type)?
+    else {
+        return Ok(None);
+    };
+    if !command_rows.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let mut parsed_commands = Vec::new();
+    let mut type_names = Vec::new();
+    let mut seen_types = HashSet::new();
+    let mut raw_types = Vec::new();
+    let mut field_values = Vec::new();
+    for row in command_rows.try_iter()? {
+        let row = row?;
+        if !row.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        let row = row.cast::<PyList>()?;
+        if row.len() != 2 {
+            return Ok(None);
+        }
+        let raw_type_value = row.get_item(0)?;
+        let Some(raw_type) = xscr_report_string(py, &raw_type_value)? else {
+            return Ok(None);
+        };
+        if !raw_type.is_ascii() {
+            return Ok(None);
+        }
+        let field_rows = row.get_item(1)?;
+        if !field_rows.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        let mut fields = Vec::new();
+        for field_row in field_rows.try_iter()? {
+            let field_row = field_row?;
+            if !field_row.get_type().is(py.get_type::<PyTuple>()) {
+                return Ok(None);
+            }
+            let field_row = field_row.cast::<PyTuple>()?;
+            if field_row.len() != 2 {
+                return Ok(None);
+            }
+            let field_name_value = field_row.get_item(0)?;
+            let field_value_value = field_row.get_item(1)?;
+            let Some(field_name) = xscr_report_string(py, &field_name_value)? else {
+                return Ok(None);
+            };
+            let Some(field_value) = xscr_report_string(py, &field_value_value)? else {
+                return Ok(None);
+            };
+            field_values.push(field_value.clone());
+            fields.push((field_name, field_value));
+        }
+        if seen_types.insert(raw_type.clone()) {
+            type_names.push(raw_type.clone());
+        }
+        raw_types.push(raw_type.clone());
+        parsed_commands.push((raw_type, fields));
+    }
+
+    let mut registry_families = Vec::with_capacity(type_names.len());
+    if !type_names.is_empty() {
+        let Ok(registry_module) = py.import("tecan_common.command_registry") else {
+            return Ok(None);
+        };
+        let Ok(registry_family) = registry_module.getattr("registry_command_family") else {
+            return Ok(None);
+        };
+        for type_name in &type_names {
+            let Ok(family) = registry_family.call1((type_name.as_str(),)) else {
+                return Ok(None);
+            };
+            if family.is_none() {
+                registry_families.push(None);
+            } else {
+                let Some(family) = xscr_report_string(py, &family)? else {
+                    return Ok(None);
+                };
+                registry_families.push(Some(family));
+            }
+        }
+    }
+    let Some(classification_rows) = command_classifications(type_names.clone(), registry_families)
+    else {
+        return Ok(None);
+    };
+    let classifications: HashMap<String, (String, String)> =
+        type_names.into_iter().zip(classification_rows).collect();
+
+    let commands = PyList::empty(py);
+    let mut command_types = Vec::with_capacity(parsed_commands.len());
+    let mut families = Vec::with_capacity(parsed_commands.len());
+    let mut unknown_count = 0;
+    for (index, (raw_type, fields)) in parsed_commands.into_iter().enumerate() {
+        let Some((short_name, family)) = classifications.get(&raw_type) else {
+            return Ok(None);
+        };
+        let field_map = PyDict::new(py);
+        let mut line = "";
+        let mut name = "";
+        for (field_name, field_value) in &fields {
+            field_map.set_item(field_name, field_value)?;
+            if field_name == "LineNumber" {
+                line = field_value;
+            } else if field_name == "Name" {
+                name = field_value;
+            }
+        }
+        let command = PyDict::new(py);
+        command.set_item("index", index + 1)?;
+        command.set_item("type", short_name)?;
+        command.set_item("raw_type", &raw_type)?;
+        command.set_item("family", family)?;
+        command.set_item("line", line)?;
+        command.set_item("name", name)?;
+        command.set_item("fields", field_map)?;
+        if family == "Other" {
+            unknown_count += 1;
+        }
+        command_types.push(short_name.clone());
+        families.push(family.clone());
+        commands.append(command)?;
+    }
+
+    let command_counts = xscr_report_ordered_counts(py, &command_types)?;
+    let family_counts = xscr_report_ordered_counts(py, &families)?;
+
+    let Some((matches, contains_pin)) = xscr_warning_flags(raw_types, field_values) else {
+        return Ok(None);
+    };
+    if matches.len() != 4 {
+        return Ok(None);
+    }
+    let warnings = PyList::empty(py);
+    if matches[0] {
+        warnings.append("Contains subroutine calls; inspect referenced scripts before editing.")?;
+    }
+    if matches[1] {
+        warnings.append("Contains external application or VB script calls.")?;
+    }
+    if matches[2] {
+        warnings.append("Contains worklist import/load/execute commands.")?;
+    }
+    if matches[3] {
+        warnings.append("Contains TouchTools/RUP UI workflow commands.")?;
+    }
+    if contains_pin {
+        warnings.append("Contains pin-controlled or pin-located hardware references.")?;
+    }
+    if unknown_count > 0 {
+        warnings.append(format!(
+            "Contains {unknown_count} commands outside the current family classifier."
+        ))?;
+    }
+
+    let Some(comment_values) =
+        xml_unique_texts(py, root, vec!["Comment".to_owned()], 30, element_type)?
+    else {
+        return Ok(None);
+    };
+    if !comment_values.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    for comment in comment_values.try_iter()? {
+        if !comment?.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+    }
+    let comments = comment_values;
+
+    let Some(unknown_rows) = xml_grouped_texts_excluding(py, root, known_fields, 20, element_type)?
+    else {
+        return Ok(None);
+    };
+    if !unknown_rows.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let unknown_fields = PyDict::new(py);
+    for row in unknown_rows.try_iter()? {
+        let row = row?;
+        if !row.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        let row = row.cast::<PyList>()?;
+        if row.len() != 2 {
+            return Ok(None);
+        }
+        let name_value = row.get_item(0)?;
+        let Some(name) = xscr_report_string(py, &name_value)? else {
+            return Ok(None);
+        };
+        let values_value = row.get_item(1)?;
+        if !values_value.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        for value in values_value.try_iter()? {
+            if !value?.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+        }
+        unknown_fields.set_item(name, values_value)?;
+    }
+
+    let Some(operator_prompts) = xscr_operator_prompts(py, root, element_type)? else {
+        return Ok(None);
+    };
+    let script_guid = entry_object_guid(source_name);
+    let guids = PyList::empty(py);
+    if !script_guid.is_empty() {
+        guids.append(&script_guid)?;
+    }
+
+    let report = PyDict::new(py);
+    report.set_item("kind", "xscr")?;
+    report.set_item("source", source_name)?;
+    report.set_item("entry", source_name)?;
+    report.set_item("object_name", object_name)?;
+    report.set_item("guid", &script_guid)?;
+    report.set_item("script_guid", &script_guid)?;
+    report.set_item("guids", guids)?;
+    report.set_item("folder", &folder)?;
+    report.set_item("object_path", &folder)?;
+    report.set_item("object_subfolder_path", &folder)?;
+    report.set_item("script_version", script_version)?;
+    report.set_item("checksum", checksum)?;
+    report.set_item("base_worktable_name", base_worktable_name)?;
+    report.set_item("base_worktable_guid", base_worktable_guid)?;
+    report.set_item("references", references)?;
+    report.set_item("variables", variables)?;
+    report.set_item("startup_variables", startup_variables)?;
+    report.set_item("query_prompts", prompts)?;
+    report.set_item("operator_prompts", operator_prompts)?;
+    report.set_item("set_variables", set_variables)?;
+    report.set_item("command_count", commands.len())?;
+    report.set_item("command_counts", command_counts)?;
+    report.set_item("family_counts", family_counts)?;
+    report.set_item("commands", commands)?;
+    report.set_item("dependencies", dependencies)?;
+    report.set_item("comments", comments)?;
+    report.set_item("warnings", warnings)?;
+    let source_metadata = PyDict::new(py);
+    source_metadata.set_item("unknown_fields", unknown_fields)?;
+    report.set_item("source_metadata", source_metadata)?;
+    Ok(Some(report.into_any()))
+}
+
 #[pyfunction]
 fn compact_list(values: Vec<String>, limit: i64) -> Vec<String> {
     let mut output = Vec::new();
@@ -9542,6 +10037,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(xscr_command_records, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_record_sets, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_operator_prompts, module)?)?;
+    module.add_function(wrap_pyfunction!(xscr_report_native, module)?)?;
     module.add_function(wrap_pyfunction!(render_append_list, module)?)?;
     module.add_function(wrap_pyfunction!(render_append_dict, module)?)?;
     module.add_function(wrap_pyfunction!(render_object_report, module)?)?;

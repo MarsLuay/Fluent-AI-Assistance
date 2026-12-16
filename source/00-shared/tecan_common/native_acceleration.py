@@ -4306,6 +4306,47 @@ def sort_string_keys_required(mapping: Any) -> dict[str, Any] | None:
     return result
 
 
+def xscr_report(
+    root: Any,
+    source_name: Any,
+    interesting_fields: Any,
+    dependency_fields: Any,
+    known_fields: Any,
+    element_type: Any,
+) -> dict[str, Any] | None:
+    if (
+        not enabled()
+        or type(root) is not element_type
+        or type(source_name) is not str
+        or type(interesting_fields) not in (set, frozenset, list, tuple)
+        or not all(type(name) is str for name in interesting_fields)
+        or type(dependency_fields) not in (set, frozenset, list, tuple)
+        or not all(type(name) is str for name in dependency_fields)
+        or type(known_fields) not in (set, frozenset, list, tuple)
+        or not all(type(name) is str for name in known_fields)
+    ):
+        return None
+    try:
+        result = _native.xscr_report_native(
+            root,
+            source_name,
+            list(interesting_fields),
+            list(dependency_fields),
+            list(known_fields),
+            element_type,
+        )
+        return result if type(result) is dict else None
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+
+
 def xscr_dependencies(
     root: Any, field_names: Any, element_type: Any
 ) -> dict[str, list[str]] | None:

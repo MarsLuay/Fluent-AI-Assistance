@@ -100,6 +100,51 @@ DEPENDENCY_FIELDS = (
 )
 
 
+UNKNOWN_XSCR_FIELDS = INTERESTING_FIELDS | {
+    "VxData",
+    "Payload",
+    "PayloadData",
+    "Script",
+    "Properties",
+    "Commands",
+    "Object",
+    "Reference",
+    "Guid",
+    "GUID",
+    "ObjectName",
+    "ObjectSubfolderPath",
+    "Checksum",
+    "TypeName",
+    "Scope",
+    "QueryOnStartup",
+    "QueryOnStartupString",
+    "ReadOnly",
+    "Values",
+    "VariableDefinitionHelper",
+    "QueryVariableStatement",
+    "SetVariableStatement",
+    "VariableDeclarations",
+    "ScriptGroup",
+    "Objects",
+    "RUPVariableStatement",
+    "RUPWorktableStatement",
+    "RUPStandardStatement",
+    "RupVariableItem",
+    "VariableDatas",
+    "VariableDataModel",
+    "Variables",
+    "Instructions",
+    "RUPDisplayAndWait",
+    "RUPAutoClose",
+    "RUPTimeOut",
+    "VariableName",
+    "DisplayText",
+    "DisplayType",
+    "AllowedValues",
+    "IsEnabled",
+}
+
+
 def _ordered_counts(values: list[str]) -> dict[str, int]:
     native = native_acceleration.ordered_string_counts_required(values)
     if native is not None:
@@ -119,6 +164,17 @@ def inspect_xscr_text(
     root: ET.Element | None = None,
 ) -> dict[str, Any]:
     root = root if root is not None else parse_xml_text(text)
+    native_report = native_acceleration.xscr_report(
+        root,
+        source_name,
+        INTERESTING_FIELDS,
+        DEPENDENCY_FIELDS,
+        UNKNOWN_XSCR_FIELDS,
+        ET.Element,
+    )
+    if native_report is not None:
+        return native_report
+
     first_texts = native_acceleration.xml_first_nonempty_texts(root, ET.Element)
     if first_texts is None:
         object_name = first_text(root, "ObjectName")
@@ -594,17 +650,7 @@ def _rup_variable_items(statement: ET.Element) -> list[dict[str, str]]:
 
 
 def _unknown_fields(root: ET.Element) -> dict[str, list[str]]:
-    known = INTERESTING_FIELDS | {
-        "VxData", "Payload", "PayloadData", "Script", "Properties", "Commands",
-        "Object", "Reference", "Guid", "GUID", "ObjectName", "ObjectSubfolderPath",
-        "Checksum", "TypeName", "Scope", "QueryOnStartup", "QueryOnStartupString",
-        "ReadOnly", "Values", "VariableDefinitionHelper", "QueryVariableStatement",
-        "SetVariableStatement", "VariableDeclarations", "ScriptGroup", "Objects",
-        "RUPVariableStatement", "RUPWorktableStatement", "RUPStandardStatement",
-        "RupVariableItem", "VariableDatas", "VariableDataModel", "Variables",
-        "Instructions", "RUPDisplayAndWait", "RUPAutoClose", "RUPTimeOut",
-        "VariableName", "DisplayText", "DisplayType", "AllowedValues", "IsEnabled",
-    }
+    known = UNKNOWN_XSCR_FIELDS
     native = grouped_texts_excluding(root, known, limit=20)
     if native is not None:
         return native

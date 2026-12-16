@@ -2292,6 +2292,32 @@ class ReaderTests(unittest.TestCase):
         self.assertIn("Water Free Single", report["dependencies"]["liquid_classes"])
         self.assertIn("SourcePlate", report["dependencies"]["labware_names"])
 
+    def test_native_xscr_report_matches_python_fallback(self) -> None:
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "xscr_report_native"
+        ):
+            self.skipTest("optional Rust XSCR report builder is not built")
+        root = parse_xml_text(SAMPLE_XSCR, use_native=False)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+            expected = inspect_xscr_text(
+                SAMPLE_XSCR, source_name="sample.xscr", root=root
+            )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            native_report = native_acceleration.xscr_report(
+                root,
+                "sample.xscr",
+                reader_script.INTERESTING_FIELDS,
+                reader_script.DEPENDENCY_FIELDS,
+                reader_script.UNKNOWN_XSCR_FIELDS,
+                ET.Element,
+            )
+            self.assertIsNotNone(native_report)
+            actual = inspect_xscr_text(
+                SAMPLE_XSCR, source_name="sample.xscr", root=root
+            )
+        self.assertEqual(native_report, expected)
+        self.assertEqual(actual, expected)
+
     def test_parse_xml_text_rejects_malformed_xml(self) -> None:
         with self.assertRaises(ET.ParseError):
             parse_xml_text("<root>")

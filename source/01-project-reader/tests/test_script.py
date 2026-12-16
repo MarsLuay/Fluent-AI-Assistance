@@ -316,19 +316,14 @@ class ScriptTests(unittest.TestCase):
             ],
         )
 
-    def test_inspection_batches_variable_and_record_scans(self) -> None:
+    def test_inspection_uses_native_xscr_report(self) -> None:
         with patch.object(
             native_acceleration,
-            "xscr_variable_records",
-            wraps=native_acceleration.xscr_variable_records,
-        ) as variable_scan, patch.object(
-            native_acceleration,
-            "xscr_record_sets",
-            wraps=native_acceleration.xscr_record_sets,
-        ) as record_scan:
+            "xscr_report",
+            wraps=native_acceleration.xscr_report,
+        ) as report_builder:
             inspect_xscr_text(SAMPLE_XSCR, source_name="Scripts/example.xscr")
-        variable_scan.assert_called_once()
-        record_scan.assert_called_once()
+        report_builder.assert_called_once()
 
     def test_inspect_xscr_reads_from_path(self) -> None:
         with TemporaryDirectory() as tmpdir:
