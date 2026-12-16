@@ -8108,7 +8108,6 @@ fn xscr_dependencies<'py>(
     }
     let mut grouped_values = vec![Vec::new(); names.len()];
     let mut grouped_seen = HashSet::new();
-    let mut all_text_values = Vec::new();
     let mut all_text_seen = HashSet::new();
     let iterator = root.call_method0("iter")?;
     for element in iterator.try_iter()? {
@@ -8137,15 +8136,14 @@ fn xscr_dependencies<'py>(
         if !cleaned.is_ascii() {
             return Ok(None);
         }
-        if all_text_seen.insert(cleaned.to_owned()) {
-            all_text_values.push(cleaned.to_owned());
-        }
+        all_text_seen.insert(cleaned.to_owned());
         if let Some(index) = positions.get(local).copied() {
             if grouped_seen.insert((index, cleaned.to_owned())) {
                 grouped_values[index].push(cleaned.to_owned());
             }
         }
     }
+    let all_text_values = all_text_seen.into_iter().collect::<Vec<_>>();
     let grouped_values = names
         .into_iter()
         .zip(grouped_values)
@@ -8187,12 +8185,12 @@ fn xscr_dependencies<'py>(
     let Some(custom_asset_names) = asset_reference_names(custom_asset_sources) else {
         return Ok(None);
     };
-    let Some(asset_candidates) = asset_reference_candidates(all_text_values.clone()) else {
-        return Ok(None);
-    };
-    let Some(text_asset_names) = asset_reference_names(asset_candidates) else {
-        return Ok(None);
-    };
+    let text_asset_names = all_text_values
+        .iter()
+        .filter(|value| has_supported_asset_extension(value))
+        .filter_map(|value| path_basename(value))
+        .filter(|name| !name.is_empty())
+        .collect::<Vec<_>>();
     let custom_asset_refs = script_sorted_unique(&[&custom_asset_names, &text_asset_names]);
 
     let Some(pin_references) = pin_reference_candidates(all_text_values) else {
