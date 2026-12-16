@@ -28,6 +28,9 @@ from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
 )
 from tecan_common.native_acceleration import (
+    twl_delimited_report as _native_delimited_report,
+)
+from tecan_common.native_acceleration import (
     xml_attribute_name_values as _native_xml_attribute_name_values,
 )
 from tecan_common.native_acceleration import (
@@ -62,6 +65,9 @@ def inspect_twl_text(text: str, *, source_name: str) -> dict[str, Any]:
     stripped = text.lstrip("\ufeff \t\r\n")
     if stripped.startswith("<"):
         return _inspect_xml(stripped, source_name=source_name)
+    native_report = _native_delimited_report(text, source_name)
+    if native_report is not None:
+        return native_report
     return _inspect_delimited(text, source_name=source_name)
 
 

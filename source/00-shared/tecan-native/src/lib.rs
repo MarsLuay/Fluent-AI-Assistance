@@ -2821,6 +2821,247 @@ fn delimited_text_rows<'py>(
     Ok(Some(output.into_any()))
 }
 
+fn twl_casefold_name(py: Python<'_>, value: &str) -> PyResult<String> {
+    if value.is_ascii() {
+        return Ok(value.to_ascii_lowercase());
+    }
+    PyString::new(py, value)
+        .call_method0("casefold")?
+        .extract::<String>()
+}
+
+fn twl_normalized_task_values(
+    fields: &[(String, String, Option<usize>)],
+    folded_header: &[String],
+) -> Vec<(String, String)> {
+    let mut folded: HashMap<&str, &str> = HashMap::with_capacity(fields.len());
+    for (_, value, folded_index) in fields {
+        if let Some(index) = folded_index {
+            folded.insert(folded_header[*index].as_str(), value.as_str());
+        }
+    }
+    let aliases: [(&str, &[&str]); 10] = [
+        ("task_id", &["taskid", "task_id", "id"]),
+        ("task_name", &["taskname", "task_name", "task", "name"]),
+        ("process_id", &["processid", "process_id"]),
+        ("process_name", &["processname", "process_name", "process"]),
+        ("schedule", &["schedule", "scheduledtime", "starttime"]),
+        ("due_time", &["duetime", "due_time", "duedatetime", "due"]),
+        (
+            "iteration_count",
+            &["iterationcount", "iteration_count", "iterations", "count"],
+        ),
+        ("parameter", &["parameter", "parameters", "value"]),
+        (
+            "labware_group",
+            &["labwaregroup", "labware_group", "labwaregroupref"],
+        ),
+        ("comment", &["comment", "comments", "description"]),
+    ];
+    let mut normalized = Vec::new();
+    for (key, names) in aliases {
+        if let Some(value) = names
+            .iter()
+            .find_map(|name| folded.get(*name).copied().filter(|value| !value.is_empty()))
+        {
+            normalized.push((key.to_owned(), value.to_owned()));
+        }
+    }
+    normalized
+}
+
+fn twl_row_is_blank(record: &csv::StringRecord) -> bool {
+    !record
+        .iter()
+        .any(|value| !trim_python_whitespace(value).is_empty())
+}
+
+fn twl_delimited_record<'py>(
+    py: Python<'py>,
+    row: &csv::StringRecord,
+    header: &[String],
+    folded_header: &[String],
+    has_header: bool,
+    index: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let mut fields: Vec<(String, String, Option<usize>)> = Vec::new();
+    let mut field_positions = HashMap::<String, usize>::new();
+    for (column, raw_value) in row.iter().enumerate() {
+        let value = trim_python_whitespace(raw_value).to_owned();
+        if value.is_empty() {
+            continue;
+        }
+        let (key, folded_index) = if has_header && column < header.len() {
+            (header[column].clone(), Some(column))
+        } else {
+            (format!("column_{}", column + 1), None)
+        };
+        if let Some(position) = field_positions.get(&key).copied() {
+            fields[position].1 = value;
+        } else {
+            field_positions.insert(key.clone(), fields.len());
+            fields.push((key, value, folded_index));
+        }
+    }
+
+    let normalized = twl_normalized_task_values(&fields, folded_header);
+    fields.sort_by(|left, right| left.0.cmp(&right.0));
+    let field_object = PyDict::new(py);
+    for (name, value, _) in fields {
+        field_object.set_item(name, value)?;
+    }
+
+    let record = PyDict::new(py);
+    record.set_item("index", index as u64)?;
+    let source_line = index + if has_header { 2 } else { 1 };
+    record.set_item("source_line", source_line as u64)?;
+    record.set_item("fields", field_object)?;
+    for (name, value) in normalized {
+        record.set_item(name, value)?;
+    }
+    Ok(record)
+}
+
+fn twl_delimited_report_dict<'py>(
+    py: Python<'py>,
+    source_name: &str,
+    header: Option<Vec<String>>,
+    records: &Bound<'py, PyList>,
+    record_count: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let report = PyDict::new(py);
+    report.set_item("kind", "task_input")?;
+    report.set_item("schema_version", "tecan.task_input.v1")?;
+    report.set_item("format", "delimited")?;
+    report.set_item("source", source_name)?;
+    report.set_item("entry", source_name)?;
+    let object_name = Path::new(source_name)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+    report.set_item("object_name", object_name)?;
+    if let Some(header) = header {
+        report.set_item("header", PyList::new(py, header)?)?;
+    }
+    report.set_item("records", records)?;
+    report.set_item("record_count", record_count as u64)?;
+    let unknown_fields = PyDict::new(py);
+    report.set_item("unknown_fields", unknown_fields)?;
+    let source_metadata = PyDict::new(py);
+    source_metadata.set_item("format", "delimited")?;
+    source_metadata.set_item("unknown_fields", PyDict::new(py))?;
+    report.set_item("source_metadata", source_metadata)?;
+    Ok(report)
+}
+
+#[pyfunction]
+fn twl_delimited_report_native<'py>(
+    py: Python<'py>,
+    text: &str,
+    source_name: &str,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let delimiter = if text.contains('\t') { b'\t' } else { b',' };
+    let mut reader = ReaderBuilder::new()
+        .delimiter(delimiter)
+        .has_headers(false)
+        .flexible(true)
+        .from_reader(text.as_bytes());
+    let mut rows = reader.records();
+    let first_record = loop {
+        match rows.next() {
+            Some(Ok(record)) if twl_row_is_blank(&record) => continue,
+            Some(Ok(record)) => break Some(record),
+            Some(Err(_)) => return Ok(None),
+            None => break None,
+        }
+    };
+    let Some(first_record) = first_record else {
+        let records = PyList::empty(py);
+        let report = twl_delimited_report_dict(py, source_name, None, &records, 0)?;
+        return Ok(Some(report.into_any()));
+    };
+
+    let header = first_record
+        .iter()
+        .map(|value| trim_python_whitespace(value).to_owned())
+        .collect::<Vec<_>>();
+    let known_fields = [
+        "id",
+        "name",
+        "task",
+        "taskid",
+        "taskname",
+        "process",
+        "processid",
+        "processname",
+        "script",
+        "scriptname",
+        "value",
+        "type",
+        "datatype",
+        "source",
+        "target",
+        "status",
+        "enabled",
+        "order",
+        "sequence",
+        "parameter",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect::<HashSet<_>>();
+    let mut has_header = false;
+    for name in &header {
+        if known_fields.contains(&twl_casefold_name(py, name)?) {
+            has_header = true;
+            break;
+        }
+    }
+
+    let folded_header = if has_header {
+        header
+            .iter()
+            .map(|name| twl_casefold_name(py, name))
+            .collect::<PyResult<Vec<_>>>()?
+    } else {
+        Vec::new()
+    };
+    let records = PyList::empty(py);
+    let mut row_index = 0;
+    if !has_header {
+        records.append(twl_delimited_record(
+            py,
+            &first_record,
+            &header,
+            &folded_header,
+            false,
+            row_index,
+        )?)?;
+        row_index += 1;
+    }
+    for result in rows {
+        let row = match result {
+            Ok(row) => row,
+            Err(_) => return Ok(None),
+        };
+        if twl_row_is_blank(&row) {
+            continue;
+        }
+        records.append(twl_delimited_record(
+            py,
+            &row,
+            &header,
+            &folded_header,
+            has_header,
+            row_index,
+        )?)?;
+        row_index += 1;
+    }
+    let report_header = Some(if has_header { header } else { Vec::new() });
+    let report = twl_delimited_report_dict(py, source_name, report_header, &records, row_index)?;
+    Ok(Some(report.into_any()))
+}
+
 #[pyfunction]
 fn unique_ascii_tuple_indices<'py>(
     py: Python<'py>,
@@ -10479,6 +10720,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(unique_ascii_tuple_indices, module)?)?;
     module.add_function(wrap_pyfunction!(delimited_row_fields, module)?)?;
     module.add_function(wrap_pyfunction!(delimited_text_rows, module)?)?;
+    module.add_function(wrap_pyfunction!(twl_delimited_report_native, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_command_records, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_record_sets, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_operator_prompts, module)?)?;

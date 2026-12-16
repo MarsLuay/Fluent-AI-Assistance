@@ -801,11 +801,11 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
                 {"column_1": chr(0xD800)},
             )
 
-    def test_plain_twl_delimited_rows_use_native_with_quoted_fallback(self) -> None:
+    def test_twl_delimited_reports_use_native_csv_reader(self) -> None:
         if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "delimited_text_rows"
+            native_acceleration._native, "twl_delimited_report_native"
         ):
-            self.skipTest("optional Rust delimited-text reader is not built")
+            self.skipTest("optional Rust TWL report builder is not built")
         plain = (
             "taskname,parameter\r\n"
             "Run-1,\u00a0β\u00a0\r\n"
@@ -818,11 +818,11 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             with patch.object(
                 task_input,
-                "delimited_text_rows",
-                wraps=native_acceleration.delimited_text_rows,
+                "_native_delimited_report",
+                wraps=native_acceleration.twl_delimited_report,
             ) as native_call:
                 actual = inspect_twl_text(plain, source_name="Inputs/plain.twl")
-                native_call.assert_called_once_with(plain, ",")
+                native_call.assert_called_once_with(plain, "Inputs/plain.twl")
             self.assertEqual(
                 native_acceleration.delimited_text_rows(plain, ","),
                 [
@@ -860,15 +860,41 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             self.assertIsNone(native_acceleration.delimited_text_rows(quoted, ","))
             with patch.object(
                 task_input,
-                "delimited_text_rows",
-                wraps=native_acceleration.delimited_text_rows,
+                "_native_delimited_report",
+                wraps=native_acceleration.twl_delimited_report,
             ) as native_call:
                 quoted_actual = inspect_twl_text(
                     quoted, source_name="Inputs/quoted.twl"
                 )
-                native_call.assert_called_once_with(quoted, ",")
+                native_call.assert_called_once_with(quoted, "Inputs/quoted.twl")
         self.assertEqual(quoted_actual, quoted_expected)
         self.assertEqual(quoted_actual["records"][0]["parameter"], "alpha,beta")
+
+        edge_cases = (
+            (
+                "TaskName,TaskName,Id\nfirst,second,7\n",
+                "Inputs/duplicate-header.twl",
+            ),
+            (
+                "TASKNAME\tParameter\nRun-1\t\u00a0β\u00a0\n",
+                "Inputs/unicode-header.twl",
+            ),
+            ("first,second\nα,β\n", "Inputs/no-header.twl"),
+            (
+                'TaskName,Parameter\nRun-1,"first\nsecond"\n',
+                "Inputs/multiline-quoted.twl",
+            ),
+            (
+                'TaskName,Parameter\nRun-1,"unterminated\n',
+                "Inputs/malformed-quoted.twl",
+            ),
+        )
+        for text, source_name in edge_cases:
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+                fallback = inspect_twl_text(text, source_name=source_name)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+                native = inspect_twl_text(text, source_name=source_name)
+            self.assertEqual(native, fallback, source_name)
 
     def test_xml_unknown_task_fields_sort_natively_with_python_fallback(self) -> None:
         if not native_acceleration.available() or not hasattr(
@@ -906,21 +932,21 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             {"Alpha": ["α", "β"], "VendorField": ["alpha", "zeta"]},
         )
 
-    def test_delimited_header_detection_uses_native_ascii_and_unicode_fallback(self) -> None:
+    def test_delimited_header_detection_matches_python_for_ascii_and_unicode(self) -> None:
         if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "any_ascii_casefold_in"
+            native_acceleration._native, "twl_delimited_report_native"
         ):
-            self.skipTest("optional Rust header matcher is not built")
+            self.skipTest("optional Rust TWL report builder is not built")
         source = "TASKNAME,VALUE\nRun,42\n"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = inspect_twl_text(source, source_name="Inputs/header.twl")
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             task_input,
-            "any_ascii_casefold_in",
-            wraps=native_acceleration.any_ascii_casefold_in,
+            "_native_delimited_report",
+            wraps=native_acceleration.twl_delimited_report,
         ) as native_call:
             actual = inspect_twl_text(source, source_name="Inputs/header.twl")
-            native_call.assert_called_once()
+            native_call.assert_called_once_with(source, "Inputs/header.twl")
         self.assertEqual(actual, expected)
         self.assertEqual(actual["header"], ["TASKNAME", "VALUE"])
 
