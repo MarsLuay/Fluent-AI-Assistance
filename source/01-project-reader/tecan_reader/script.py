@@ -118,7 +118,7 @@ def inspect_xscr_text(
     source_name: str,
     root: ET.Element | None = None,
 ) -> dict[str, Any]:
-    root = root if root is not None else parse_xml_text(text, use_native=False)
+    root = root if root is not None else parse_xml_text(text)
     first_texts = native_acceleration.xml_first_nonempty_texts(root, ET.Element)
     if first_texts is None:
         object_name = first_text(root, "ObjectName")
