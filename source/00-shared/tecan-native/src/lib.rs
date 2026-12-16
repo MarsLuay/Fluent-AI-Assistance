@@ -3062,6 +3062,347 @@ fn twl_delimited_report_native<'py>(
     Ok(Some(report.into_any()))
 }
 
+type TwlXmlRecord<'py> = (Bound<'py, PyDict>, BTreeMap<String, BTreeSet<String>>);
+
+fn twl_xml_cached_casefold(
+    py: Python<'_>,
+    value: &str,
+    cache: &mut HashMap<String, String>,
+) -> PyResult<String> {
+    if let Some(folded) = cache.get(value) {
+        return Ok(folded.clone());
+    }
+    let folded = twl_casefold_name(py, value)?;
+    cache.insert(value.to_owned(), folded.clone());
+    Ok(folded)
+}
+
+fn twl_xml_assign_value<'py>(
+    values: &mut Vec<(String, Bound<'py, PyAny>)>,
+    positions: &mut HashMap<String, usize>,
+    name: String,
+    value: Bound<'py, PyAny>,
+) {
+    if let Some(position) = positions.get(&name).copied() {
+        values[position].1 = value;
+    } else {
+        positions.insert(name.clone(), values.len());
+        values.push((name, value));
+    }
+}
+
+fn twl_xml_normalized_task_values<'py>(
+    py: Python<'py>,
+    values: &[(String, Bound<'py, PyAny>)],
+    casefold_cache: &mut HashMap<String, String>,
+) -> PyResult<Vec<(&'static str, Bound<'py, PyAny>)>> {
+    let mut folded = HashMap::<String, Bound<'py, PyAny>>::with_capacity(values.len());
+    for (name, value) in values {
+        folded.insert(
+            twl_xml_cached_casefold(py, name, casefold_cache)?,
+            value.clone(),
+        );
+    }
+    let aliases: [(&str, &[&str]); 10] = [
+        ("task_id", &["taskid", "task_id", "id"]),
+        ("task_name", &["taskname", "task_name", "task", "name"]),
+        ("process_id", &["processid", "process_id"]),
+        ("process_name", &["processname", "process_name", "process"]),
+        ("schedule", &["schedule", "scheduledtime", "starttime"]),
+        ("due_time", &["duetime", "due_time", "duedatetime", "due"]),
+        (
+            "iteration_count",
+            &["iterationcount", "iteration_count", "iterations", "count"],
+        ),
+        ("parameter", &["parameter", "parameters", "value"]),
+        (
+            "labware_group",
+            &["labwaregroup", "labware_group", "labwaregroupref"],
+        ),
+        ("comment", &["comment", "comments", "description"]),
+    ];
+    let mut normalized = Vec::new();
+    for (key, names) in aliases {
+        for name in names {
+            let Some(value) = folded.get(*name) else {
+                continue;
+            };
+            if value.is_none()
+                || (value.is_instance_of::<PyString>() && value.extract::<String>()?.is_empty())
+            {
+                continue;
+            }
+            normalized.push((key, value.clone()));
+            break;
+        }
+    }
+    Ok(normalized)
+}
+
+fn twl_xml_element_record<'py>(
+    py: Python<'py>,
+    element: &Bound<'py, PyAny>,
+    index: usize,
+    element_type: &Bound<'py, PyAny>,
+    known_fields: &HashSet<String>,
+    casefold_cache: &mut HashMap<String, String>,
+) -> PyResult<Option<TwlXmlRecord<'py>>> {
+    if !element.get_type().is(element_type) {
+        return Ok(None);
+    }
+    let mut values = Vec::new();
+    let mut value_positions = HashMap::new();
+    let mut unknown = BTreeMap::<String, BTreeSet<String>>::new();
+    for child in element.try_iter()? {
+        let child = child?;
+        if !child.get_type().is(element_type) {
+            return Ok(None);
+        }
+        let tag = child.getattr("tag")?;
+        if !tag.is_instance_of::<PyString>() {
+            continue;
+        }
+        if !tag.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let tag = tag.extract::<String>()?;
+        let name = tag.rsplit('}').next().unwrap_or(tag.as_str()).to_owned();
+        let has_children = child.call_method0("__len__")?.extract::<usize>()? > 0;
+        if has_children {
+            let Some((nested, _)) = twl_xml_element_record(
+                py,
+                &child,
+                index,
+                element_type,
+                known_fields,
+                casefold_cache,
+            )?
+            else {
+                return Ok(None);
+            };
+            if nested.len() > 0 {
+                twl_xml_assign_value(&mut values, &mut value_positions, name, nested.into_any());
+            }
+            continue;
+        }
+        let text = child.getattr("text")?;
+        let text = if text.is_none() {
+            String::new()
+        } else {
+            if !text.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            collapse_python_whitespace(&text.extract::<String>()?)
+        };
+        if text.is_empty() {
+            continue;
+        }
+        if known_fields.contains(&twl_xml_cached_casefold(py, &name, casefold_cache)?) {
+            twl_xml_assign_value(
+                &mut values,
+                &mut value_positions,
+                name,
+                PyString::new(py, &text).into_any(),
+            );
+        } else {
+            unknown.entry(name).or_default().insert(text);
+        }
+    }
+
+    let attributes = element.getattr("attrib")?;
+    if !attributes.get_type().is(py.get_type::<PyDict>()) {
+        return Ok(None);
+    }
+    for (name, value) in attributes.cast::<PyDict>()?.iter() {
+        if !name.get_type().is(py.get_type::<PyString>())
+            || !value.get_type().is(py.get_type::<PyString>())
+        {
+            return Ok(None);
+        }
+        let name = name.extract::<String>()?;
+        let name = name.rsplit('}').next().unwrap_or(name.as_str()).to_owned();
+        if known_fields.contains(&twl_xml_cached_casefold(py, &name, casefold_cache)?) {
+            twl_xml_assign_value(&mut values, &mut value_positions, name, value.clone());
+        } else {
+            unknown
+                .entry(name)
+                .or_default()
+                .insert(value.extract::<String>()?);
+        }
+    }
+
+    let record = PyDict::new(py);
+    if values.is_empty() && unknown.is_empty() {
+        return Ok(Some((record, unknown)));
+    }
+    let normalized = twl_xml_normalized_task_values(py, &values, casefold_cache)?;
+    values.sort_by(|left, right| left.0.cmp(&right.0));
+    let fields = PyDict::new(py);
+    for (name, value) in values {
+        fields.set_item(name, value)?;
+    }
+    record.set_item("index", index as u64)?;
+    record.set_item("source_line", (index + 1) as u64)?;
+    record.set_item("fields", fields)?;
+    for (name, value) in normalized {
+        record.set_item(name, value)?;
+    }
+    if !unknown.is_empty() {
+        let unknown_fields = PyDict::new(py);
+        for (name, values) in &unknown {
+            let items = PyList::empty(py);
+            for value in values {
+                items.append(value)?;
+            }
+            unknown_fields.set_item(name, items)?;
+        }
+        record.set_item("unknown_fields", unknown_fields)?;
+    }
+    Ok(Some((record, unknown)))
+}
+
+fn twl_xml_unknown_values_dict<'py>(
+    py: Python<'py>,
+    unknown_fields: &BTreeMap<String, Vec<String>>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let output = PyDict::new(py);
+    for (name, values) in unknown_fields {
+        let items = PyList::empty(py);
+        for value in values {
+            items.append(value)?;
+        }
+        output.set_item(name, items)?;
+    }
+    Ok(output)
+}
+
+#[pyfunction]
+fn twl_xml_report_native<'py>(
+    py: Python<'py>,
+    root: &Bound<'py, PyAny>,
+    source_name: &str,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !root.get_type().is(element_type) {
+        return Ok(None);
+    }
+    let record_names = ["task", "taskrecord", "input", "item", "record"]
+        .into_iter()
+        .collect::<HashSet<_>>();
+    let mut casefold_cache = HashMap::new();
+    let iterator = root.call_method0("iter")?;
+    let mut record_nodes = Vec::new();
+    for element in iterator.try_iter()? {
+        let element = element?;
+        if !element.get_type().is(element_type) {
+            return Ok(None);
+        }
+        let tag = element.getattr("tag")?;
+        if !tag.is_instance_of::<PyString>() {
+            continue;
+        }
+        if !tag.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let tag = tag.extract::<String>()?;
+        let local_name = tag.rsplit('}').next().unwrap_or(tag.as_str());
+        let folded = twl_xml_cached_casefold(py, local_name, &mut casefold_cache)?;
+        if record_names.contains(folded.as_str())
+            && element.call_method0("__len__")?.extract::<usize>()? > 0
+        {
+            record_nodes.push(element);
+        }
+    }
+    if record_nodes.is_empty() {
+        record_nodes.push(root.clone());
+    }
+
+    let known_fields = [
+        "id",
+        "name",
+        "task",
+        "taskid",
+        "taskname",
+        "process",
+        "processid",
+        "processname",
+        "script",
+        "scriptname",
+        "value",
+        "type",
+        "datatype",
+        "source",
+        "target",
+        "status",
+        "enabled",
+        "order",
+        "sequence",
+        "parameter",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect::<HashSet<_>>();
+
+    let records = PyList::empty(py);
+    let mut report_unknown_fields = BTreeMap::<String, Vec<String>>::new();
+    let mut record_count = 0;
+    for (index, element) in record_nodes.iter().enumerate() {
+        let Some((record, unknown)) = twl_xml_element_record(
+            py,
+            element,
+            index,
+            element_type,
+            &known_fields,
+            &mut casefold_cache,
+        )?
+        else {
+            return Ok(None);
+        };
+        if record.len() == 0 {
+            continue;
+        }
+        records.append(record)?;
+        record_count += 1;
+        for (name, values) in unknown {
+            let bucket = report_unknown_fields.entry(name).or_default();
+            for value in values {
+                if bucket.len() == 20 {
+                    break;
+                }
+                if !bucket.contains(&value) {
+                    bucket.push(value);
+                }
+            }
+        }
+    }
+
+    let report = PyDict::new(py);
+    report.set_item("kind", "task_input")?;
+    report.set_item("schema_version", "tecan.task_input.v1")?;
+    report.set_item("format", "xml")?;
+    report.set_item("source", source_name)?;
+    report.set_item("entry", source_name)?;
+    let object_name = Path::new(source_name)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+    report.set_item("object_name", object_name)?;
+    report.set_item("records", records)?;
+    report.set_item("record_count", record_count as u64)?;
+    report.set_item(
+        "unknown_fields",
+        twl_xml_unknown_values_dict(py, &report_unknown_fields)?,
+    )?;
+    let source_metadata = PyDict::new(py);
+    source_metadata.set_item("format", "xml")?;
+    source_metadata.set_item(
+        "unknown_fields",
+        twl_xml_unknown_values_dict(py, &report_unknown_fields)?,
+    )?;
+    report.set_item("source_metadata", source_metadata)?;
+    Ok(Some(report.into_any()))
+}
+
 #[pyfunction]
 fn unique_ascii_tuple_indices<'py>(
     py: Python<'py>,
@@ -10721,6 +11062,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(delimited_row_fields, module)?)?;
     module.add_function(wrap_pyfunction!(delimited_text_rows, module)?)?;
     module.add_function(wrap_pyfunction!(twl_delimited_report_native, module)?)?;
+    module.add_function(wrap_pyfunction!(twl_xml_report_native, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_command_records, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_record_sets, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_operator_prompts, module)?)?;

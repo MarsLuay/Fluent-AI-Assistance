@@ -31,6 +31,9 @@ from tecan_common.native_acceleration import (
     twl_delimited_report as _native_delimited_report,
 )
 from tecan_common.native_acceleration import (
+    twl_xml_report as _native_xml_report,
+)
+from tecan_common.native_acceleration import (
     xml_attribute_name_values as _native_xml_attribute_name_values,
 )
 from tecan_common.native_acceleration import (
@@ -72,7 +75,11 @@ def inspect_twl_text(text: str, *, source_name: str) -> dict[str, Any]:
 
 
 def _inspect_xml(text: str, *, source_name: str) -> dict[str, Any]:
-    root = parse_xml_text(text)
+    # Rust XML parsing regresses this path; keep its size- and depth-limited Python parser.
+    root = parse_xml_text(text, use_native=False)
+    native_report = _native_xml_report(root, source_name, ET.Element)
+    if native_report is not None:
+        return native_report
     records: list[dict[str, Any]] = []
     unknown_groups: list[dict[str, list[str]]] = []
     record_names = {"task", "taskrecord", "input", "item", "record"}

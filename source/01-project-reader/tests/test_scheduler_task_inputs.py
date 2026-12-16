@@ -602,11 +602,11 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(actual["unknown_fields"], {"Field": ["preserved text"]})
 
-    def test_twl_record_selection_matches_python_casefold_for_unicode_tags(self) -> None:
+    def test_twl_xml_report_matches_python_casefold_for_unicode_tags(self) -> None:
         if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "xml_elements_by_folded_name_with_children"
+            native_acceleration._native, "twl_xml_report_native"
         ):
-            self.skipTest("optional Rust XML record selector is not built")
+            self.skipTest("optional Rust TWL XML report builder is not built")
         source = (
             '<TaskInput><Task Name="first"><Value>1</Value></Task>'
             "<taskrecord><TaskName>second</TaskName><Value>2</Value></taskrecord>"
@@ -617,8 +617,8 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             expected = inspect_twl_text(source, source_name="Inputs/records.twl")
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             task_input,
-            "xml_elements_by_folded_name_with_children",
-            wraps=native_acceleration.xml_elements_by_folded_name_with_children,
+            "_native_xml_report",
+            wraps=native_acceleration.twl_xml_report,
         ) as native_call:
             actual = inspect_twl_text(source, source_name="Inputs/records.twl")
             native_call.assert_called_once()
@@ -664,9 +664,9 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
 
     def test_twl_xml_whitespace_normalization_uses_native_unicode(self) -> None:
         if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "xml_direct_record_children"
+            native_acceleration._native, "twl_xml_report_native"
         ):
-            self.skipTest("optional Rust XML child collector is not built")
+            self.skipTest("optional Rust TWL XML report builder is not built")
         source = (
             "<TaskInput><Task><Name>  first\t\t task </Name>"
             "<Value>\n  1 \t 2 \r\n</Value><Future> alpha \t beta </Future>"
@@ -676,11 +676,11 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             expected = inspect_twl_text(source, source_name="Inputs/spacing.twl")
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             task_input,
-            "_native_xml_direct_record_children",
-            wraps=task_input._native_xml_direct_record_children,
+            "_native_xml_report",
+            wraps=native_acceleration.twl_xml_report,
         ) as native_call:
             actual = inspect_twl_text(source, source_name="Inputs/spacing.twl")
-            self.assertGreater(native_call.call_count, 0)
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual["records"][0]["unknown_fields"]["Future"], ["alpha beta"]
@@ -699,13 +699,13 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             )
             with patch.object(
                 task_input,
-                "_native_xml_direct_record_children",
-                wraps=task_input._native_xml_direct_record_children,
+                "_native_xml_report",
+                wraps=native_acceleration.twl_xml_report,
             ) as native_call:
                 unicode_actual = inspect_twl_text(
                     unicode_source, source_name="Inputs/unicode.twl"
                 )
-                self.assertGreater(native_call.call_count, 0)
+                native_call.assert_called_once()
         self.assertEqual(unicode_actual, unicode_expected)
         self.assertEqual(
             unicode_actual["records"][0]["fields"]["Name"], "café user"
@@ -898,9 +898,9 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
 
     def test_xml_unknown_task_fields_sort_natively_with_python_fallback(self) -> None:
         if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "sorted_unique_strings"
+            native_acceleration._native, "twl_xml_report_native"
         ):
-            self.skipTest("optional Rust string ordering helpers are not built")
+            self.skipTest("optional Rust TWL XML report builder is not built")
         xml = (
             "<Tasks><Task><TaskName>Import</TaskName>"
             "<VendorField>zeta</VendorField><VendorField>alpha</VendorField>"
@@ -909,23 +909,15 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = inspect_twl_text(xml, source_name="Inputs/unknown-fields.twl")
-        with (
-            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
-                task_input,
-                "sort_string_keys",
-                wraps=native_acceleration.sort_string_keys,
-            ) as sort_call,
-            patch.object(
-                task_input,
-                "sorted_unique_strings",
-                wraps=native_acceleration.sorted_unique_strings,
-            ) as unique_call,
-        ):
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            task_input,
+            "_native_xml_report",
+            wraps=native_acceleration.twl_xml_report,
+        ) as native_call:
             actual = inspect_twl_text(
                 xml, source_name="Inputs/unknown-fields.twl"
             )
-            self.assertGreaterEqual(sort_call.call_count, 2)
-            self.assertEqual(unique_call.call_count, 2)
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual["records"][0]["unknown_fields"],
@@ -1001,9 +993,9 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
 
     def test_task_unknown_field_groups_merge_natively_with_unicode(self) -> None:
         if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "merge_unique_string_groups"
+            native_acceleration._native, "twl_xml_report_native"
         ):
-            self.skipTest("optional Rust unknown-field merger is not built")
+            self.skipTest("optional Rust TWL XML report builder is not built")
         values = "".join(f"<Future>value-{index:02d}</Future>" for index in range(23))
         source = (
             f"<TaskInput><Task AlphaField=\"kept\">{values}</Task>"
@@ -1013,8 +1005,8 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             expected = inspect_twl_text(source, source_name="Inputs/unknowns.twl")
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             task_input,
-            "merge_unique_string_groups",
-            wraps=native_acceleration.merge_unique_string_groups,
+            "_native_xml_report",
+            wraps=native_acceleration.twl_xml_report,
         ) as native_call:
             actual = inspect_twl_text(source, source_name="Inputs/unknowns.twl")
             native_call.assert_called_once()
@@ -1071,8 +1063,8 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
             )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             task_input,
-            "merge_unique_string_groups",
-            wraps=native_acceleration.merge_unique_string_groups,
+            "_native_xml_report",
+            wraps=native_acceleration.twl_xml_report,
         ) as native_call:
             unicode_actual = inspect_twl_text(
                 unicode_source, source_name="Inputs/unicode-unknowns.twl"

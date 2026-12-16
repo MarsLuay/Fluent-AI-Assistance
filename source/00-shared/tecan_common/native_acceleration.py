@@ -3268,6 +3268,26 @@ def merge_unique_string_groups(groups: Any, limit: Any) -> dict[str, list[str]] 
         return None
 
 
+def twl_xml_report(
+    root: Any, source_name: Any, element_type: Any
+) -> dict[str, Any] | None:
+    """Build a TWL XML report in Rust while preserving Python parse/fallback behavior."""
+    if not enabled() or type(source_name) is not str:
+        return None
+    try:
+        result = _native.twl_xml_report_native(root, source_name, element_type)
+        return result if type(result) is dict else None
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+
+
 def twl_delimited_report(text: Any, source_name: Any) -> dict[str, Any] | None:
     """Parse and normalize TWL delimited reports in one Rust operation."""
     if not enabled() or type(text) is not str or type(source_name) is not str:
