@@ -2447,6 +2447,161 @@ fn xscr_record_sets<'py>(
     Ok(Some(output.into_any()))
 }
 
+fn xscr_prompt_local_name<'py>(
+    py: Python<'py>,
+    element: &Bound<'py, PyAny>,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<String>> {
+    if !element.get_type().is(element_type) {
+        return Ok(None);
+    }
+    let tag = element.getattr("tag")?;
+    if !tag.get_type().is(py.get_type::<PyString>()) {
+        return Ok(None);
+    }
+    let tag = tag.extract::<String>()?;
+    Ok(Some(
+        tag.rsplit('}').next().unwrap_or(tag.as_str()).to_owned(),
+    ))
+}
+
+fn xscr_prompt_clean_text<'py>(
+    py: Python<'py>,
+    element: &Bound<'py, PyAny>,
+) -> PyResult<Option<String>> {
+    let text = element.getattr("text")?;
+    if text.is_none() {
+        return Ok(Some(String::new()));
+    }
+    if !text.get_type().is(py.get_type::<PyString>()) {
+        return Ok(None);
+    }
+    let text = text.extract::<String>()?;
+    Ok(Some(trim_python_whitespace(&text).to_owned()))
+}
+
+#[pyfunction]
+fn xscr_operator_prompts<'py>(
+    py: Python<'py>,
+    root: &Bound<'py, PyAny>,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !root.get_type().is(element_type) {
+        return Ok(None);
+    }
+    const PROMPT_FIELDS: [&str; 6] = [
+        "RUPScreenTitle",
+        "LineNumber",
+        "Instructions",
+        "RUPDisplayAndWait",
+        "RUPAutoClose",
+        "RUPTimeOut",
+    ];
+    const VARIABLE_FIELDS: [&str; 5] = [
+        "VariableName",
+        "DisplayText",
+        "DisplayType",
+        "AllowedValues",
+        "IsEnabled",
+    ];
+    let output = PyList::empty(py);
+    let statements = root.call_method0("iter")?;
+    for statement in statements.try_iter()? {
+        let statement = statement?;
+        let Some(statement_name) = xscr_prompt_local_name(py, &statement, element_type)? else {
+            return Ok(None);
+        };
+        if !matches!(
+            statement_name.as_str(),
+            "RUPVariableStatement" | "RUPWorktableStatement" | "RUPStandardStatement"
+        ) {
+            continue;
+        }
+
+        let mut prompt_values: [String; 6] = std::array::from_fn(|_| String::new());
+        let mut variable_records: Vec<[String; 5]> = Vec::new();
+        let descendants = statement.call_method0("iter")?;
+        for descendant in descendants.try_iter()? {
+            let descendant = descendant?;
+            let Some(name) = xscr_prompt_local_name(py, &descendant, element_type)? else {
+                return Ok(None);
+            };
+            if let Some(index) = PROMPT_FIELDS.iter().position(|field| *field == name) {
+                if prompt_values[index].is_empty() {
+                    let Some(value) = xscr_prompt_clean_text(py, &descendant)? else {
+                        return Ok(None);
+                    };
+                    if !value.is_empty() {
+                        prompt_values[index] = value;
+                    }
+                }
+            }
+
+            if name == "RupVariableItem" {
+                let mut variable_values: [String; 5] = std::array::from_fn(|_| String::new());
+                for child in descendant.try_iter()? {
+                    let child = child?;
+                    let Some(child_name) = xscr_prompt_local_name(py, &child, element_type)? else {
+                        return Ok(None);
+                    };
+                    let Some(index) = VARIABLE_FIELDS
+                        .iter()
+                        .position(|field| *field == child_name)
+                    else {
+                        continue;
+                    };
+                    if variable_values[index].is_empty() {
+                        let Some(value) = xscr_prompt_clean_text(py, &child)? else {
+                            return Ok(None);
+                        };
+                        if !value.is_empty() {
+                            variable_values[index] = value;
+                        }
+                    }
+                }
+                if variable_values.iter().any(|value| !value.is_empty()) {
+                    variable_records.push(variable_values);
+                }
+            }
+        }
+
+        if prompt_values[0].is_empty() && prompt_values[2].is_empty() && variable_records.is_empty()
+        {
+            continue;
+        }
+        let variables = PyList::empty(py);
+        for variable_values in variable_records {
+            let [name, display_text, display_type, allowed_values, enabled] = variable_values;
+            let variable = PyDict::new(py);
+            variable.set_item("name", name)?;
+            variable.set_item("display_text", display_text)?;
+            variable.set_item("display_type", display_type)?;
+            variable.set_item("allowed_values", allowed_values)?;
+            variable.set_item("enabled", enabled)?;
+            variables.append(variable)?;
+        }
+        let [
+            title,
+            line_number,
+            instructions,
+            display_and_wait,
+            auto_close,
+            timeout,
+        ] = prompt_values;
+        let prompt = PyDict::new(py);
+        prompt.set_item("kind", statement_name)?;
+        prompt.set_item("title", title)?;
+        prompt.set_item("line_number", line_number)?;
+        prompt.set_item("instructions", instructions)?;
+        prompt.set_item("display_and_wait", display_and_wait)?;
+        prompt.set_item("auto_close", auto_close)?;
+        prompt.set_item("timeout", timeout)?;
+        prompt.set_item("variables", variables)?;
+        output.append(prompt)?;
+    }
+    Ok(Some(output.into_any()))
+}
+
 struct XscrCommandRecord {
     type_name: String,
     fields: Vec<(String, String)>,
@@ -9388,6 +9543,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(delimited_text_rows, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_command_records, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_record_sets, module)?)?;
+    module.add_function(wrap_pyfunction!(xscr_operator_prompts, module)?)?;
     module.add_function(wrap_pyfunction!(render_append_list, module)?)?;
     module.add_function(wrap_pyfunction!(render_append_dict, module)?)?;
     module.add_function(wrap_pyfunction!(render_object_report, module)?)?;

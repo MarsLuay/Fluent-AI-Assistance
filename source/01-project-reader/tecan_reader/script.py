@@ -553,6 +553,9 @@ def _startup_variables(
 
 
 def _operator_prompts(root: ET.Element) -> list[dict[str, Any]]:
+    native = native_acceleration.xscr_operator_prompts(root, ET.Element)
+    if native is not None:
+        return native
     prompts: list[dict[str, Any]] = []
     statement_names = {"RUPVariableStatement", "RUPWorktableStatement", "RUPStandardStatement"}
     for element in elements_by_name(root, statement_names):

@@ -1614,10 +1614,12 @@ class ReaderTests(unittest.TestCase):
             )
 
     def test_native_operator_prompt_element_selection_preserves_document_order(self) -> None:
-        if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "xml_elements_by_name"
+        if (
+            not native_acceleration.available()
+            or not hasattr(native_acceleration._native, "xml_elements_by_name")
+            or not hasattr(native_acceleration._native, "xscr_operator_prompts")
         ):
-            self.skipTest("optional Rust XML element selector is not built")
+            self.skipTest("optional Rust operator prompt extractor is not built")
         root = ET.Element("Root")
         first = ET.SubElement(root, "{urn:test}RUPVariableStatement")
         ET.SubElement(first, "RUPScreenTitle").text = " title-1 "
@@ -1625,6 +1627,10 @@ class ReaderTests(unittest.TestCase):
         variable = ET.SubElement(first, "RupVariableItem")
         ET.SubElement(variable, "VariableName").text = "variable-x"
         ET.SubElement(variable, "DisplayText").text = "display-x"
+        second_variable = ET.SubElement(first, "RupVariableItem")
+        ET.SubElement(second_variable, "VariableName").text = "variable-y"
+        ET.SubElement(second_variable, "IsEnabled").text = "false"
+        ET.SubElement(first, "RupVariableItem")
         second = ET.SubElement(root, "RUPStandardStatement")
         ET.SubElement(second, "Instructions").text = " instructions-2 "
         ET.SubElement(root, "RUPWorktableStatement")
@@ -1653,15 +1659,18 @@ class ReaderTests(unittest.TestCase):
                 ],
             )
             with patch.object(
-                xml_helpers,
-                "_native_xml_elements_by_name",
-                wraps=xml_helpers._native_xml_elements_by_name,
+                native_acceleration,
+                "xscr_operator_prompts",
+                wraps=native_acceleration.xscr_operator_prompts,
             ) as native_call:
                 actual = reader_script._operator_prompts(root)
-                native_call.assert_called_once()
+                native_call.assert_called_once_with(root, ET.Element)
         self.assertEqual(actual, expected)
         self.assertEqual([prompt["kind"] for prompt in actual], ["RUPVariableStatement", "RUPStandardStatement", "RUPStandardStatement"])
-        self.assertEqual(actual[0]["variables"][0]["name"], "variable-x")
+        self.assertEqual(
+            [item["name"] for item in actual[0]["variables"]],
+            ["variable-x", "variable-y"],
+        )
         self.assertEqual(actual[1]["instructions"], "instructions-2")
         self.assertEqual(actual[2]["title"], "title-5")
 
@@ -1674,6 +1683,9 @@ class ReaderTests(unittest.TestCase):
                 native_acceleration.xml_elements_by_name(
                     comment_root, {"RUPStandardStatement"}, ET.Element
                 )
+            )
+            self.assertIsNone(
+                native_acceleration.xscr_operator_prompts(comment_root, ET.Element)
             )
             self.assertEqual(
                 reader_script._operator_prompts(comment_root)[0]["instructions"],

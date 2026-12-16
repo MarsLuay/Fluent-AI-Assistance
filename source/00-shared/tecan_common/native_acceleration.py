@@ -4720,6 +4720,63 @@ def xscr_record_sets(
         return None
 
 
+def xscr_operator_prompts(
+    root: Any, element_type: Any
+) -> list[dict[str, Any]] | None:
+    """Collect TouchTools operator prompts and items in one Rust traversal."""
+    if not enabled() or type(root) is not element_type:
+        return None
+    try:
+        result = _native.xscr_operator_prompts(root, element_type)
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+    prompt_fields = {
+        "kind",
+        "title",
+        "line_number",
+        "instructions",
+        "display_and_wait",
+        "auto_close",
+        "timeout",
+        "variables",
+    }
+    variable_fields = {
+        "name",
+        "display_text",
+        "display_type",
+        "allowed_values",
+        "enabled",
+    }
+    if type(result) is not list:
+        return None
+    for prompt in result:
+        if (
+            type(prompt) is not dict
+            or set(prompt) != prompt_fields
+            or any(
+                type(prompt[name]) is not str
+                for name in prompt_fields - {"variables"}
+            )
+            or type(prompt["variables"]) is not list
+        ):
+            return None
+        for variable in prompt["variables"]:
+            if (
+                type(variable) is not dict
+                or set(variable) != variable_fields
+                or any(type(value) is not str for value in variable.values())
+            ):
+                return None
+    return result
+
+
 def xscr_object_fields(root: Any) -> dict[Any, dict[str, dict[str, Any]]] | None:
     """Index bounded XSCR Object fields without changing Python IR conversion."""
     if not enabled():
