@@ -3742,6 +3742,8 @@ fn xscr_variable_records<'py>(
         }
         let is_candidate = if matches!(local, "anyType" | "VariableDefinitionHelper") {
             true
+        } else if attributes.cast::<PyDict>()?.is_empty() {
+            false
         } else {
             let mut type_hint = String::new();
             for value in attributes.call_method0("values")?.try_iter()? {
