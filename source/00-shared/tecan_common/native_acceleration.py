@@ -4258,6 +4258,35 @@ def pattern_collect_specifications(steps: Any) -> dict[str, list[str]] | None:
         return None
 
 
+def pattern_collect_specifications_batch(
+    step_groups: Any,
+) -> list[dict[str, list[str]]] | None:
+    if (
+        not enabled()
+        or type(step_groups) is not list
+        or not all(type(steps) is list for steps in step_groups)
+    ):
+        return None
+    try:
+        result = _native.pattern_collect_specifications_batch(step_groups)
+        if type(result) is not list or len(result) != len(step_groups):
+            return None
+        if not all(
+            type(specifications) is dict
+            and all(
+                type(key) is str
+                and type(values) is list
+                and all(type(value) is str for value in values)
+                for key, values in specifications.items()
+            )
+            for specifications in result
+        ):
+            return None
+        return result
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
 def pattern_specification_groups(groups: Any) -> dict[str, list[str]] | None:
     """Normalize and deduplicate exact ASCII pattern specification groups."""
     if (

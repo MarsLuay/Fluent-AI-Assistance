@@ -7321,6 +7321,24 @@ fn pattern_collect_specifications<'py>(
 }
 
 #[pyfunction]
+fn pattern_collect_specifications_batch<'py>(
+    py: Python<'py>,
+    step_groups: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyList>>> {
+    if !step_groups.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let output = PyList::empty(py);
+    for steps in step_groups.cast::<PyList>()?.iter() {
+        let Some(specifications) = pattern_collect_specifications(py, &steps)? else {
+            return Ok(None);
+        };
+        output.append(specifications.into_any())?;
+    }
+    Ok(Some(output))
+}
+
+#[pyfunction]
 fn pattern_specification_groups<'py>(
     py: Python<'py>,
     mapping: &Bound<'py, PyAny>,
@@ -11077,6 +11095,10 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(registry_template_values, module)?)?;
     module.add_function(wrap_pyfunction!(registry_lookup_keys, module)?)?;
     module.add_function(wrap_pyfunction!(pattern_collect_specifications, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        pattern_collect_specifications_batch,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(pattern_specification_groups, module)?)?;
     module.add_function(wrap_pyfunction!(pattern_join_summary, module)?)?;
     module.add_function(wrap_pyfunction!(pattern_liquid_step, module)?)?;

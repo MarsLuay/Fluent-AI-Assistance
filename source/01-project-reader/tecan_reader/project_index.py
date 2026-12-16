@@ -1333,7 +1333,10 @@ def _sha256(path: Path) -> str:
 
 
 def _dump(value: Any) -> str:
-    return fast_json_dumps(to_jsonable(value))
+    try:
+        return fast_json_dumps(value)
+    except TypeError:
+        return fast_json_dumps(to_jsonable(value))
 
 
 def _loads(value: str) -> Any:

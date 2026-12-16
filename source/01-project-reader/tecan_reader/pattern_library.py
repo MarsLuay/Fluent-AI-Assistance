@@ -17,6 +17,9 @@ from tecan_common.native_acceleration import (
     pattern_collect_specifications as _native_pattern_collect_specifications,
 )
 from tecan_common.native_acceleration import (
+    pattern_collect_specifications_batch as _native_pattern_collect_specifications_batch,
+)
+from tecan_common.native_acceleration import (
     pattern_join_summary as _native_pattern_join_summary,
 )
 from tecan_common.native_acceleration import (
@@ -135,18 +138,30 @@ def mine_script_patterns(
             scripts, classifications, context_before, context_after
         )
         if candidates is not None:
-            for candidate in candidates:
+            candidate_windows = [
+                scripts[int(candidate["script_index"])]["commands"][
+                    int(candidate["start_pos"]) : int(candidate["end_pos"]) + 1
+                ]
+                for candidate in candidates
+            ]
+            batch_specifications = _native_pattern_collect_specifications_batch(
+                candidate_windows
+            )
+            for candidate_index, candidate in enumerate(candidates):
                 script = scripts[int(candidate["script_index"])]
-                start_pos = int(candidate["start_pos"])
-                end_pos = int(candidate["end_pos"])
                 _insert_pattern(
                     conn,
                     script,
                     str(candidate["pattern_type"]),
-                    script["commands"][start_pos : end_pos + 1],
+                    candidate_windows[candidate_index],
                     str(candidate["signature"]),
                     confidence_override=float(candidate["confidence"]),
                     step_summary_cache=step_summary_cache,
+                    specifications_override=(
+                        None
+                        if batch_specifications is None
+                        else batch_specifications[candidate_index]
+                    ),
                 )
                 mined += 1
         else:
@@ -443,8 +458,13 @@ def _insert_pattern(
     *,
     confidence_override: float | None = None,
     step_summary_cache: dict[int, str] | None = None,
+    specifications_override: dict[str, list[str]] | None = None,
 ) -> None:
-    specifications = _collect_specifications(steps)
+    specifications = (
+        specifications_override
+        if specifications_override is not None
+        else _collect_specifications(steps)
+    )
     cursor = conn.execute(
         """
         INSERT INTO script_patterns(
@@ -857,7 +877,10 @@ def _count(conn: sqlite3.Connection, table: str) -> int:
 
 
 def _dump(value: Any) -> str:
-    return fast_json_dumps(to_jsonable(value))
+    try:
+        return fast_json_dumps(value)
+    except TypeError:
+        return fast_json_dumps(to_jsonable(value))
 
 
 def _loads(value: str) -> Any:
