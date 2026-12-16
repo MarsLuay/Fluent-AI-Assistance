@@ -175,6 +175,188 @@ class TestProjectIndexResultDeduplication(unittest.TestCase):
                 project_index._dedupe_results(unhashable)
 
 
+class TestCommandSequenceBatching(unittest.TestCase):
+    def test_rust_sequence_rows_match_python_indexer(self):
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "project_index_command_sequence_rows"
+        ):
+            self.skipTest("optional Rust sequence indexer is not built")
+        commands = [
+            {
+                "index": 0,
+                "type": "Aspirate",
+                "family": "LiHa/FCA",
+                "line": "1",
+                "raw_type": "Vendor.Aspirate",
+            },
+            {
+                "index": 2,
+                "type": "βeta",
+                "family": "MCA",
+                "line": "2\n",
+                "raw_type": "Vendor.βeta",
+            },
+            {
+                "index": 3,
+                "type": "Dispense",
+                "family": "LiHa/FCA",
+                "line": "",
+                "raw_type": "Vendor.Dispense",
+            },
+            {
+                "index": 4,
+                "type": "Prompt",
+                "family": "TouchTools/RUP",
+                "line": "4",
+                "raw_type": "Vendor.Prompt",
+            },
+            {
+                "index": 5,
+                "type": "Move",
+                "family": "RGA/CGA",
+                "line": "5",
+                "raw_type": "Vendor.Move",
+            },
+        ]
+        script = {"source": "Scripts/βeta.xscr", "commands": commands}
+
+        def indexed_rows() -> list[tuple[object, ...]]:
+            conn = sqlite3.connect(":memory:")
+            conn.execute(
+                """
+                CREATE TABLE command_sequences (
+                    zeia_file_id INTEGER, script_id INTEGER, start_index INTEGER,
+                    length INTEGER, command_names TEXT, command_families TEXT,
+                    source_path TEXT, metadata_json TEXT
+                )
+                """
+            )
+            project_index._index_command_sequences(conn, 7, 11, script)
+            rows = conn.execute(
+                """
+                SELECT zeia_file_id, script_id, start_index, length,
+                       command_names, command_families, source_path, metadata_json
+                FROM command_sequences ORDER BY rowid
+                """
+            ).fetchall()
+            conn.close()
+            return rows
+
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "project_index_command_sequence_rows",
+            return_value=None,
+        ):
+            expected = indexed_rows()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "project_index_command_sequence_rows",
+            wraps=native_acceleration.project_index_command_sequence_rows,
+        ) as native_call:
+            actual = indexed_rows()
+            native_call.assert_called_once()
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(actual), 10)
+        self.assertEqual(actual[0][2:6], (1, 2, "Aspirate > βeta", "LiHa/FCA > MCA"))
+        self.assertIn('"raw_types": ["Vendor.Aspirate", "Vendor.βeta"]', actual[0][7])
+
+
+    def test_rust_command_field_entity_rows_match_python_indexer(self):
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "project_index_command_field_entity_rows"
+        ):
+            self.skipTest("optional Rust command entity indexer is not built")
+        commands = [
+            {
+                "index": 1,
+                "type": "Aspirate",
+                "family": "Worklist",
+                "line": "1",
+                "raw_type": "Vendor.Aspirate",
+                "fields": {
+                    "LabwareName": "  Café Plate  ",
+                    "RackLabel": "Rack A",
+                    "RackType": "Carrier",
+                    "LiquidClassName": "Water",
+                    "LiquidClassNameBySelection": "Water By Selection",
+                    "DeviceAlias": "Liquid Handler",
+                    "WorklistName": "Sample.gwl",
+                    "FileName": "Load.GWL",
+                    "Path": "Methods/Dispense.GWL",
+                },
+            },
+            {
+                "index": 2,
+                "type": "Move",
+                "family": "Other",
+                "line": "2",
+                "raw_type": "Vendor.Move",
+                "fields": {
+                    "RackLabel": " \u00a0 ",
+                    "FileName": "icon.png",
+                    "Path": "Méthods/other.gwl",
+                },
+            },
+        ]
+        script = {"source": "Scripts/Café.xscr", "commands": commands}
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            self.assertIsNotNone(
+                native_acceleration.project_index_command_field_entity_rows(
+                    commands, 3, 5, script["source"]
+                )
+            )
+
+        def indexed_rows() -> list[tuple[object, ...]]:
+            conn = sqlite3.connect(":memory:")
+            conn.execute(
+                """
+                CREATE TABLE commands (
+                    zeia_file_id INTEGER, script_id INTEGER, command_index INTEGER,
+                    command_type TEXT, raw_type TEXT, family TEXT, line TEXT,
+                    name TEXT, fields_json TEXT
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE entities (
+                    zeia_file_id INTEGER, script_id INTEGER, kind TEXT, name TEXT,
+                    value TEXT, source_path TEXT, command_index INTEGER,
+                    metadata_json TEXT
+                )
+                """
+            )
+            project_index._index_commands(conn, 3, 5, script)
+            rows = conn.execute(
+                """
+                SELECT zeia_file_id, script_id, kind, name, value,
+                       source_path, command_index, metadata_json
+                FROM entities ORDER BY rowid
+                """
+            ).fetchall()
+            conn.close()
+            return rows
+
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "project_index_command_field_entity_rows",
+            return_value=None,
+        ):
+            expected = indexed_rows()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "project_index_command_field_entity_rows",
+            wraps=native_acceleration.project_index_command_field_entity_rows,
+        ) as native_call:
+            actual = indexed_rows()
+            native_call.assert_called_once()
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(actual), 11)
+        self.assertEqual(actual[0][2:5], ("labware", "Café Plate", "LabwareName"))
+        self.assertEqual(actual[-2][2:5], ("dependency", "icon.png", "FileName"))
+        self.assertEqual(actual[-1][2:5], ("worklist", "Méthods/other.gwl", "Path"))
+
+
 class TestProjectIndexFileHash(unittest.TestCase):
     def test_native_streaming_hash_matches_python_for_empty_and_multi_chunk_files(self):
         if not native_acceleration.available() or not hasattr(

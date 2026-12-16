@@ -2594,6 +2594,85 @@ def readiness_candidate_required(record: Any) -> dict[str, str] | None:
     return result
 
 
+def project_index_command_field_entity_rows(
+    commands: Any, zeia_id: Any, script_id: Any, source_path: Any
+) -> list[tuple[int, int, str, str, str, str, int, str]] | None:
+    """Build command-derived entity rows in one Rust batch."""
+    if (
+        not enabled()
+        or type(commands) is not list
+        or type(zeia_id) is not int
+        or type(script_id) is not int
+        or type(source_path) is not str
+    ):
+        return None
+    try:
+        result = _native.project_index_command_field_entity_rows(
+            commands, zeia_id, script_id, source_path
+        )
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+    if type(result) is not list:
+        return None
+    for row in result:
+        if (
+            type(row) is not tuple
+            or len(row) != 8
+            or type(row[0]) is not int
+            or type(row[1]) is not int
+            or any(type(value) is not str for value in row[2:6])
+            or type(row[6]) is not int
+            or type(row[7]) is not str
+        ):
+            return None
+    return result
+
+
+def project_index_command_sequence_rows(
+    commands: Any, zeia_id: Any, script_id: Any, source_path: Any
+) -> list[tuple[int, int, int, int, str, str, str, str]] | None:
+    """Build SQLite command-sequence rows in one Rust batch."""
+    if (
+        not enabled()
+        or type(commands) is not list
+        or type(zeia_id) is not int
+        or type(script_id) is not int
+        or type(source_path) is not str
+    ):
+        return None
+    try:
+        result = _native.project_index_command_sequence_rows(
+            commands, zeia_id, script_id, source_path
+        )
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+    if type(result) is not list:
+        return None
+    for row in result:
+        if (
+            type(row) is not tuple
+            or len(row) != 8
+            or any(type(value) is not int for value in row[:4])
+            or any(type(value) is not str for value in row[4:])
+        ):
+            return None
+    return result
+
+
 def project_index_dedupe_indices(results: Any) -> list[int] | None:
     """Return stable result indices for supported project-index row mappings."""
     if not enabled() or type(results) is not list:

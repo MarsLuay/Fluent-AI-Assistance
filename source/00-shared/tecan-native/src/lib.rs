@@ -6848,6 +6848,261 @@ fn project_index_optional_integer<'py>(
     }
 }
 
+struct ProjectIndexSequenceCommand {
+    index: i64,
+    command_type: String,
+    family: String,
+    line: String,
+    raw_type: String,
+}
+
+fn project_index_sequence_text<'py>(
+    py: Python<'py>,
+    record: &Bound<'py, PyDict>,
+    key: &str,
+) -> PyResult<Option<String>> {
+    let Some(value) = record.get_item(key)? else {
+        return Ok(Some(String::new()));
+    };
+    if value.is_none() {
+        return Ok(Some(String::new()));
+    }
+    if !value.get_type().is(py.get_type::<PyString>()) {
+        return Ok(None);
+    }
+    match value.extract::<String>() {
+        Ok(value) => Ok(Some(value)),
+        Err(_) => Ok(None),
+    }
+}
+
+fn project_index_sequence_index<'py>(
+    py: Python<'py>,
+    record: &Bound<'py, PyDict>,
+) -> PyResult<Option<i64>> {
+    let Some(value) = record.get_item("index")? else {
+        return Ok(Some(0));
+    };
+    if value.is_none() {
+        return Ok(Some(0));
+    }
+    if !value.get_type().is(py.get_type::<PyInt>()) {
+        return Ok(None);
+    }
+    match value.extract::<i64>() {
+        Ok(value) => Ok(Some(value)),
+        Err(_) => Ok(None),
+    }
+}
+
+#[pyfunction]
+fn project_index_command_field_entity_rows<'py>(
+    py: Python<'py>,
+    commands: &Bound<'py, PyAny>,
+    zeia_id: i64,
+    script_id: i64,
+    source_path: &str,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !commands.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let output = PyList::empty(py);
+    for command in commands.try_iter()? {
+        let command = command?;
+        if !command.get_type().is(py.get_type::<PyDict>()) {
+            return Ok(None);
+        }
+        let command = command.cast::<PyDict>()?;
+        let Some(command_index) = project_index_sequence_index(py, command)? else {
+            return Ok(None);
+        };
+        let Some(family) = project_index_sequence_text(py, command, "family")? else {
+            return Ok(None);
+        };
+        let Some(fields) = command.get_item("fields")? else {
+            continue;
+        };
+        if !fields.get_type().is(py.get_type::<PyDict>()) {
+            return Ok(None);
+        }
+        let fields = fields.cast::<PyDict>()?;
+        let family_json = serde_json::to_string(&family)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+
+        for (field_name, kind) in [
+            ("LabwareName", "labware"),
+            ("RackLabel", "labware"),
+            ("RackType", "carrier"),
+            ("LiquidClassName", "liquid_class"),
+            ("LiquidClassNameBySelection", "liquid_class"),
+            ("DeviceAlias", "device_alias"),
+            ("WorklistName", "worklist"),
+        ] {
+            let Some(raw_value) = fields.get_item(field_name)? else {
+                continue;
+            };
+            if raw_value.is_none() {
+                continue;
+            }
+            if !raw_value.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            let raw_value = raw_value.extract::<String>()?;
+            let name = trim_python_whitespace(&raw_value);
+            if name.is_empty() {
+                continue;
+            }
+            let metadata = format!("{{\"family\": {family_json}, \"field\": \"{field_name}\"}}");
+            output.append((
+                zeia_id,
+                script_id,
+                kind,
+                name,
+                field_name,
+                source_path,
+                command_index,
+                metadata,
+            ))?;
+        }
+
+        for field_name in ["FileName", "Path"] {
+            let Some(raw_value) = fields.get_item(field_name)? else {
+                continue;
+            };
+            if raw_value.is_none() {
+                continue;
+            }
+            if !raw_value.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            let raw_value = raw_value.extract::<String>()?;
+            let name = trim_python_whitespace(&raw_value);
+            if name.is_empty() {
+                continue;
+            }
+            let path_is_worklist = name
+                .get(name.len().saturating_sub(4)..)
+                .is_some_and(|suffix| suffix.eq_ignore_ascii_case(".gwl"));
+            let kind = if family == "Worklist" || path_is_worklist {
+                "worklist"
+            } else {
+                "dependency"
+            };
+            let metadata = format!("{{\"family\": {family_json}, \"field\": \"{field_name}\"}}");
+            output.append((
+                zeia_id,
+                script_id,
+                kind,
+                name,
+                field_name,
+                source_path,
+                command_index,
+                metadata,
+            ))?;
+        }
+    }
+    Ok(Some(output.into_any()))
+}
+
+#[pyfunction]
+fn project_index_command_sequence_rows<'py>(
+    py: Python<'py>,
+    commands: &Bound<'py, PyAny>,
+    zeia_id: i64,
+    script_id: i64,
+    source_path: &str,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !commands.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let mut command_rows = Vec::with_capacity(commands.cast::<PyList>()?.len());
+    for command in commands.try_iter()? {
+        let command = command?;
+        if !command.get_type().is(py.get_type::<PyDict>()) {
+            return Ok(None);
+        }
+        let command = command.cast::<PyDict>()?;
+        let Some(index) = project_index_sequence_index(py, command)? else {
+            return Ok(None);
+        };
+        let Some(command_type) = project_index_sequence_text(py, command, "type")? else {
+            return Ok(None);
+        };
+        let Some(family) = project_index_sequence_text(py, command, "family")? else {
+            return Ok(None);
+        };
+        let Some(line) = project_index_sequence_text(py, command, "line")? else {
+            return Ok(None);
+        };
+        let Some(raw_type) = project_index_sequence_text(py, command, "raw_type")? else {
+            return Ok(None);
+        };
+        command_rows.push(ProjectIndexSequenceCommand {
+            index,
+            command_type,
+            family,
+            line,
+            raw_type,
+        });
+    }
+
+    let output = PyList::empty(py);
+    for window_size in 2..=5 {
+        if command_rows.len() < window_size {
+            continue;
+        }
+        for start in 0..=command_rows.len() - window_size {
+            let window = &command_rows[start..start + window_size];
+            let mut command_names = String::new();
+            let mut command_families = String::new();
+            for (index, command) in window.iter().enumerate() {
+                if index > 0 {
+                    command_names.push_str(" > ");
+                    command_families.push_str(" > ");
+                }
+                command_names.push_str(&command.command_type);
+                command_families.push_str(&command.family);
+            }
+            let mut metadata = Vec::with_capacity(64);
+            metadata.extend_from_slice(br#"{"lines": ["#);
+            for (index, command) in window.iter().enumerate() {
+                if index > 0 {
+                    metadata.extend_from_slice(b", ");
+                }
+                serde_json::to_writer(&mut metadata, &command.line)
+                    .map_err(|error| PyValueError::new_err(error.to_string()))?;
+            }
+            metadata.extend_from_slice(b"], \"raw_types\": [");
+            for (index, command) in window.iter().enumerate() {
+                if index > 0 {
+                    metadata.extend_from_slice(b", ");
+                }
+                serde_json::to_writer(&mut metadata, &command.raw_type)
+                    .map_err(|error| PyValueError::new_err(error.to_string()))?;
+            }
+            metadata.extend_from_slice(b"]}");
+            let metadata = String::from_utf8(metadata)
+                .map_err(|error| PyValueError::new_err(error.to_string()))?;
+            let index = if window[0].index == 0 {
+                start as i64 + 1
+            } else {
+                window[0].index
+            };
+            output.append((
+                zeia_id,
+                script_id,
+                index,
+                window_size as i64,
+                command_names,
+                command_families,
+                source_path,
+                metadata,
+            ))?;
+        }
+    }
+    Ok(Some(output.into_any()))
+}
+
 type ProjectIndexDedupeKey = (
     Option<String>,
     Option<String>,
@@ -9171,6 +9426,14 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(normalize_project_record, module)?)?;
     module.add_function(wrap_pyfunction!(project_record_fingerprint, module)?)?;
     module.add_function(wrap_pyfunction!(readiness_candidate, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        project_index_command_field_entity_rows,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        project_index_command_sequence_rows,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(project_index_dedupe_indices, module)?)?;
     module.add_function(wrap_pyfunction!(readiness_kind_token, module)?)?;
     module.add_function(wrap_pyfunction!(diagnostic_sort_indices, module)?)?;
