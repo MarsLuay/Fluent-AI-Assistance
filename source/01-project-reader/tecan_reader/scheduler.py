@@ -22,6 +22,9 @@ from tecan_common.native_acceleration import (
     merge_unique_string_groups as _native_merge_unique_string_groups,
 )
 from tecan_common.native_acceleration import (
+    scheduler_report as _native_scheduler_report,
+)
+from tecan_common.native_acceleration import (
     sort_string_keys as _native_sort_string_keys,
 )
 from tecan_common.native_acceleration import (
@@ -87,6 +90,9 @@ def is_scheduler_artifact(entry: str, text: str) -> bool:
 
 def inspect_scheduler_text(text: str, *, source_name: str) -> dict[str, Any]:
     root = parse_xml_text(text)
+    native_report = _native_scheduler_report(root, source_name, ET.Element)
+    if native_report is not None:
+        return native_report
     processes: list[dict[str, Any]] = []
     tasks: list[dict[str, Any]] = []
     native_indexed = _native_indexed_elements_by_folded_name(

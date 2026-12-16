@@ -3869,6 +3869,338 @@ fn casefold_alias_values<'py>(
     Ok(Some(output.into_any()))
 }
 
+type SchedulerUnknownFields = BTreeMap<String, (Vec<String>, HashSet<String>)>;
+type SchedulerRecordResult<'py> =
+    Option<(Option<Bound<'py, PyDict>>, BTreeMap<String, Vec<String>>)>;
+
+fn scheduler_casefold_name(py: Python<'_>, value: &str) -> PyResult<String> {
+    if value.is_ascii() {
+        return Ok(value.to_ascii_lowercase());
+    }
+    PyString::new(py, value)
+        .call_method0("casefold")?
+        .extract::<String>()
+}
+
+fn scheduler_store_field(
+    py: Python<'_>,
+    known_fields: &HashSet<String>,
+    fields: &mut Vec<(String, String)>,
+    field_positions: &mut HashMap<String, usize>,
+    unknown: &mut SchedulerUnknownFields,
+    name: String,
+    value: String,
+) -> PyResult<()> {
+    let folded = scheduler_casefold_name(py, &name)?;
+    if known_fields.contains(&folded) {
+        if let Some(index) = field_positions.get(&name).copied() {
+            fields[index].1 = value;
+        } else {
+            field_positions.insert(name.clone(), fields.len());
+            fields.push((name, value));
+        }
+    } else {
+        let (values, seen) = unknown.entry(name).or_default();
+        if values.len() < 20 && seen.insert(value.clone()) {
+            values.push(value);
+        }
+    }
+    Ok(())
+}
+
+fn scheduler_record_unknown_dict<'py>(
+    py: Python<'py>,
+    unknown: &BTreeMap<String, Vec<String>>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let output = PyDict::new(py);
+    for (name, values) in unknown {
+        let list = PyList::empty(py);
+        for value in values {
+            list.append(value)?;
+        }
+        output.set_item(name, list)?;
+    }
+    Ok(output)
+}
+
+fn scheduler_native_record<'py>(
+    py: Python<'py>,
+    element: &Bound<'py, PyAny>,
+    index: usize,
+    kind: &str,
+    source_name: &str,
+    element_type: &Bound<'py, PyAny>,
+    known_fields: &HashSet<String>,
+) -> PyResult<SchedulerRecordResult<'py>> {
+    let attributes = element.getattr("attrib")?;
+    if !attributes.get_type().is(py.get_type::<PyDict>()) {
+        return Ok(None);
+    }
+    let attributes = attributes.cast::<PyDict>()?;
+    let mut fields = Vec::new();
+    let mut field_positions = HashMap::new();
+    let mut unknown = BTreeMap::new();
+    for (name, value) in attributes.iter() {
+        if !name.get_type().is(py.get_type::<PyString>())
+            || !value.get_type().is(py.get_type::<PyString>())
+        {
+            return Ok(None);
+        }
+        let name = name.extract::<String>()?;
+        let local_name = name.rsplit('}').next().unwrap_or(name.as_str());
+        scheduler_store_field(
+            py,
+            known_fields,
+            &mut fields,
+            &mut field_positions,
+            &mut unknown,
+            local_name.to_owned(),
+            value.extract::<String>()?,
+        )?;
+    }
+
+    for child in element.try_iter()? {
+        let child = child?;
+        if !child.get_type().is(element_type) {
+            return Ok(None);
+        }
+        let tag = child.getattr("tag")?;
+        if !tag.is_instance_of::<PyString>() {
+            continue;
+        }
+        if !tag.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let tag = tag.extract::<String>()?;
+        let local_name = tag.rsplit('}').next().unwrap_or(tag.as_str());
+        let raw_text = child.getattr("text")?;
+        let value = if raw_text.is_none() {
+            String::new()
+        } else {
+            if !raw_text.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            collapse_python_whitespace(&raw_text.extract::<String>()?)
+        };
+        if value.is_empty() || child.call_method0("__len__")?.extract::<usize>()? != 0 {
+            continue;
+        }
+        scheduler_store_field(
+            py,
+            known_fields,
+            &mut fields,
+            &mut field_positions,
+            &mut unknown,
+            local_name.to_owned(),
+            value,
+        )?;
+    }
+    if fields.is_empty() && unknown.is_empty() {
+        return Ok(Some((None, BTreeMap::new())));
+    }
+
+    let object_name = ["Name", "TaskName", "ProcessName"]
+        .iter()
+        .find_map(|candidate| {
+            fields
+                .iter()
+                .find(|(name, value)| name == candidate && !value.is_empty())
+                .map(|(_, value)| value.clone())
+        })
+        .unwrap_or_default();
+
+    let mut folded_fields = HashMap::with_capacity(fields.len());
+    for (name, value) in &fields {
+        folded_fields.insert(scheduler_casefold_name(py, name)?, value.as_str());
+    }
+    let aliases: [(&str, &[&str]); 8] = [
+        ("process_id", &["processid", "id"]),
+        ("process_name", &["processname", "name"]),
+        ("task_id", &["taskid", "id"]),
+        ("task_name", &["taskname", "name"]),
+        ("script_name", &["scriptname", "script"]),
+        ("schedule", &["schedule"]),
+        ("due_time", &["duetime", "duedatetime"]),
+        ("iteration_count", &["iterationcount", "count"]),
+    ];
+    let mut normalized = Vec::new();
+    for (key, names) in aliases {
+        if let Some(value) = names
+            .iter()
+            .find_map(|name| folded_fields.get(*name).copied().filter(|v| !v.is_empty()))
+        {
+            normalized.push((key, value.to_owned()));
+        }
+    }
+
+    fields.sort_by(|left, right| left.0.cmp(&right.0));
+    let sorted_fields = PyDict::new(py);
+    for (name, value) in &fields {
+        sorted_fields.set_item(name, value)?;
+    }
+    let mut sorted_unknown = BTreeMap::new();
+    for (name, (mut values, _)) in unknown {
+        values.sort();
+        sorted_unknown.insert(name, values);
+    }
+    let unknown_fields = scheduler_record_unknown_dict(py, &sorted_unknown)?;
+    let metadata = PyDict::new(py);
+    metadata.set_item("unknown_fields", unknown_fields)?;
+
+    let record = PyDict::new(py);
+    record.set_item("kind", kind)?;
+    record.set_item("source", source_name)?;
+    record.set_item("entry", source_name)?;
+    record.set_item("object_name", object_name)?;
+    record.set_item("record_index", index)?;
+    record.set_item("source_line", index + 1)?;
+    record.set_item("fields", sorted_fields)?;
+    for (key, value) in normalized {
+        record.set_item(key, value)?;
+    }
+    record.set_item("source_metadata", metadata)?;
+    Ok(Some((Some(record), sorted_unknown)))
+}
+
+#[pyfunction]
+fn scheduler_report_native<'py>(
+    py: Python<'py>,
+    root: &Bound<'py, PyAny>,
+    source_name: &str,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !root.get_type().is(element_type) {
+        return Ok(None);
+    }
+    let scheduler_names = [
+        "scheduler",
+        "process",
+        "task",
+        "scheduledprocess",
+        "scheduledtask",
+    ];
+    let known_fields = [
+        "id",
+        "guid",
+        "name",
+        "description",
+        "process",
+        "processid",
+        "task",
+        "taskid",
+        "script",
+        "scriptname",
+        "enabled",
+        "status",
+        "schedule",
+        "priority",
+        "order",
+        "input",
+        "output",
+        "timeout",
+        "workingdirectory",
+        "arguments",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect::<HashSet<_>>();
+
+    let processes = PyList::empty(py);
+    let tasks = PyList::empty(py);
+    let mut process_unknowns = Vec::new();
+    let mut task_unknowns = Vec::new();
+    let iterator = root.call_method0("iter")?;
+    for (index, element) in iterator.try_iter()?.enumerate() {
+        let element = element?;
+        if !element.get_type().is(element_type) {
+            return Ok(None);
+        }
+        let tag = element.getattr("tag")?;
+        if !tag.is_instance_of::<PyString>() {
+            continue;
+        }
+        if !tag.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let tag = tag.extract::<String>()?;
+        let local = tag.rsplit('}').next().unwrap_or(tag.as_str());
+        let folded = scheduler_casefold_name(py, local)?;
+        if !scheduler_names
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(&folded))
+        {
+            continue;
+        }
+        let (kind, is_process) = match folded.as_str() {
+            "process" | "scheduledprocess" | "scheduler" => ("scheduler_process", true),
+            "task" | "scheduledtask" => ("scheduler_task", false),
+            _ => continue,
+        };
+        let Some((record, unknown)) = scheduler_native_record(
+            py,
+            &element,
+            index,
+            kind,
+            source_name,
+            element_type,
+            &known_fields,
+        )?
+        else {
+            return Ok(None);
+        };
+        let Some(record) = record else {
+            continue;
+        };
+        if is_process {
+            processes.append(record)?;
+            process_unknowns.push(unknown);
+        } else {
+            tasks.append(record)?;
+            task_unknowns.push(unknown);
+        }
+    }
+
+    let mut merged_unknown: SchedulerUnknownFields = BTreeMap::new();
+    for group in process_unknowns.into_iter().chain(task_unknowns) {
+        for (name, values) in group {
+            let (merged, seen) = merged_unknown.entry(name).or_default();
+            for value in values {
+                if merged.len() == 20 {
+                    break;
+                }
+                if seen.insert(value.clone()) {
+                    merged.push(value);
+                }
+            }
+        }
+    }
+    let unknown_fields = PyDict::new(py);
+    for (name, (mut values, _)) in merged_unknown {
+        values.sort();
+        let list = PyList::empty(py);
+        for value in values {
+            list.append(value)?;
+        }
+        unknown_fields.set_item(name, list)?;
+    }
+    let source_metadata = PyDict::new(py);
+    source_metadata.set_item("unknown_fields", unknown_fields)?;
+    let object_name = std::path::Path::new(source_name)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+
+    let report = PyDict::new(py);
+    report.set_item("kind", "scheduler")?;
+    report.set_item("source", source_name)?;
+    report.set_item("entry", source_name)?;
+    report.set_item("object_name", object_name)?;
+    report.set_item("scheduler_processes", processes)?;
+    report.set_item("scheduler_tasks", tasks)?;
+    report.set_item("source_metadata", source_metadata)?;
+    Ok(Some(report.into_any()))
+}
+
 #[pyfunction]
 fn xscr_variable_records<'py>(
     py: Python<'py>,
@@ -10078,6 +10410,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         xml_indexed_elements_by_folded_name,
         module
     )?)?;
+    module.add_function(wrap_pyfunction!(scheduler_report_native, module)?)?;
     module.add_function(wrap_pyfunction!(xml_variable_definition_elements, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_variable_records, module)?)?;
     module.add_function(wrap_pyfunction!(xml_direct_child_local_names, module)?)?;

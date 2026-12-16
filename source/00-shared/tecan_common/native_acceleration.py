@@ -1221,6 +1221,30 @@ def xml_elements_by_folded_name_with_children(
         return None
 
 
+def scheduler_report(
+    root: Any, source_name: Any, element_type: Any
+) -> dict[str, Any] | None:
+    """Build Scheduler process/task reports in one native operation."""
+    if (
+        not enabled()
+        or type(root) is not element_type
+        or type(source_name) is not str
+    ):
+        return None
+    try:
+        result = _native.scheduler_report_native(root, source_name, element_type)
+        return result if type(result) is dict else None
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+
+
 def xml_indexed_elements_by_folded_name(
     root: Any, names: Any, element_type: Any
 ) -> list[tuple[int, Any]] | None:

@@ -87,7 +87,7 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [expected_value for _, _, expected_value in cases])
 
-    def test_scheduler_kind_casefold_uses_native_ascii_and_unicode_fallback(self) -> None:
+    def test_scheduler_kind_casefold_uses_native_report_and_python_fallback(self) -> None:
         source = (
             '<Root><PROCESS Name="synthetic process"/>'
             '<TasK Name="synthetic task"/></Root>'
@@ -99,20 +99,20 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             scheduler,
-            "_native_ascii_casefold_trim",
-            wraps=native_acceleration.ascii_casefold_trim,
+            "_native_scheduler_report",
+            wraps=scheduler._native_scheduler_report,
         ) as native_call:
             actual = scheduler.inspect_scheduler_text(
                 source, source_name="synthetic.xml"
             )
-            self.assertEqual(native_call.call_count, 4)
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(len(actual["scheduler_processes"]), 1)
         self.assertEqual(len(actual["scheduler_tasks"]), 1)
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             scheduler,
-            "_native_ascii_casefold_trim",
+            "_native_scheduler_report",
             return_value=None,
         ):
             fallback = scheduler.inspect_scheduler_text(
@@ -167,11 +167,11 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
         self.assertEqual(actual_record, expected_record)
         self.assertEqual(actual_record["task_id"], "synthetic-id")
 
-    def test_scheduler_record_selection_preserves_source_indexes_with_native_scan(self) -> None:
+    def test_scheduler_record_selection_preserves_source_indexes_in_native_report(self) -> None:
         if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "xml_indexed_elements_by_folded_name"
+            native_acceleration._native, "scheduler_report_native"
         ):
-            self.skipTest("optional Rust indexed XML selector is not built")
+            self.skipTest("optional Rust Scheduler report builder is not built")
         source = (
             '<Root><Other/><Process Name="Process A" VendorMode="z"/><Gap/>'
             '<Task Name="Task A" VendorMode="a"/>'
@@ -182,25 +182,14 @@ class SchedulerAndTaskInputTests(unittest.TestCase):
                 source, source_name="synthetic.xml"
             )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
-            native_acceleration._native,
-            "xml_indexed_elements_by_folded_name",
-            wraps=native_acceleration._native.xml_indexed_elements_by_folded_name,
-        ) as rust_call, patch.object(
             scheduler,
-            "_native_indexed_elements_by_folded_name",
-            wraps=scheduler._native_indexed_elements_by_folded_name,
+            "_native_scheduler_report",
+            wraps=scheduler._native_scheduler_report,
         ) as native_call:
-            with patch.object(
-                scheduler,
-                "_native_merge_unique_string_groups",
-                wraps=scheduler._native_merge_unique_string_groups,
-            ) as merge_call:
-                actual = scheduler.inspect_scheduler_text(
-                    source, source_name="synthetic.xml"
-                )
-                native_call.assert_called_once()
-                merge_call.assert_called_once()
-            self.assertEqual(rust_call.call_count, 1)
+            actual = scheduler.inspect_scheduler_text(
+                source, source_name="synthetic.xml"
+            )
+            native_call.assert_called_once()
 
         self.assertEqual(actual, expected)
         self.assertEqual(
