@@ -97,3 +97,10 @@
   report non-zero or unavailable transforms as reviewable rather than applying
   an unverified 180-degree mirror rule. Physical box orientation remains the
   responsibility of hardware verification (#160).
+- Keep pattern step summaries on the Python per-command path and its
+  identity-keyed cache. A batch kernel that returned ordered summaries from one
+  call was built, tested for parity, and measured: it loses because the prebuilt
+  registry maps are rebuilt on every call. Over 20,000 synthetic commands the
+  Python path with a warm cache is 292 ms, a per-script native batch is 438 ms,
+  and a per-pattern batch at 1,427 patterns of 14 rows is 1,510 ms. A kernel
+  would need a prepared-state API, which the native bridge does not have.
