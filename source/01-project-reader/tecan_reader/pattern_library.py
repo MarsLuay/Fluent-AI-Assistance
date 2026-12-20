@@ -7,25 +7,14 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-<<<<<<< LOCAL df3f17f2f22c1e98a4ad7c0741f972f813cc5ad9
-from .command_registry import pattern_type_index, registry_manual_step, registry_pattern_type
-from .common import (
-    _connect,
-    _connection_arg,
-    _sql_identifier_is_valid,
-    fast_json_dumps,
-    to_jsonable,
-)
-=======
->>>>>>> REMOTE 4c693d2ae8b0e4cafb4692b1cbc79ba1d99d52ee
 from tecan_common.native_acceleration import (
     append_unique_ascii_string as _native_append_unique_ascii_string,
 )
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
-<<<<<<< LOCAL df3f17f2f22c1e98a4ad7c0741f972f813cc5ad9
+)
+from tecan_common.native_acceleration import (
     classify_command_patterns as _native_classify_command_patterns,
-=======
 )
 from tecan_common.native_acceleration import (
     pattern_collect_specifications as _native_pattern_collect_specifications,
@@ -34,7 +23,6 @@ from tecan_common.native_acceleration import (
     pattern_collect_specifications_batch as _native_pattern_collect_specifications_batch,
 )
 from tecan_common.native_acceleration import (
->>>>>>> REMOTE 4c693d2ae8b0e4cafb4692b1cbc79ba1d99d52ee
     pattern_join_summary as _native_pattern_join_summary,
 )
 from tecan_common.native_acceleration import (
@@ -49,7 +37,11 @@ from tecan_common.performance import (
     start_performance_marker,
 )
 
-from .command_registry import registry_manual_step, registry_pattern_type
+from .command_registry import (
+    pattern_type_index,
+    registry_manual_step,
+    registry_pattern_type,
+)
 from .common import (
     _connect,
     _connection_arg,

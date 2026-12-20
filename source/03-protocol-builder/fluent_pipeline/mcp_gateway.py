@@ -52,6 +52,7 @@ from .config import (
     PROJECT_DIR,
     PROJECTS_DIR,
     READY_TO_IMPORT_DIR,
+    REPO_ROOT,
     TEMP_FILES_DIRNAME,
 )
 from .delivery_bundle import validate_v2_delivery_bundle

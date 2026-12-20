@@ -16,11 +16,8 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
-<<<<<<< LOCAL 5802409ce3c83b16b8db065d8d7d82fedb4ff9db
-mod command_classification;
-=======
 mod catalog;
->>>>>>> REMOTE be2731cc960ed2cf08099725f7ed6b049e5dc314
+mod command_classification;
 mod fluent_naming;
 
 use catalog::{catalog_component_index_metadata, infer_component_category};
