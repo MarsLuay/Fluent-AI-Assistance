@@ -4201,6 +4201,20 @@ def xscr_object_fields(root: Any) -> dict[Any, dict[str, dict[str, Any]]] | None
         return None
 
 
+def classify_command_patterns(
+    commands: list[dict[str, Any]],
+    registry_map: dict[str, str],
+    pattern_types: list[str],
+) -> list[Any] | None:
+    """Classify one indexed command batch; entries stay None where Python must decide."""
+    if not enabled():
+        return None
+    try:
+        return list(_native.classify_command_patterns(commands, registry_map, pattern_types))
+    except (ValueError, TypeError, UnicodeError, OverflowError):
+        return None
+
+
 def pattern_windows(
     scripts: list[dict[str, Any]],
     classifications: list[list[list[str]]],

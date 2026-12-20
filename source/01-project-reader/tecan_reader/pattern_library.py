@@ -8,7 +8,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from .command_registry import registry_manual_step, registry_pattern_type
+from .command_registry import pattern_type_index, registry_manual_step, registry_pattern_type
 from .common import (
     _connect,
     _connection_arg,
@@ -19,6 +19,7 @@ from .common import (
 from tecan_common.native_acceleration import (
     append_unique_ascii_string as _native_append_unique_ascii_string,
     ascii_casefold_trim as _native_ascii_casefold_trim,
+    classify_command_patterns as _native_classify_command_patterns,
     pattern_join_summary as _native_pattern_join_summary,
     pattern_specification_groups as _native_pattern_specification_groups,
     pattern_liquid_step as _native_pattern_liquid_step,
@@ -111,10 +112,7 @@ def mine_script_patterns(
         with performance_marker(
             "patterns.classify_commands", script_count=len(scripts)
         ) as metrics:
-            classifications = [
-                [classify_command_pattern(command) for command in script["commands"]]
-                for script in scripts
-            ]
+            classifications = classify_scripts(scripts)
             metrics["script_count"] = len(scripts)
         step_summary_cache: dict[int, str] = {}
         mining_stage = start_performance_marker(
@@ -281,6 +279,28 @@ def list_script_pattern_types() -> dict[str, Any]:
 
 def normalize_pattern_type(pattern_type: str) -> str:
     return _lower_text(pattern_type.strip()).replace("-", "_").replace(" ", "_")
+
+
+def classify_scripts(scripts: list[dict[str, Any]]) -> list[list[str]]:
+    """Classify every indexed command; the Rust kernel runs in one batch when it can."""
+    commands = [command for script in scripts for command in script["commands"]]
+    batch = (
+        _native_classify_command_patterns(commands, pattern_type_index(), sorted(PATTERN_TYPES))
+        if commands
+        else None
+    )
+    if batch is None:
+        batch = [None] * len(commands)
+    classifications: list[list[str]] = []
+    offset = 0
+    for script in scripts:
+        rows: list[list[str]] = []
+        for command in script["commands"]:
+            matched = batch[offset]
+            rows.append(classify_command_pattern(command) if matched is None else matched)
+            offset += 1
+        classifications.append(rows)
+    return classifications
 
 
 def classify_command_pattern(command: dict[str, Any]) -> list[str]:

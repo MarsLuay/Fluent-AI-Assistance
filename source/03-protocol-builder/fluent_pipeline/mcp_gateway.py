@@ -236,12 +236,20 @@ def _extra_write_roots() -> list[Path]:
     ]
 
 
+def _display_path(path: Path) -> str:
+    """Repo-relative paths inside the repo; absolute paths cost agent tokens."""
+    try:
+        return path.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def _files_under(root: Path) -> list[str]:
     if root.is_file():
-        return [str(root)]
+        return [_display_path(root)]
     if not root.exists():
         return []
-    return [str(item) for item in sorted(root.rglob("*")) if item.is_file()][:250]
+    return [_display_path(item) for item in sorted(root.rglob("*")) if item.is_file()][:250]
 
 
 def _delivery_bundle_validation_from_manifest(manifest: dict[str, Any]) -> dict[str, Any]:

@@ -146,3 +146,36 @@ Invariants:
 
 Tests/checks: `pytest source/03-protocol-builder/tests/test_feature_coverage_manifest.py`,
 `pytest source/03-protocol-builder/tests/test_full_export_e2e.py`.
+
+### `rust-native-conversion` — Convert Fluent AI-Assistance entirely to Rust
+
+Summary: Move the instrumented processing stages into Rust crates and native
+kernels until no Python stage remains, keeping the CLI, MCP, and Python API
+contracts and their tests unchanged while implementations move.
+
+Task paths:
+
+- `source/00-shared/tecan-native/Cargo.toml`
+- `source/00-shared/tecan_common/native_acceleration.py`
+- `source/02-worklist-builder/rust/Cargo.toml`
+- `scripts/rust/Cargo.toml`
+- `docs/PERFORMANCE_MARKERS.md`
+
+Required reads:
+
+- `AGENTS.md`
+- `docs/ARCHITECTURE.md`
+- `docs/PERFORMANCE_MARKERS.md`
+- `docs/project-memory/architecture.md`
+
+Invariants:
+
+- Rust kernels stay behind the existing native_acceleration bridge with its pure-Python fallback intact.
+- CLI, MCP, and Python API contracts stay stable while implementations move.
+- Marker names stay the same when an operation's implementation changes.
+- Fail-closed evidence rules and lab-agnostic naming stay intact.
+
+Tests/checks: `cargo test --manifest-path source/00-shared/tecan-native/Cargo.toml`,
+`cargo test --manifest-path source/02-worklist-builder/rust/Cargo.toml`,
+`scripts/rust/run-helper.ps1 test --suite fast`,
+`scripts/rust/run-helper.ps1 test --suite mcp`.

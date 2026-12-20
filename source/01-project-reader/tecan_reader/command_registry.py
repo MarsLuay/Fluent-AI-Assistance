@@ -11,6 +11,7 @@ from tecan_common.command_registry import (  # noqa: F401
     load_command_registry,
     lookup_command,
     lookup_keys,
+    pattern_type_index,
     registry_command_approved_passthrough,
     registry_command_family,
     registry_command_operation,

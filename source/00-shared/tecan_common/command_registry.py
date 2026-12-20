@@ -74,6 +74,16 @@ def _lookup_index() -> dict[str, dict[str, Any]]:
     return index
 
 
+@lru_cache(maxsize=1)
+def pattern_type_index() -> dict[str, str]:
+    """Normalized lookup key to pattern type, for one-call native classification."""
+    return {
+        key: str(entry["pattern_type"])
+        for key, entry in _lookup_index().items()
+        if entry.get("pattern_type")
+    }
+
+
 def lookup_command(command_name: Any) -> dict[str, Any] | None:
     """Return the registry entry for a command id, raw type, short name, or alias."""
     for key in lookup_keys(command_name):

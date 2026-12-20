@@ -16,6 +16,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
+mod command_classification;
 mod fluent_naming;
 
 struct ElementFrame {
@@ -7971,6 +7972,10 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(ascii_safe_filesystem_key, module)?)?;
     module.add_function(wrap_pyfunction!(ascii_word_boundary_contains, module)?)?;
     module.add_function(wrap_pyfunction!(label_base_ascii_text, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        command_classification::classify_command_patterns,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(
         fluent_naming::strip_fluent_instance_suffix,
         module

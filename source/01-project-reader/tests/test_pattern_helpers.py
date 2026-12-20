@@ -363,5 +363,83 @@ class PatternSummaryHelperTests(unittest.TestCase):
             )
 
 
+class PatternClassificationBatchTests(unittest.TestCase):
+    COMMANDS = [
+        {
+            "command_type": "AddLabware",
+            "raw_type": "",
+            "family": "Worktable",
+            "name": "",
+            "fields": {"LabwareName": "Stock"},
+        },
+        {
+            "command_type": "Aspirate",
+            "raw_type": "",
+            "family": "Liquid Handling",
+            "name": "",
+            "fields": {"Volume": "10"},
+        },
+        {
+            "command_type": "Wash",
+            "raw_type": "",
+            "family": "",
+            "name": "Station",
+            "fields": {},
+        },
+        {
+            "command_type": "Wash",
+            "raw_type": "",
+            "family": "",
+            "name": "Spülstation",
+            "fields": {},
+        },
+        {
+            "command_type": "Drop Tips",
+            "raw_type": "",
+            "family": "",
+            "name": "",
+            "fields": {"Volume": 10},
+        },
+    ]
+    EXPECTED = [["load_labware"], ["aspirate"], ["wash"], ["wash"], ["drop_tips"]]
+    GATED_ROWS = (3, 4)
+
+    def setUp(self) -> None:
+        if not native_acceleration.available():
+            self.skipTest("Rust extension is not installed")
+
+    def _classify(self, enabled: bool) -> list[list[str]]:
+        with patch.dict(
+            os.environ,
+            {"TECAN_DISABLE_RUST_ACCELERATION": "0" if enabled else "1"},
+        ):
+            return pattern_library.classify_scripts([{"commands": self.COMMANDS}])[0]
+
+    def test_batch_matches_the_python_classifier(self) -> None:
+        python = self._classify(enabled=False)
+        native = self._classify(enabled=True)
+        self.assertEqual(python, self.EXPECTED)
+        self.assertEqual(native, python)
+
+    def test_batch_reports_rows_python_keeps(self) -> None:
+        batch = native_acceleration.classify_command_patterns(
+            self.COMMANDS,
+            pattern_library.pattern_type_index(),
+            sorted(pattern_library.PATTERN_TYPES),
+        )
+        self.assertIsNotNone(batch)
+        assert batch is not None
+        python = self._classify(enabled=False)
+        for row in range(len(self.COMMANDS)):
+            if row in self.GATED_ROWS:
+                self.assertIsNone(batch[row], f"row {row} must fall back to Python")
+            else:
+                self.assertEqual(batch[row], python[row])
+        self.assertEqual(
+            [python[row] if batch[row] is None else batch[row] for row in range(len(self.COMMANDS))],
+            python,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
