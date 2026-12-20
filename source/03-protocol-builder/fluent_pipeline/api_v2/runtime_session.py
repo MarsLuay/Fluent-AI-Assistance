@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_equals as _native_ascii_casefold_equals,
+)
+from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
 )
 
@@ -39,7 +42,7 @@ def dispose_concrete_runtime_controller(
         return {"disposed": False, "reason": "dispose_not_available"}
     try:
         dispose()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # dispose failure is returned in session status
         return {"disposed": False, "reason": "dispose_failed", "error": str(exc)}
     return {"disposed": True, "reason": "concrete_dispose"}
 
@@ -147,8 +150,8 @@ def validate_method_in_inventory(
         return []
     if _casefold_key(target) not in known:
         return [
-            "Method "
-            f"{target!r} was not reported by GetAllRunnableMethods() or GetAllMaintenanceMethods()."
+            ("Method "
+            f"{target!r} was not reported by GetAllRunnableMethods() or GetAllMaintenanceMethods().")
         ]
     return []
 

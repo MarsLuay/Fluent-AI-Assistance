@@ -14,27 +14,28 @@ from __future__ import annotations
 
 import json
 import os
-from . import xml_compat as ET
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Mapping, Protocol, Sequence
+from typing import Any, Protocol
 
 from tecan_common.native_acceleration import (
-    xml_elements_by_name as _native_xml_elements_by_name,
     xml_first_element_by_name as _native_xml_first_element_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
 )
 
+from . import xml_compat as ET
+from .api_v2.validate_runtime import (
+    runtime_error_for_validate_failure as _shared_runtime_error_for_validate_failure,
+)
 from .subroutine_dependencies import (
     clean_subroutine_reference,
     find_subroutine_record,
     norm_subroutine_key,
     subroutine_calls_from_ir,
 )
-from .api_v2.validate_runtime import (
-    runtime_error_for_validate_failure as _shared_runtime_error_for_validate_failure,
-)
-
 
 API_V2_ISSUE_ID = "api-v2-041"
 API_V2_METHOD = "Subroutine.Validate()"
@@ -319,7 +320,7 @@ def validate_subroutine_before_execute(
     if native_validate is not None:
         try:
             native_validate()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # native validation errors fall back to offline validation
             offline = validate_subroutine_offline(command, runtime_inventory=runtime_inventory)
             message = str(exc).strip() or "Subroutine.Validate() failed."
             if not offline.ok:

@@ -24,15 +24,19 @@ Categories fluentcoder cares about (one Python class per category):
 from __future__ import annotations
 
 import re
-from typing import Iterable
+from collections.abc import Iterable
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_profile_slug as _native_ascii_profile_slug,
+)
+from tecan_common.native_acceleration import (
+    infer_component_category as _native_infer_component_category,
 )
 
 from .xcmp import XcmpComponent
-
 
 # ── Public API ─────────────────────────────────────────────────────
 
@@ -53,13 +57,22 @@ def infer_category(comp: XcmpComponent) -> str:
     items still load.
     """
     name = comp.name or ""
-    fg = (comp.functional_group or "").strip()
+    category = _native_infer_component_category(
+        name,
+        comp.functional_group,
+        comp.dim_mm[2] if comp.dim_mm else None,
+        comp.pipettable is not None,
+        comp.arrangement.sites_in_x if comp.arrangement else None,
+        comp.arrangement.sites_in_y if comp.arrangement else None,
+    )
+    if category is None:
+        builtin = _lookup_builtin_category_override(name)
+        if builtin is not None:
+            return builtin
+        category = _infer_category_from_rules(
+            comp, name, (comp.functional_group or "").strip()
+        )
 
-    builtin = _lookup_builtin_category_override(name)
-    if builtin is not None:
-        return builtin
-
-    category = _infer_category_from_rules(comp, name, fg)
     from .category_overrides import get_category_override
 
     override = get_category_override(name)
@@ -71,9 +84,13 @@ def infer_category(comp: XcmpComponent) -> str:
 def _infer_category_from_rules(comp: XcmpComponent, name: str, fg: str) -> str:
     # ── 1. Name overrides for carrier-mounted resources that are still
     # protocol-meaningful labware/accessories.
-    if _matches(name, _ADAPTER_PATTERNS) and not _matches(name, _NEGATIVE_ADAPTER_PATTERNS):
-        if comp.dim_mm and comp.dim_mm[2] < 30.0:
-            return "adapter"
+    if (
+        _matches(name, _ADAPTER_PATTERNS)
+        and not _matches(name, _NEGATIVE_ADAPTER_PATTERNS)
+        and comp.dim_mm
+        and comp.dim_mm[2] < 30.0
+    ):
+        return "adapter"
     if _matches(name, _WASTE_PATTERNS):
         return "waste_chute"
     if _matches(name, _WASH_PATTERNS):

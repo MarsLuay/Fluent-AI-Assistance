@@ -10,7 +10,6 @@ from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
 )
 
-
 ENVIRONMENTAL_DATA_TEMPLATE: dict[str, Any] = {
     "temperature_c": None,
     "humidity_pct": None,
@@ -76,7 +75,7 @@ def call_interior_light(runtime: Any, *, on: bool) -> tuple[bool, str | None]:
     try:
         light(bool(on))
         return True, None
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # hardware light failures are returned to caller
         return False, str(exc)
 
 

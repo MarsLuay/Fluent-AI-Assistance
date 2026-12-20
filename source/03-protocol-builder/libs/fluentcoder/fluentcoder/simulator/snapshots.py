@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from ..heads.mca96 import Tip
     from ..ir.schema import Step
     from ..labware.base import Labware
-    from ..heads.mca96 import Tip
 
 
 @dataclass
@@ -23,17 +23,17 @@ class Snapshot:
     """
 
     step_index: int
-    step: "Step"
-    slot_map: dict[tuple[str, int], list["Labware"]]
-    mca_adapter_label: Optional[str]
-    mca_tips: list["Tip"]
-    mca_tip_box_label: Optional[str]
-    liha_tips: list["Tip" | None]
+    step: Step
+    slot_map: dict[tuple[str, int], list[Labware]]
+    mca_adapter_label: str | None
+    mca_tips: list[Tip]
+    mca_tip_box_label: str | None
+    liha_tips: list[Tip | None]
     opaque_events: list[dict]
     warnings: list[str]
-    delta: Optional[dict[str, Any]] = None
+    delta: dict[str, Any] | None = None
 
-    def labware(self, label: str) -> "Labware":
+    def labware(self, label: str) -> Labware:
         for stack in self.slot_map.values():
             for lw in stack:
                 if lw.label == label:
@@ -66,11 +66,11 @@ class Snapshot:
 
 def take_snapshot(
     step_index: int,
-    step: "Step",
+    step: Step,
     slot_map: dict,
-    mca_adapter_label: Optional[str],
+    mca_adapter_label: str | None,
     mca_tips: list,
-    mca_tip_box_label: Optional[str],
+    mca_tip_box_label: str | None,
     liha_tips: list,
     opaque_events: list[dict],
     warnings: list[str],
@@ -90,7 +90,7 @@ def take_snapshot(
 
 def take_delta_snapshot(
     step_index: int,
-    step: "Step",
+    step: Step,
     delta: dict[str, Any],
     opaque_events: list[dict],
     warnings: list[str],
@@ -112,9 +112,9 @@ def take_delta_snapshot(
 def capture_state_fingerprint(
     *,
     slot_map: dict,
-    mca_adapter_label: Optional[str],
+    mca_adapter_label: str | None,
     mca_tips: list,
-    mca_tip_box_label: Optional[str],
+    mca_tip_box_label: str | None,
     liha_tips: list,
 ) -> dict[str, Any]:
     from ..labware.tipboxes import TipBox

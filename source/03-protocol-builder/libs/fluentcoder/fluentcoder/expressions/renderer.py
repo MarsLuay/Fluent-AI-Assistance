@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
-import hashlib
 
 from .ast import (
     BinaryExpression,
@@ -82,7 +82,7 @@ def escape_fluent_string_content(value: str) -> str:
     )
 
 
-def render_number(value: int | float) -> str:
+def render_number(value: float) -> str:
     if isinstance(value, bool):
         raise ExpressionRenderError("Boolean is not a numeric literal")
     if isinstance(value, float):

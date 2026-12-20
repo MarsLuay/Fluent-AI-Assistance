@@ -27,13 +27,13 @@ def __dir__() -> list[str]:
     return sorted(set(globals()) | _WORKFLOW_EXPORTS)
 
 __all__ = [
-    "ApprovalSet",
     "GENERATION_STAGES",
+    "PROGRESS_HEARTBEAT_SECONDS",
+    "ApprovalSet",
+    "GenerationRequest",
     "GenerationStage",
     "GenerationStageRunner",
-    "GenerationRequest",
     "GenerationState",
     "LoadContextStage",
-    "PROGRESS_HEARTBEAT_SECONDS",
     "run_generation_workflow",
 ]

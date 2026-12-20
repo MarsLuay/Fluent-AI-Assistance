@@ -103,6 +103,7 @@ def _write_test_mp4(path: Path) -> None:
         capture_output=True,
         text=True,
         timeout=60,
+        check=False,
     )
     if completed.returncode != 0:
         raise unittest.SkipTest(f"ffmpeg could not create test MP4: {completed.stderr}")
@@ -197,6 +198,7 @@ class ProcessMediaIntegrationTests(unittest.TestCase):
             text=True,
             timeout=120,
             cwd=str(Path(__file__).resolve().parents[1]),
+            check=False,
         )
         self.assertEqual(
             completed.returncode,

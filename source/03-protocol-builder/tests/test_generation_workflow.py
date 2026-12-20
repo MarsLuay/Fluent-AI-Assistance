@@ -1,4 +1,3 @@
-from dataclasses import replace as dataclass_replace
 import json
 import random
 import sqlite3
@@ -6,22 +5,25 @@ import string
 import tempfile
 import unittest
 import zipfile
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
-from unittest import mock
 from types import SimpleNamespace
+from unittest import mock
 
 import fluent_pipeline.project_context as pc
 import fluent_pipeline.workflows.generation.workflow as generation_workflow_module
-from tecan_common import native_acceleration
 from fluent_pipeline.compiled_xscr_finalizer import FinalizationReport
-from fluent_pipeline.generation_options import GenerationOptions, normalize_generation_options
+from fluent_pipeline.generation_options import (
+    GenerationOptions,
+    normalize_generation_options,
+)
 from fluent_pipeline.generation_workflow import (
     GENERATION_STAGES,
     ApprovalSet,
     GenerationRequest,
+    _approval_records,
     _attach_regeneration_baseline_context,
     _augment_ir_generation_metadata,
-    _approval_records,
     _build_readiness_profile,
     _context_source_projects,
     _generation_ir_source_mode,
@@ -30,18 +32,20 @@ from fluent_pipeline.generation_workflow import (
     _normalize_ir_labware_labels_against_manifest,
     _refresh_request_spec_context,
     render_generation_summary,
+)
+from fluent_pipeline.generation_workflow import (
     run_generation_workflow as _run_generation_workflow,
 )
-from fluent_pipeline.readiness import readiness_status_from_readiness
-from fluent_pipeline.readiness_gates import readiness_gate_approval_context_keys
 from fluent_pipeline.protocol_ir import write_protocol_ir
 from fluent_pipeline.protocol_ir_schema import ProtocolIRValidationError
 from fluent_pipeline.provenance import distribution_version
+from fluent_pipeline.readiness import readiness_status_from_readiness
+from fluent_pipeline.readiness_gates import readiness_gate_approval_context_keys
 from fluent_pipeline.repair import RepairAction, RepairPlan
 from fluent_pipeline.request_spec import normalize_request_spec, write_request_spec
-from fluent_pipeline.runner import CommandResult
-from fluent_pipeline.runner import PipelineError
+from fluent_pipeline.runner import CommandResult, PipelineError
 from fluent_pipeline.validation import scaffold_validation_report
+from tecan_common import native_acceleration
 
 
 class SourceVariableRefNativeTests(unittest.TestCase):
@@ -178,21 +182,20 @@ class GenerationExternalPathNativeTests(unittest.TestCase):
                 )
             with mock.patch.dict(
                 "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
-            ):
-                with mock.patch.object(
-                    generation_workflow_module,
-                    "_native_windows_drive_path_prefix",
-                    wraps=native_acceleration.windows_drive_path_prefix,
-                ) as native_call:
-                    actual = (
-                        generation_workflow_module._source_file_reference_paths(
-                            [source_path]
-                        ),
-                        generation_workflow_module._compiled_external_command_paths(
-                            compiled_path
-                        ),
-                    )
-                    self.assertEqual(native_call.call_count, 6)
+            ), mock.patch.object(
+                generation_workflow_module,
+                "_native_windows_drive_path_prefix",
+                wraps=native_acceleration.windows_drive_path_prefix,
+            ) as native_call:
+                actual = (
+                    generation_workflow_module._source_file_reference_paths(
+                        [source_path]
+                    ),
+                    generation_workflow_module._compiled_external_command_paths(
+                        compiled_path
+                    ),
+                )
+                self.assertEqual(native_call.call_count, 6)
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual,
@@ -490,15 +493,14 @@ class GenerationWorkflowTests(unittest.TestCase):
             with mock.patch(
                 "fluent_pipeline.generation_workflow._prepare_request_spec",
                 side_effect=PipelineError("bad request"),
-            ):
-                with self.assertRaises(PipelineError):
-                    run_generation_workflow(
-                        intent="Generate a broken request",
-                        out_dir=Path(tmp),
-                        simulate=False,
-                        compile_xscr=False,
-                        progress_callback=events.append,
-                    )
+            ), self.assertRaises(PipelineError):
+                run_generation_workflow(
+                    intent="Generate a broken request",
+                    out_dir=Path(tmp),
+                    simulate=False,
+                    compile_xscr=False,
+                    progress_callback=events.append,
+                )
 
         self.assertEqual(events[-1].stage_id, "validate_request")
         self.assertEqual(events[-1].status, "failed")
@@ -736,15 +738,14 @@ class GenerationWorkflowTests(unittest.TestCase):
                 return_value={"accepted": True, "status": "accepted"},
             ), mock.patch(
                 "fluent_pipeline.generation_workflow.render_python_draft",
-            ) as render_mock:
-                with self.assertRaises(ProtocolIRValidationError) as raised:
-                    run_generation_workflow(
-                        intent="Compile the generated script",
-                        out_dir=out_dir,
-                        ir_source=ir_path,
-                        simulate=False,
-                        compile_xscr=False,
-                    )
+            ) as render_mock, self.assertRaises(ProtocolIRValidationError) as raised:
+                run_generation_workflow(
+                    intent="Compile the generated script",
+                    out_dir=out_dir,
+                    ir_source=ir_path,
+                    simulate=False,
+                    compile_xscr=False,
+                )
 
             render_mock.assert_not_called()
             self.assertIn("TubeName", str(raised.exception))

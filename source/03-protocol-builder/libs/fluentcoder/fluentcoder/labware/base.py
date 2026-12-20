@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Optional, Union
+from typing import TYPE_CHECKING, Any
 
 from ..fc_variables import FCVariableToken, encode_fc_variable
 
@@ -57,7 +57,7 @@ def _warn_offline_once() -> None:
 
 @dataclass
 class Layer:
-    reagent: "Reagent"
+    reagent: Reagent
     volume_ul: float
 
 
@@ -66,7 +66,7 @@ class Well:
     address: str
     max_volume_ul: float
     layers: list[Layer] = field(default_factory=list)
-    position_mm: Optional[tuple[float, float, float]] = None
+    position_mm: tuple[float, float, float] | None = None
     geometry: dict[str, Any] = field(default_factory=dict)
     cap_closed: bool = False
 
@@ -78,7 +78,7 @@ class Well:
     def is_empty(self) -> bool:
         return not self.layers
 
-    def add_layer(self, reagent: "Reagent", volume_ul: float) -> None:
+    def add_layer(self, reagent: Reagent, volume_ul: float) -> None:
         if volume_ul <= 0:
             return
         if self.layers and self.layers[-1].reagent is reagent:
@@ -117,34 +117,34 @@ class Labware:
     category: str = "fixed_deck"
     taxonomic_grid: tuple[int, int] = (0, 0)
     offline_max_well_volume_ul: float = 0.0
-    offline_dim_mm: Optional[tuple[float, float, float]] = None
-    offline_first_well_mm: Optional[tuple[float, float, float]] = None
-    offline_well_spacing_mm: Optional[tuple[float, float]] = None
+    offline_dim_mm: tuple[float, float, float] | None = None
+    offline_first_well_mm: tuple[float, float, float] | None = None
+    offline_well_spacing_mm: tuple[float, float] | None = None
     offline_well_shape: str = "Cylinder"
     offline_well_footprint: str = "round"
-    offline_well_height_mm: Optional[float] = None
+    offline_well_height_mm: float | None = None
 
     def __init__(
         self,
         label: str,
         *,
-        catalog: Optional[Union[str, FCVariableToken]] = None,
-        max_well_volume_ul: Optional[float] = None,
+        catalog: str | FCVariableToken | None = None,
+        max_well_volume_ul: float | None = None,
     ) -> None:
         self.label: str = label
-        self.slot: Optional[tuple[str, int]] = None
+        self.slot: tuple[str, int] | None = None
         # None means the source/worktable did not provide a placement rotation.
         # A literal zero is intentionally distinct: it is known zero orientation.
-        self.placement_rotation: Optional[int] = None
+        self.placement_rotation: int | None = None
         self.stack_below: list[Labware] = []
 
         # Geometry / wells get filled in by one of two paths.
         self.catalog_name: str = ""
-        self.dim_mm: Optional[tuple[float, float, float]] = None
+        self.dim_mm: tuple[float, float, float] | None = None
         self.site_offsets_mm: tuple[tuple[float, float, float], ...] = ()
         self.wells: dict[str, Well] = {}
-        self._pipettable_geometry: Optional[dict[str, Any]] = None
-        self._arrangement_geometry: Optional[dict[str, Any]] = None
+        self._pipettable_geometry: dict[str, Any] | None = None
+        self._arrangement_geometry: dict[str, Any] | None = None
         self._component_geometry: dict[str, Any] = {}
 
         if isinstance(catalog, FCVariableToken):
@@ -187,7 +187,7 @@ class Labware:
 
     # ── Catalog-driven population ─────────────────────────────────
 
-    def _populate_from_catalog(self, entry, *, max_well_volume_ul: Optional[float]) -> None:
+    def _populate_from_catalog(self, entry, *, max_well_volume_ul: float | None) -> None:
         from ..catalog.xcmp import load_xcmp
 
         self.catalog_name = entry.name
@@ -198,7 +198,7 @@ class Labware:
         # site_offsets_mm or per-well positions, but they're cheap.
         try:
             comp = load_xcmp(entry.file_path)
-        except Exception:
+        except Exception:  # noqa: BLE001  # unavailable component metadata leaves no loaded component
             comp = None
         if comp is not None:
             self._component_geometry = _strip_none_values({
@@ -284,7 +284,7 @@ class Labware:
         self._post_populate(catalog_entry=entry, comp=comp,
                             max_well_volume_ul=max_well_volume_ul)
 
-    def _populate_from_catalog_grid_fallback(self, entry, *, max_well_volume_ul: Optional[float]) -> None:
+    def _populate_from_catalog_grid_fallback(self, entry, *, max_well_volume_ul: float | None) -> None:
         cols = int(getattr(entry, "grid_x", 0) or 0)
         rows = int(getattr(entry, "grid_y", 0) or 0)
         if not rows or not cols:
@@ -332,7 +332,7 @@ class Labware:
 
     # ── Offline synthesis ─────────────────────────────────────────
 
-    def _populate_offline(self, *, max_well_volume_ul: Optional[float]) -> None:
+    def _populate_offline(self, *, max_well_volume_ul: float | None) -> None:
         rows, cols = self.taxonomic_grid
         max_vol = (
             max_well_volume_ul
@@ -401,7 +401,7 @@ class Labware:
             return "carrier"
         return self.category
 
-    def _grid_geometry(self) -> Optional[dict[str, Any]]:
+    def _grid_geometry(self) -> dict[str, Any] | None:
         if self._pipettable_geometry:
             return self._pipettable_geometry.get("grid")
         rows, cols = self._effective_grid()
@@ -442,7 +442,7 @@ class Labware:
             "height_mm": self.offline_well_height_mm,
         })
 
-    def _offline_well_position_mm(self, address: str) -> Optional[tuple[float, float, float]]:
+    def _offline_well_position_mm(self, address: str) -> tuple[float, float, float] | None:
         if self.offline_first_well_mm is None or self.offline_well_spacing_mm is None:
             return None
         row_idx, col_idx = _well_address_indexes(address)
@@ -488,7 +488,7 @@ class Labware:
         cols = max(int(a[1:]) for a in self.wells if a[1:].isdigit())
         return (rows, cols)
 
-    def fill_all(self, reagent: "Reagent", volume_ul: float) -> None:
+    def fill_all(self, reagent: Reagent, volume_ul: float) -> None:
         for w in self.wells.values():
             w.layers = [Layer(reagent=reagent, volume_ul=volume_ul)]
 
@@ -506,21 +506,21 @@ class Labware:
 class ExternalLabware(Labware):
     """Placeholder for exact FluentControl catalog names outside the local index."""
 
-    def __init__(self, label: str, *, catalog: str, max_well_volume_ul: Optional[float] = None) -> None:
+    def __init__(self, label: str, *, catalog: str, max_well_volume_ul: float | None = None) -> None:
         self.label: str = label
-        self.slot: Optional[tuple[str, int]] = None
-        self.placement_rotation: Optional[int] = None
+        self.slot: tuple[str, int] | None = None
+        self.placement_rotation: int | None = None
         self.stack_below: list[Labware] = []
         self.catalog_name: str = catalog
-        self.dim_mm: Optional[tuple[float, float, float]] = None
+        self.dim_mm: tuple[float, float, float] | None = None
         self.site_offsets_mm: tuple[tuple[float, float, float], ...] = ()
         self.wells: dict[str, Well] = {}
-        self._pipettable_geometry: Optional[dict[str, Any]] = None
-        self._arrangement_geometry: Optional[dict[str, Any]] = None
+        self._pipettable_geometry: dict[str, Any] | None = None
+        self._arrangement_geometry: dict[str, Any] | None = None
         self._component_geometry: dict[str, Any] = {}
 
 
-def _well_address_indexes(address: str) -> tuple[Optional[int], Optional[int]]:
+def _well_address_indexes(address: str) -> tuple[int | None, int | None]:
     if not address:
         return None, None
     row = address[0].upper()
@@ -530,7 +530,7 @@ def _well_address_indexes(address: str) -> tuple[Optional[int], Optional[int]]:
     return _ROW_LETTERS.index(row), int(col) - 1
 
 
-def _vec3_to_dict(value: Optional[tuple[float, float, float]]) -> Optional[dict[str, float]]:
+def _vec3_to_dict(value: tuple[float, float, float] | None) -> dict[str, float] | None:
     if value is None:
         return None
     return {"x": value[0], "y": value[1], "z": value[2]}
@@ -539,7 +539,7 @@ def _vec3_to_dict(value: Optional[tuple[float, float, float]]) -> Optional[dict[
 def _infer_grid_spacing(
     rows: int,
     cols: int,
-    dim_mm: Optional[tuple[float, float, float]],
+    dim_mm: tuple[float, float, float] | None,
 ) -> tuple[float, float]:
     if rows == 16 or cols == 24:
         return (4.5, 4.5)

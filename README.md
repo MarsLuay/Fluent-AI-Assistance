@@ -61,4 +61,4 @@ You may use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 copies of the project subject to the terms of the MIT License. Third-party
 material retains its original license.
 
-Copyright (c) 2026 Marwan Luay
+Sponsored by Pacific Northwest National Laboratory. 

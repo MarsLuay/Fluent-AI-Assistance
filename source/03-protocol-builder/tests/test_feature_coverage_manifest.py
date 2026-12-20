@@ -8,7 +8,6 @@ import test_api_v2_command_to_xml as command_to_xml_module
 import test_rga_routing as routing_module
 import test_rga_topology as topology_module
 import test_rga_transfer as transfer_module
-
 from full_export_e2e.harness import (
     MANIFEST_PATH,
     RECIPE_PATH,

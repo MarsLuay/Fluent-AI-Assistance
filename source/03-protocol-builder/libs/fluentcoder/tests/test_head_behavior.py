@@ -12,14 +12,22 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder import (  # noqa: E402
-    FCA1000Box, Plate96, Plate384, Reagent, SimulationError, Trough100mL, Worktable,
+from fluentcoder import (
+    FCA1000Box,
+    Plate96,
+    Plate384,
+    Reagent,
+    SimulationError,
+    Trough100mL,
+    Worktable,
 )
-from fluentcoder.ir.schema import (  # noqa: E402
-    LihaAspirateStep, LihaGetTipsStep, LihaMixStep,
+from fluentcoder.ir.schema import (
+    LihaAspirateStep,
+    LihaGetTipsStep,
+    LihaMixStep,
 )
-from tests.conftest import bind_offline_authoring  # noqa: E402
 
+from tests.conftest import bind_offline_authoring
 
 # ── LiHa direct tests ───────────────────────────────────────────────
 

@@ -6,6 +6,7 @@ from fluentcoder.compiler.renderer import Renderer
 from fluentcoder.decompiler import emit_python, parse_xscr
 from fluentcoder.ir.schema import GenericStep, InitializeDeviceStep
 from fluentcoder.worktable import Worktable
+
 from tests._module_loader import load_module
 
 _INIT_DEVICE_XML = """<?xml version="1.0" encoding="utf-8"?>

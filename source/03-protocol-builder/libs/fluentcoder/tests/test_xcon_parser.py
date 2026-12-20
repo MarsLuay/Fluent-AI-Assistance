@@ -9,8 +9,8 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.catalog.xcon import load_xcon, parse_connector  # noqa: E402
-from fluentcoder.catalog.xcmp import XcmpArrangement, XcmpComponent, XwspWorkspace  # noqa: E402
+from fluentcoder.catalog.xcmp import XcmpArrangement, XcmpComponent, XwspWorkspace
+from fluentcoder.catalog.xcon import load_xcon, parse_connector
 
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "sample_connector.xcon"
 

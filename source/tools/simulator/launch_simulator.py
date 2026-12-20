@@ -481,7 +481,7 @@ def stop_existing_server(port: int) -> bool:
                     check=False,
                 )
                 stopped = True
-        except Exception:
+        except Exception:  # noqa: BLE001  # Process cleanup failure means no listener was stopped.
             return False
         return stopped
 
@@ -498,7 +498,7 @@ def stop_existing_server(port: int) -> bool:
                 continue
             subprocess.run(["kill", pid], check=False)
             stopped = True
-    except Exception:
+    except Exception:  # noqa: BLE001  # Listener discovery failure means no listener was stopped.
         return False
     return stopped
 
@@ -510,7 +510,7 @@ def ping_url(url: str) -> bool:
             return 200 <= response.status < 500
     except urllib.error.HTTPError as exc:
         return 200 <= exc.code < 500
-    except Exception:
+    except Exception:  # noqa: BLE001  # URL probes treat every connection failure as offline.
         return False
 
 

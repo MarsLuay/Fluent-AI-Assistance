@@ -1,13 +1,11 @@
 import os
 import tempfile
 import unittest
-from pathlib import Path
 import unittest.mock
+from pathlib import Path
 
-import fluent_pipeline.media_convert as media_convert
-from tecan_common import native_acceleration
+from fluent_pipeline import media_convert
 from fluent_pipeline.media_convert import (
-    PLACEHOLDER_VIDEO_LABEL,
     convert_dropped_video_slots,
     convert_video_to_gif,
     convert_video_to_worktable_gif,
@@ -23,6 +21,7 @@ from fluent_pipeline.media_convert import (
 )
 from fluent_pipeline.protocol_ir import write_placeholder_image_slot
 from fluent_pipeline.runner import PipelineError
+from tecan_common import native_acceleration
 
 
 class MediaConvertTests(unittest.TestCase):
@@ -32,7 +31,7 @@ class MediaConvertTests(unittest.TestCase):
             write_placeholder_video_slot(dest)
             data = dest.read_bytes()
             self.assertGreater(len(data), 10)
-            self.assertTrue(data.startswith(b"GIF87a") or data.startswith(b"GIF89a"))
+            self.assertTrue(data.startswith((b"GIF87a", b"GIF89a")))
 
     def test_write_placeholder_video_slot_is_single_centered_text_frame(self):
         try:
@@ -115,8 +114,12 @@ class MediaConvertTests(unittest.TestCase):
             source = Path(tmp) / "clip.mp4"
             source.write_bytes(b"not-a-real-video")
             dest = Path(tmp) / "out.gif"
-            with unittest.mock.patch("fluent_pipeline.media_convert.resolve_ffmpeg", return_value=None):
-                with self.assertRaises(PipelineError):
+            with (
+                unittest.mock.patch(
+                    "fluent_pipeline.media_convert.resolve_ffmpeg", return_value=None
+                ),
+                self.assertRaises(PipelineError),
+            ):
                     convert_video_to_gif(source, dest, overwrite=True)
 
     def test_convert_video_to_gif_rejects_non_gif_destination(self):
@@ -184,7 +187,6 @@ class MediaConvertTests(unittest.TestCase):
     @unittest.skipUnless(resolve_ffmpeg(), "ffmpeg not on PATH")
     def test_convert_video_to_gif_with_ffmpeg(self):
         with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp) / "clip.mp4"
             # Tiny valid mp4 is heavy to embed; ffmpeg accepts any input path and
             # fails clearly when the file is not a video. This test only runs when
             # ffmpeg exists and a real sample is provided beside the test module.
@@ -326,11 +328,10 @@ class MediaConvertTests(unittest.TestCase):
 
             with unittest.mock.patch.dict(
                 os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+            ), unittest.mock.patch.object(
+                media_convert, "_native_ascii_lower", return_value=None
             ):
-                with unittest.mock.patch.object(
-                    media_convert, "_native_ascii_lower", return_value=None
-                ):
-                    forced_fallback = exercise()
+                forced_fallback = exercise()
             self.assertEqual(forced_fallback, expected)
 
     def test_worktable_display_video_slot_overrides_real_still_image(self):
@@ -357,7 +358,10 @@ class MediaConvertTests(unittest.TestCase):
     def test_convert_dropped_video_slots_uses_worktable_pipeline_for_fallback_slots(self):
         with tempfile.TemporaryDirectory() as tmp:
             media_dir = Path(tmp)
-            from fluent_pipeline.protocol_ir import write_placeholder_image_slot, write_placeholder_video_slot
+            from fluent_pipeline.protocol_ir import (
+                write_placeholder_image_slot,
+                write_placeholder_video_slot,
+            )
 
             write_placeholder_image_slot(media_dir / "step_001_image.png")
             write_placeholder_video_slot(media_dir / "step_001_video.gif")

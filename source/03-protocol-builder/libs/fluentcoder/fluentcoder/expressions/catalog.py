@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
+import json
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib.resources import files
-import json
 from pathlib import Path
-import re
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_first_version_token as _native_ascii_first_version_token,
 )
-
 
 CATALOG_SCHEMA = "tecan.expression_symbols.v1"
 CATALOG_SCHEMA_VERSION = 1
@@ -35,9 +35,7 @@ class CatalogVersionRange:
         candidate = _parse_version(version)
         if self.minimum is not None and candidate < _parse_version(self.minimum):
             return False
-        if self.maximum is not None and candidate > _parse_version(self.maximum):
-            return False
-        return True
+        return not (self.maximum is not None and candidate > _parse_version(self.maximum))
 
 
 @dataclass(frozen=True)

@@ -7,13 +7,13 @@ import json
 import os
 import shutil
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from .config import CATALOG_CACHE_DIR
 from .project_context import ProjectLike
 from .runner import PipelineError, run_python
-
 
 CATALOG_BUILD_DIR = ".fluentcoder_catalog"
 CATALOG_SIDECAR_NAME = "catalog_inputs.sidecar.json"

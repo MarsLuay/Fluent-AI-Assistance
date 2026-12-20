@@ -8,7 +8,6 @@ from typing import Any
 
 from .fields import registered_expression_keys
 
-
 EXPRESSION_KINDS = frozenset(
     {
         "string_literal",
@@ -42,9 +41,7 @@ def is_expression_mapping(value: Any) -> bool:
 def is_expression_key(key: Any) -> bool:
     text = str(key or "")
     return (
-        text in registered_expression_keys()
-        or text.endswith("_expression")
-        or text.endswith("_expressions")
+        text in registered_expression_keys() or text.endswith(("_expression", "_expressions"))
     )
 
 

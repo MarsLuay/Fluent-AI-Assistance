@@ -3,7 +3,6 @@ import unittest
 from unittest import mock
 
 import fluent_pipeline.api_v2.verification_helpers as verification_helpers_module
-from tecan_common import native_acceleration
 from fluent_pipeline.api_v2.verification_helpers import (
     InteriorLightOptions,
     call_interior_light,
@@ -17,6 +16,7 @@ from fluent_pipeline.command_registry import (
     registry_command_support_status,
     registry_command_supported,
 )
+from tecan_common import native_acceleration
 
 
 class InteriorLightVerificationHelperTests(unittest.TestCase):
@@ -102,14 +102,15 @@ class InteriorLightVerificationHelperTests(unittest.TestCase):
                     "TECAN_INTERIOR_LIGHT_BEFORE_PROMPTS": raw,
                     "TECAN_DISABLE_RUST_ACCELERATION": "0",
                 }
-                with mock.patch.dict(os.environ, env, clear=True):
-                    with mock.patch.object(
-                        verification_helpers_module,
-                        "_native_ascii_casefold_trim",
-                        wraps=native_acceleration.ascii_casefold_trim,
-                    ) as native_call:
-                        actual = interior_light_options_from_env().interior_light_before_prompts
-                        self.assertEqual(native_call.call_count, 1)
+                with mock.patch.dict(
+                    os.environ, env, clear=True
+                ), mock.patch.object(
+                    verification_helpers_module,
+                    "_native_ascii_casefold_trim",
+                    wraps=native_acceleration.ascii_casefold_trim,
+                ) as native_call:
+                    actual = interior_light_options_from_env().interior_light_before_prompts
+                    self.assertEqual(native_call.call_count, 1)
                 self.assertEqual(actual, expected)
 
                 with mock.patch.dict(
@@ -123,13 +124,14 @@ class InteriorLightVerificationHelperTests(unittest.TestCase):
                     disabled = interior_light_options_from_env().interior_light_before_prompts
                 self.assertEqual(disabled, expected)
 
-                with mock.patch.dict(os.environ, env, clear=True):
-                    with mock.patch.object(
-                        verification_helpers_module,
-                        "_native_ascii_casefold_trim",
-                        return_value=None,
-                    ):
-                        fallback = interior_light_options_from_env().interior_light_before_prompts
+                with mock.patch.dict(
+                    os.environ, env, clear=True
+                ), mock.patch.object(
+                    verification_helpers_module,
+                    "_native_ascii_casefold_trim",
+                    return_value=None,
+                ):
+                    fallback = interior_light_options_from_env().interior_light_before_prompts
                 self.assertEqual(fallback, expected)
 
 

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from pathlib import Path
 from typing import Any
-from collections import Counter
 
 from tecan_common import native_acceleration
 
@@ -245,7 +245,8 @@ def _inspect_directory(path: Path, *, script_limit: int | None, object_limit: in
                 warnings.update(item.get("warning_counts", {}))
             else:
                 items.append(inspect_xml_object(file_path))
-        except Exception as exc:
+        # Report this file's failure and continue scanning the remaining directory.
+        except Exception as exc:  # noqa: BLE001
             items.append({"kind": "error", "source": str(file_path), "error": str(exc)})
     return {
         "kind": "directory",

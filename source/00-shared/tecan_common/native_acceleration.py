@@ -1,22 +1,32 @@
-"""Required Rust kernels with narrow Python compatibility adapters."""
+"""Rust kernels with narrow Python compatibility adapters."""
 
 from __future__ import annotations
 
-from collections import (
-    Counter as _Counter,
-    OrderedDict as _OrderedDict,
-    defaultdict as _DefaultDict,
-)
+import itertools
 import json
 import os
 import re
+from collections import (
+    Counter as _Counter,
+)
+from collections import (
+    OrderedDict as _OrderedDict,
+)
+from collections import (
+    defaultdict as _DefaultDict,
+)
 from pathlib import Path
 from typing import Any
 
 _PathType = type(Path())
 _FLUENT_INSTANCE_SUFFIX_RE = re.compile(r"\[\s*[^\]]+\s*\]\s*$")
 
-from tecan_native import _native
+try:
+    from tecan_native import _native
+except ModuleNotFoundError as exc:
+    if exc.name != "tecan_native":
+        raise
+    _native = None
 
 
 def enabled() -> bool:
@@ -1200,6 +1210,30 @@ def xml_elements_by_folded_name_with_children(
         if type(result) is list and all(type(element) is element_type for element in result):
             return result
         return None
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+
+
+def scheduler_report(
+    root: Any, source_name: Any, element_type: Any
+) -> dict[str, Any] | None:
+    """Build Scheduler process/task reports in one native operation."""
+    if (
+        not enabled()
+        or type(root) is not element_type
+        or type(source_name) is not str
+    ):
+        return None
+    try:
+        result = _native.scheduler_report_native(root, source_name, element_type)
+        return result if type(result) is dict else None
     except (
         AttributeError,
         TypeError,
@@ -2460,6 +2494,27 @@ def project_model_entry_path_required(record: Any) -> str | None:
     return result
 
 
+def normalize_project_record(
+    record: Any,
+    *,
+    kind: Any,
+    source_archive: Any,
+) -> dict[str, Any] | None:
+    """Normalize one JSON-like project record with native provenance handling."""
+    if (
+        not enabled()
+        or type(record) is not dict
+        or type(kind) is not str
+        or type(source_archive) is not str
+    ):
+        return None
+    try:
+        result = _native.normalize_project_record(record, kind, source_archive)
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+    return result if type(result) is dict else None
+
+
 def project_record_fingerprint(record: Any) -> tuple[str, ...] | None:
     """Normalize supported readiness identity fields using Python casefold semantics."""
     if not enabled() or type(record) is not dict:
@@ -2563,6 +2618,85 @@ def readiness_candidate_required(record: Any) -> dict[str, str] | None:
     return result
 
 
+def project_index_command_field_entity_rows(
+    commands: Any, zeia_id: Any, script_id: Any, source_path: Any
+) -> list[tuple[int, int, str, str, str, str, int, str]] | None:
+    """Build command-derived entity rows in one Rust batch."""
+    if (
+        not enabled()
+        or type(commands) is not list
+        or type(zeia_id) is not int
+        or type(script_id) is not int
+        or type(source_path) is not str
+    ):
+        return None
+    try:
+        result = _native.project_index_command_field_entity_rows(
+            commands, zeia_id, script_id, source_path
+        )
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+    if type(result) is not list:
+        return None
+    for row in result:
+        if (
+            type(row) is not tuple
+            or len(row) != 8
+            or type(row[0]) is not int
+            or type(row[1]) is not int
+            or any(type(value) is not str for value in row[2:6])
+            or type(row[6]) is not int
+            or type(row[7]) is not str
+        ):
+            return None
+    return result
+
+
+def project_index_command_sequence_rows(
+    commands: Any, zeia_id: Any, script_id: Any, source_path: Any
+) -> list[tuple[int, int, int, int, str, str, str, str]] | None:
+    """Build SQLite command-sequence rows in one Rust batch."""
+    if (
+        not enabled()
+        or type(commands) is not list
+        or type(zeia_id) is not int
+        or type(script_id) is not int
+        or type(source_path) is not str
+    ):
+        return None
+    try:
+        result = _native.project_index_command_sequence_rows(
+            commands, zeia_id, script_id, source_path
+        )
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+    if type(result) is not list:
+        return None
+    for row in result:
+        if (
+            type(row) is not tuple
+            or len(row) != 8
+            or any(type(value) is not int for value in row[:4])
+            or any(type(value) is not str for value in row[4:])
+        ):
+            return None
+    return result
+
+
 def project_index_dedupe_indices(results: Any) -> list[int] | None:
     """Return stable result indices for supported project-index row mappings."""
     if not enabled() or type(results) is not list:
@@ -2572,7 +2706,7 @@ def project_index_dedupe_indices(results: Any) -> list[int] | None:
         if (
             type(indices) is list
             and all(type(index) is int and 0 <= index < len(results) for index in indices)
-            and all(left < right for left, right in zip(indices, indices[1:]))
+            and all(left < right for left, right in itertools.pairwise(indices))
         ):
             return indices
         return None
@@ -2593,7 +2727,7 @@ def project_index_dedupe_indices_required(results: Any) -> list[int] | None:
     if (
         type(indices) is not list
         or not all(type(index) is int and 0 <= index < len(results) for index in indices)
-        or not all(left < right for left, right in zip(indices, indices[1:]))
+        or not all(left < right for left, right in itertools.pairwise(indices))
     ):
         raise RuntimeError("required Rust project-index deduplicator returned invalid data")
     return indices
@@ -2784,6 +2918,30 @@ def path_suffixes_required(paths: Any) -> list[str] | None:
     if type(result) is not list or not all(type(suffix) is str for suffix in result):
         raise RuntimeError("required Rust Path suffix extractor returned invalid data")
     return result
+
+
+def path_suffixes_with_fallback(paths: Any) -> tuple[list[str], bool] | None:
+    """Batch ASCII suffix extraction and request pathlib only for ambiguous names."""
+    if (
+        not enabled()
+        or type(paths) not in (list, tuple)
+        or not all(type(path) is str for path in paths)
+    ):
+        return None
+    try:
+        result = _native.path_suffixes_with_fallback(list(paths))
+        if (
+            type(result) is not tuple
+            or len(result) != 2
+            or type(result[0]) is not list
+            or len(result[0]) != len(paths)
+            or not all(type(suffix) is str for suffix in result[0])
+            or type(result[1]) is not bool
+        ):
+            return None
+        return result
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
 
 
 def extension_counts(suffixes: Any) -> dict[str, int] | None:
@@ -3107,6 +3265,44 @@ def merge_unique_string_groups(groups: Any, limit: Any) -> dict[str, list[str]] 
             return result
         return None
     except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def twl_xml_report(
+    root: Any, source_name: Any, element_type: Any
+) -> dict[str, Any] | None:
+    """Build a TWL XML report in Rust while preserving Python parse/fallback behavior."""
+    if not enabled() or type(source_name) is not str:
+        return None
+    try:
+        result = _native.twl_xml_report_native(root, source_name, element_type)
+        return result if type(result) is dict else None
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+
+
+def twl_delimited_report(text: Any, source_name: Any) -> dict[str, Any] | None:
+    """Parse and normalize TWL delimited reports in one Rust operation."""
+    if not enabled() or type(text) is not str or type(source_name) is not str:
+        return None
+    try:
+        result = _native.twl_delimited_report_native(text, source_name)
+        return result if type(result) is dict else None
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
         return None
 
 
@@ -3537,6 +3733,90 @@ def windows_drive_path_is_qualified(value: Any) -> bool | None:
         return None
 
 
+def zeia_archive_inventory(
+    infos: Any,
+    max_entry_count: Any,
+    max_total_uncompressed_bytes: Any,
+    max_member_uncompressed_bytes: Any,
+    max_compression_ratio: Any,
+) -> tuple[list[tuple[Any, str, bool]], int, bool] | None:
+    """Validate ASCII ZIP metadata in Rust, otherwise request the Python path."""
+    if (
+        not enabled()
+        or type(infos) is not tuple
+        or type(max_entry_count) is not int
+        or type(max_total_uncompressed_bytes) is not int
+        or (
+            max_member_uncompressed_bytes is not None
+            and type(max_member_uncompressed_bytes) is not int
+        )
+        or (
+            max_compression_ratio is not None
+            and type(max_compression_ratio) not in (int, float)
+        )
+    ):
+        return None
+    try:
+        result = _native.zeia_archive_inventory(
+            infos,
+            max_entry_count,
+            max_total_uncompressed_bytes,
+            max_member_uncompressed_bytes,
+            max_compression_ratio,
+        )
+        if (
+            type(result) is not tuple
+            or len(result) != 3
+            or type(result[0]) is not list
+            or type(result[1]) is not int
+            or type(result[2]) is not bool
+        ):
+            return None
+        if any(
+            type(member) is not tuple
+            or len(member) != 3
+            or type(member[1]) is not str
+            or type(member[2]) is not bool
+            for member in result[0]
+        ):
+            return None
+        return result
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def zeia_probe_member_indexes(
+    suffixes: Any, directories: Any
+) -> tuple[list[int], list[int]] | None:
+    if (
+        not enabled()
+        or type(suffixes) not in (list, tuple)
+        or type(directories) not in (list, tuple)
+        or len(suffixes) != len(directories)
+        or not all(type(suffix) is str for suffix in suffixes)
+        or not all(type(is_directory) is bool for is_directory in directories)
+    ):
+        return None
+    try:
+        result = _native.zeia_probe_member_indexes(
+            list(suffixes), list(directories)
+        )
+        if (
+            type(result) is not tuple
+            or len(result) != 2
+            or any(type(indexes) is not list for indexes in result)
+            or any(
+                type(index) is not int or not 0 <= index < len(suffixes)
+                for indexes in result
+                for index in indexes
+            )
+        ):
+            return None
+        return result
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
 def ascii_safe_component(value: Any, lowercase: Any) -> str | None:
     """Sanitize a trimmed ASCII identifier/filename component, or request fallback."""
     if (
@@ -3917,6 +4197,96 @@ def ordered_string_counts_required(values: Any) -> dict[str, int] | None:
     return result
 
 
+def registry_lookup_keys(candidates: Any) -> list[str] | None:
+    """Normalize exact ASCII registry lookup candidates in one Rust batch."""
+    if (
+        not enabled()
+        or type(candidates) is not set
+        or not all(
+            type(candidate) is str and candidate.isascii()
+            for candidate in candidates
+        )
+    ):
+        return None
+    try:
+        result = _native.registry_lookup_keys(candidates)
+        if type(result) is list and all(type(value) is str for value in result):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def registry_template_values(
+    fields: Any, aliases: Any
+) -> dict[str, Any] | None:
+    """Resolve registry template aliases in one Rust batch for exact ASCII data."""
+    if (
+        not enabled()
+        or type(fields) is not dict
+        or type(aliases) is not dict
+        or any(
+            isinstance(value, list) and type(value) is not list
+            for value in aliases.values()
+        )
+    ):
+        return None
+    try:
+        result = _native.registry_template_values(fields, aliases)
+        if type(result) is dict and all(type(key) is str for key in result):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def pattern_collect_specifications(steps: Any) -> dict[str, list[str]] | None:
+    """Collect supported ASCII script specifications in Rust."""
+    if not enabled() or type(steps) is not list:
+        return None
+    try:
+        result = _native.pattern_collect_specifications(steps)
+        if type(result) is dict and all(
+            type(key) is str
+            and type(values) is list
+            and all(type(value) is str for value in values)
+            for key, values in result.items()
+        ):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def pattern_collect_specifications_batch(
+    step_groups: Any,
+) -> list[dict[str, list[str]]] | None:
+    if (
+        not enabled()
+        or type(step_groups) is not list
+        or not all(type(steps) is list for steps in step_groups)
+    ):
+        return None
+    try:
+        result = _native.pattern_collect_specifications_batch(step_groups)
+        if type(result) is not list or len(result) != len(step_groups):
+            return None
+        if not all(
+            type(specifications) is dict
+            and all(
+                type(key) is str
+                and type(values) is list
+                and all(type(value) is str for value in values)
+                for key, values in specifications.items()
+            )
+            for specifications in result
+        ):
+            return None
+        return result
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
 def pattern_specification_groups(groups: Any) -> dict[str, list[str]] | None:
     """Normalize and deduplicate exact ASCII pattern specification groups."""
     if (
@@ -4027,6 +4397,71 @@ def sort_string_keys_required(mapping: Any) -> dict[str, Any] | None:
     return result
 
 
+def xscr_report(
+    root: Any,
+    source_name: Any,
+    interesting_fields: Any,
+    dependency_fields: Any,
+    known_fields: Any,
+    element_type: Any,
+) -> dict[str, Any] | None:
+    if (
+        not enabled()
+        or type(root) is not element_type
+        or type(source_name) is not str
+        or type(interesting_fields) not in (set, frozenset, list, tuple)
+        or not all(type(name) is str for name in interesting_fields)
+        or type(dependency_fields) not in (set, frozenset, list, tuple)
+        or not all(type(name) is str for name in dependency_fields)
+        or type(known_fields) not in (set, frozenset, list, tuple)
+        or not all(type(name) is str for name in known_fields)
+    ):
+        return None
+    try:
+        result = _native.xscr_report_native(
+            root,
+            source_name,
+            list(interesting_fields),
+            list(dependency_fields),
+            list(known_fields),
+            element_type,
+        )
+        return result if type(result) is dict else None
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+
+
+def xscr_dependencies(
+    root: Any, field_names: Any, element_type: Any
+) -> dict[str, list[str]] | None:
+    """Extract XSCR dependencies from XML in one Rust traversal."""
+    if (
+        not enabled()
+        or type(field_names) not in (list, tuple)
+        or not all(type(name) is str for name in field_names)
+    ):
+        return None
+    try:
+        result = _native.xscr_dependencies(root, list(field_names), element_type)
+        if type(result) is dict and all(
+            type(key) is str
+            and type(values) is list
+            and all(type(value) is str for value in values)
+            for key, values in result.items()
+        ):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
 def asset_reference_names(values: Any) -> list[str] | None:
     """Extract and deduplicate ASCII path basenames natively."""
     if (
@@ -4096,6 +4531,68 @@ def command_short_name(type_name: Any) -> str | None:
         return None
 
 
+def command_classifications(
+    type_names: Any, registry_families: Any
+) -> list[tuple[str, str]] | None:
+    """Classify distinct ASCII script command names in one Rust call."""
+    if (
+        not enabled()
+        or type(type_names) is not list
+        or not all(type(name) is str for name in type_names)
+        or type(registry_families) is not list
+        or len(type_names) != len(registry_families)
+        or any(
+            family is not None and type(family) is not str
+            for family in registry_families
+        )
+    ):
+        return None
+    try:
+        result = _native.command_classifications(type_names, registry_families)
+        if (
+            type(result) is list
+            and len(result) == len(type_names)
+            and all(
+                type(row) is tuple
+                and len(row) == 2
+                and type(row[0]) is str
+                and type(row[1]) is str
+                for row in result
+            )
+        ):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def xscr_warning_flags(
+    raw_types: Any, field_values: Any
+) -> tuple[list[bool], bool] | None:
+    if (
+        not enabled()
+        or type(raw_types) is not list
+        or not all(type(raw_type) is str for raw_type in raw_types)
+        or type(field_values) is not list
+        or not all(type(value) is str for value in field_values)
+    ):
+        return None
+    try:
+        result = _native.xscr_warning_flags(raw_types, field_values)
+        if (
+            type(result) is tuple
+            and len(result) == 2
+            and type(result[0]) is list
+            and len(result[0]) == 4
+            and all(type(match) is bool for match in result[0])
+            and type(result[1]) is bool
+        ):
+            return result
+        return None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
 def command_short_name_required(type_name: Any) -> str | None:
     """Shorten supported exact ASCII command names in Rust, retaining fallback."""
     if type(type_name) is not str or not type_name.isascii():
@@ -4147,6 +4644,129 @@ def catalog_content_fingerprints(
         return None
 
 
+def infer_component_category(
+    name: Any,
+    functional_group: Any,
+    dim_z_mm: Any,
+    has_pipettable: Any,
+    sites_in_x: Any,
+    sites_in_y: Any,
+) -> str | None:
+    """Infer a built-in catalog category in Rust, excluding user overrides."""
+    if (
+        not enabled()
+        or type(name) is not str
+        or not name.isascii()
+        or (
+            functional_group is not None
+            and (
+                type(functional_group) is not str
+                or not functional_group.isascii()
+            )
+        )
+        or (dim_z_mm is not None and type(dim_z_mm) not in (int, float))
+        or type(has_pipettable) is not bool
+        or (sites_in_x is not None and type(sites_in_x) is not int)
+        or (sites_in_y is not None and type(sites_in_y) is not int)
+    ):
+        return None
+    try:
+        result = _native.infer_component_category(
+            name,
+            functional_group,
+            dim_z_mm,
+            has_pipettable,
+            sites_in_x,
+            sites_in_y,
+        )
+    except (OSError, OverflowError, ValueError, TypeError):
+        return None
+    return result if type(result) is str else None
+
+
+def catalog_component_index_metadata(
+    paths: Any, max_bytes: int, max_depth: int
+) -> list[dict[str, Any] | None] | None:
+    """Extract index-relevant XCMP fields with one bounded Rust batch parse."""
+    if (
+        not enabled()
+        or type(paths) not in (list, tuple)
+        or not all(type(path) is str for path in paths)
+    ):
+        return None
+    try:
+        rows = _native.catalog_component_index_metadata(paths, max_bytes, max_depth)
+    except (OSError, ValueError, TypeError):
+        return None
+    if type(rows) is not list or len(rows) != len(paths):
+        return None
+
+    expected_keys = {
+        "guid",
+        "name",
+        "functional_group",
+        "dimension_axes",
+        "arrangement_site_counts",
+        "pipettable_wells",
+    }
+    for row in rows:
+        if row is None:
+            continue
+        if type(row) is not dict or set(row) != expected_keys:
+            return None
+        if any(
+            row[key] is not None and type(row[key]) is not str
+            for key in ("guid", "name", "functional_group")
+        ):
+            return None
+        axes = row["dimension_axes"]
+        if type(axes) is not list or any(
+            type(axis) is not tuple
+            or len(axis) != 2
+            or type(axis[0]) is not str
+            or type(axis[1]) is not str
+            for axis in axes
+        ):
+            return None
+        for key, expected_length in (
+            ("arrangement_site_counts", 3),
+            ("pipettable_wells", 2),
+        ):
+            values = row[key]
+            if values is not None and (
+                type(values) is not list
+                or len(values) != expected_length
+                or any(value is not None and type(value) is not str for value in values)
+            ):
+                return None
+    return rows
+
+
+def _xscr_command_records_result(
+    result: Any,
+) -> list[tuple[str, dict[str, str]]] | None:
+    if type(result) is not list:
+        return None
+    records: list[tuple[str, dict[str, str]]] = []
+    for row in result:
+        if type(row) is not list or len(row) != 2 or type(row[0]) is not str:
+            return None
+        if type(row[1]) is not list:
+            return None
+        fields: dict[str, str] = {}
+        for pair in row[1]:
+            if (
+                type(pair) is not tuple
+                or len(pair) != 2
+                or type(pair[0]) is not str
+                or type(pair[1]) is not str
+            ):
+                return None
+            fields[pair[0]] = pair[1]
+        records.append((row[0], fields))
+    return records
+
+
 def xscr_command_records(
     root: Any, field_names: Any, element_type: Any
 ) -> list[tuple[str, dict[str, str]]] | None:
@@ -4159,26 +4779,41 @@ def xscr_command_records(
     ):
         return None
     try:
-        result = _native.xscr_command_records(root, list(field_names), element_type)
+        return _xscr_command_records_result(
+            _native.xscr_command_records(root, list(field_names), element_type)
+        )
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+
+
+def xscr_variable_records(
+    root: Any, element_type: Any
+) -> list[tuple[str, str, str, str, str, str, list[str]]] | None:
+    """Collect XSCR variable fields and defaults in one Rust traversal."""
+    if not enabled() or type(root) is not element_type:
+        return None
+    try:
+        result = _native.xscr_variable_records(root, element_type)
         if type(result) is not list:
             return None
-        records: list[tuple[str, dict[str, str]]] = []
+        records: list[tuple[str, str, str, str, str, str, list[str]]] = []
         for row in result:
-            if type(row) is not list or len(row) != 2 or type(row[0]) is not str:
+            if (
+                type(row) is not list
+                or len(row) != 7
+                or any(type(value) is not str for value in row[:6])
+                or type(row[6]) is not list
+                or any(type(value) is not str for value in row[6])
+            ):
                 return None
-            if type(row[1]) is not list:
-                return None
-            fields: dict[str, str] = {}
-            for pair in row[1]:
-                if (
-                    type(pair) is not tuple
-                    or len(pair) != 2
-                    or type(pair[0]) is not str
-                    or type(pair[1]) is not str
-                ):
-                    return None
-                fields[pair[0]] = pair[1]
-            records.append((row[0], fields))
+            records.append((*row[:6], row[6]))
         return records
     except (
         AttributeError,
@@ -4189,6 +4824,89 @@ def xscr_command_records(
         RecursionError,
     ):
         return None
+
+
+def xscr_record_sets(
+    root: Any, element_type: Any
+) -> tuple[list[list[str]], list[list[str]], list[list[str]]] | None:
+    """Extract XSCR reference and variable rows in one Rust traversal."""
+    if not enabled() or type(root) is not element_type:
+        return None
+    try:
+        result = _native.xscr_record_sets(root, element_type)
+        if type(result) is not list or len(result) != 3:
+            return None
+        expected_lengths = (4, 5, 3)
+        groups: list[list[list[str]]] = []
+        for rows, expected_length in zip(result, expected_lengths, strict=True):
+            if type(rows) is not list or any(
+                type(row) is not list
+                or len(row) != expected_length
+                or any(type(value) is not str for value in row)
+                for row in rows
+            ):
+                return None
+            groups.append(rows)
+        return groups[0], groups[1], groups[2]
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def xscr_operator_prompts(
+    root: Any, element_type: Any
+) -> list[dict[str, Any]] | None:
+    """Collect TouchTools operator prompts and items in one Rust traversal."""
+    if not enabled() or type(root) is not element_type:
+        return None
+    try:
+        result = _native.xscr_operator_prompts(root, element_type)
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        UnicodeError,
+        OverflowError,
+        RecursionError,
+    ):
+        return None
+    prompt_fields = {
+        "kind",
+        "title",
+        "line_number",
+        "instructions",
+        "display_and_wait",
+        "auto_close",
+        "timeout",
+        "variables",
+    }
+    variable_fields = {
+        "name",
+        "display_text",
+        "display_type",
+        "allowed_values",
+        "enabled",
+    }
+    if type(result) is not list:
+        return None
+    for prompt in result:
+        if (
+            type(prompt) is not dict
+            or set(prompt) != prompt_fields
+            or any(
+                type(prompt[name]) is not str
+                for name in prompt_fields - {"variables"}
+            )
+            or type(prompt["variables"]) is not list
+        ):
+            return None
+        for variable in prompt["variables"]:
+            if (
+                type(variable) is not dict
+                or set(variable) != variable_fields
+                or any(type(value) is not str for value in variable.values())
+            ):
+                return None
+    return result
 
 
 def xscr_object_fields(root: Any) -> dict[Any, dict[str, dict[str, Any]]] | None:

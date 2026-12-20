@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -173,7 +173,7 @@ def build_procedural_specs(
     return {
         "schemaVersion": SPEC_SCHEMA_VERSION,
         "kind": SPEC_KIND,
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "generatedAt": datetime.now(UTC).isoformat(),
         "sources": {
             "installPath": str(datastore_root),
             "installSourceType": source_type,

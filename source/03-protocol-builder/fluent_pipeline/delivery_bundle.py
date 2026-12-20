@@ -11,7 +11,6 @@ from typing import Any, Literal
 
 from tecan_common.native_acceleration import ascii_lower as _native_ascii_lower
 
-
 READY_BUNDLE_SCHEMA_VERSION = "tecan.ready_to_import.bundle.v2"
 DELIVERY_MANIFEST_SCHEMA_VERSION = "tecan.protocol_delivery.v2"
 

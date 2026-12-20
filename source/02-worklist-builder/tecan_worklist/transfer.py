@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import csv
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Literal
+from typing import Literal
 
 from tecan_common import native_acceleration
 from tecan_common.performance import performance_marker
@@ -208,8 +209,7 @@ def _build_worklist_python(
     batch_size: int | None,
 ) -> Worklist:
     worklist = Worklist(name=name)
-    transfer_count = 0
-    for transfer in transfers:
+    for transfer_count, transfer in enumerate(transfers, start=1):
         if transfer.comment:
             worklist.add(Comment(transfer.comment))
         worklist.add(
@@ -240,7 +240,6 @@ def _build_worklist_python(
                 forced_rack_type=transfer.forced_dest_type,
             )
         )
-        transfer_count += 1
 
         should_wash = transfer.wash_after
         if should_wash is None:

@@ -21,21 +21,21 @@ import copy
 import html
 import re
 import zipfile
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from . import xml_compat as ET
 from .checksums import entry_checksum_state, recompute_checksum_bytes
-
 
 TARGET_SCRIPT_NAME = "TubeFixingScript"
 TARGET_SCRIPT_FOLDER = "Demo scripts"
 
 # Role discovery in an imported ZEIA (ObjectName heuristics). Callers may still
 # pass explicit archive entry paths to build_tube_fixing_xscr(...).
-_FINGERS_NAME_RE = re.compile(r"get[_\s-]*fingers", re.I)
-_CAP_NAME_RE = re.compile(r"capbc|sub[_\s-]*cap|cap[_\s-]*bc|cap[_\s-]*handl", re.I)
+_FINGERS_NAME_RE = re.compile(r"get[_\s-]*fingers", re.IGNORECASE)
+_CAP_NAME_RE = re.compile(r"capbc|sub[_\s-]*cap|cap[_\s-]*bc|cap[_\s-]*handl", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -176,7 +176,7 @@ def validate_tube_fixing_xscr(xscr_path: Path) -> dict[str, Any]:
 
     try:
         root = ET.parse(xscr_path).getroot()
-    except Exception as exc:  # pragma: no cover - caller needs the exact parse failure
+    except Exception as exc:  # noqa: BLE001  # caller needs the exact XML parse failure
         return {"ok": False, "errors": [f"XSCR is not parseable: {exc}"], "cases": []}
 
     object_name = _direct_text(_first_descendant(root, "Payload"), "ObjectName")
@@ -326,7 +326,7 @@ def _xscr_object_names(archive: zipfile.ZipFile) -> list[tuple[str, str]]:
             continue
         try:
             root = ET.fromstring(archive.read(info))
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # malformed archive entry is skipped
             continue
         payload = _first_descendant(root, "Payload")
         object_name = _direct_text(payload, "ObjectName") if payload is not None else ""
@@ -366,7 +366,7 @@ def _pick_entry(named: list[tuple[str, str]], explicit: str | None, *, role: str
             f"Could not discover a {role} XSCR in the ZEIA by ObjectName; "
             f"pass an explicit {role}_entry path"
         )
-    return sorted(matches)[0]
+    return min(matches)
 
 
 def _read_required_entries(source_bundle: Path, required: dict[str, str]) -> dict[str, bytes]:
@@ -733,7 +733,7 @@ def _patch_final_cap_seat_offset(cycle: Any, cap_seat_z_offset: float) -> int:
 def _is_final_cap_seat_vector(settings: str) -> bool:
     try:
         inner = ET.fromstring(settings)
-    except Exception:
+    except Exception:  # noqa: BLE001  # malformed optional XML entry is treated as unavailable
         return False
     return (
         _first_text(inner, "VectorName") == "cap_50mL"

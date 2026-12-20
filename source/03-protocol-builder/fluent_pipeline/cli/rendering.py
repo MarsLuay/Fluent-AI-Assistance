@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
 import json
 import os
 import sys
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, TextIO
 
 from tecan_common.native_acceleration import ascii_lower as _native_ascii_lower
 
-from ..authoring_status import AuthoringState, AuthoringStatus
 from ..application_services import (
     BundleVerificationResult,
     GenerationResult,
@@ -23,11 +22,11 @@ from ..application_services import (
     RequestSpecCreateResult,
     RequestSpecValidationResult,
 )
+from ..authoring_status import AuthoringState, AuthoringStatus
 from ..config import portable_repo_path
 from ..delivery_bundle import validate_v2_delivery_bundle
 from ..progress import ProgressCallback, ProgressEvent, render_plain_progress_event
 from ..spec_lint import render_lint_report
-
 
 ProgressMode = str
 

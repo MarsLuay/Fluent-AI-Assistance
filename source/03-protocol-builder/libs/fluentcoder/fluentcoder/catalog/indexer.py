@@ -18,14 +18,23 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any
 
 from tecan_common.native_acceleration import (
+    catalog_component_index_metadata as _native_catalog_component_index_metadata,
+)
+from tecan_common.native_acceleration import (
     catalog_content_fingerprints as _native_catalog_content_fingerprints,
+)
+from tecan_common.native_acceleration import (
     catalog_source_paths as _native_catalog_source_paths,
+)
+from tecan_common.native_acceleration import (
     catalog_stat_fingerprint as _native_catalog_stat_fingerprint,
+)
+from tecan_common.native_acceleration import (
     source_content_fingerprint as _native_source_content_fingerprint,
 )
 from tecan_common.performance import (
@@ -33,11 +42,19 @@ from tecan_common.performance import (
     performance_marker,
     start_performance_marker,
 )
+from tecan_common.xml_compat import MAX_XML_BYTES, MAX_XML_DEPTH
 
 from .catalog import open_index
-from .paths import index_db_path_default, install_path_key
 from .inference import component_taxonomy, infer_category
-from .xcmp import load_xcmp, load_xsit, load_xwsp
+from .paths import index_db_path_default, install_path_key
+from .xcmp import (
+    XcmpArrangement,
+    XcmpComponent,
+    XcmpPipettable,
+    load_xcmp,
+    load_xsit,
+    load_xwsp,
+)
 
 DEFAULT_INSTALL_PATH = Path(r"C:\ProgramData\Tecan\VisionX\Database")
 _HASH_CHUNK = 1024 * 1024
@@ -53,7 +70,7 @@ def install_path_default() -> Path:
 
 
 def _index_all_connectors_enabled(
-    include_all_connectors: Optional[bool] = None,
+    include_all_connectors: bool | None = None,
 ) -> bool:
     """True when the full ``Connectors/*.xcon`` tree should be walked."""
     if include_all_connectors is not None:
@@ -66,10 +83,10 @@ def _index_all_connectors_enabled(
 
 
 def build_index(
-    install_path: Optional[Path | str] = None,
-    db_path: Optional[Path | str] = None,
+    install_path: Path | str | None = None,
+    db_path: Path | str | None = None,
     *,
-    include_all_connectors: Optional[bool] = None,
+    include_all_connectors: bool | None = None,
 ) -> dict[str, int]:
     """Walk the install, parse, infer, write rows. Returns row counts.
 
@@ -128,8 +145,11 @@ def build_index(
                 install, index_all_connectors
             )
 
-        def content_fingerprint(path: Path) -> str:
-            relative_path = _relative_install_path(path, install)
+        def content_fingerprint(
+            path: Path, relative_path: str | None = None
+        ) -> str:
+            if relative_path is None:
+                relative_path = _relative_install_path(path, install)
             if content_fingerprints is not None:
                 fingerprint = content_fingerprints.get(relative_path)
                 if fingerprint is not None:
@@ -146,24 +166,51 @@ def build_index(
 
         components_to_insert = []
         components_sources_to_insert = []
+        component_candidates: list[tuple[Path, str, str]] = []
 
         component_stage = start_performance_marker("catalog.component_parse_inference_and_upsert")
         for path in sorted(components_dir.glob("*.xcmp"), key=lambda p: p.as_posix()):
             rel = _relative_install_path(path, install)
             seen_paths.add(rel)
-            content_fp = content_fingerprint(path)
+            content_fp = content_fingerprint(path, rel)
             cached = existing_sources.get(rel)
             if (
                 cached
                 and cached["source_fingerprint"] == content_fp
                 and cached["entity_table"] == "components"
-            ):
-                if cached["entity_key"] in existing_components:
-                    continue
+            ) and cached["entity_key"] in existing_components:
+                continue
+            component_candidates.append((path, rel, content_fp))
 
+        native_component_metadata = None
+        if component_candidates:
+            with performance_marker("catalog.component_native_metadata"):
+                native_component_metadata = _native_catalog_component_index_metadata(
+                    [str(path) for path, _, _ in component_candidates],
+                    MAX_XML_BYTES,
+                    MAX_XML_DEPTH,
+                )
+        resolved_components_dir = (
+            Path(os.path.realpath(components_dir))
+            if native_component_metadata is not None
+            else components_dir
+        )
+
+        for candidate_index, (path, rel, content_fp) in enumerate(component_candidates):
             try:
-                comp = load_xcmp(path)
-            except Exception:
+                metadata = (
+                    native_component_metadata[candidate_index]
+                    if native_component_metadata is not None
+                    else None
+                )
+                comp = (
+                    _component_from_index_metadata(
+                        path, metadata, resolved_components_dir
+                    )
+                    if metadata is not None
+                    else load_xcmp(path)
+                )
+            except Exception:  # noqa: BLE001, S112  # malformed catalog input is skipped during indexing
                 continue
             category = infer_category(comp)
 
@@ -247,13 +294,12 @@ def build_index(
                     cached
                     and cached["source_fingerprint"] == content_fp
                     and cached["entity_table"] == "workspaces"
-                ):
-                    if cached["entity_key"] in indexed_ws_guids:
-                        continue
+                ) and cached["entity_key"] in indexed_ws_guids:
+                    continue
 
                 try:
                     ws = load_xwsp(path)
-                except Exception:
+                except Exception:  # noqa: BLE001, S112  # malformed catalog input is skipped during indexing
                     continue
                 workspaces_to_insert.append(
                     (install_key, ws.guid, ws.name, str(ws.file_path))
@@ -322,9 +368,8 @@ def build_index(
                     cached
                     and cached["source_fingerprint"] == content_fp
                     and cached["entity_table"] == "sites"
-                ):
-                    if cached["entity_key"] in existing_site_guids:
-                        continue
+                ) and cached["entity_key"] in existing_site_guids:
+                    continue
 
                 sites_to_insert.append((install_key, guid, str(path)))
                 sites_sources_to_insert.append(
@@ -406,13 +451,12 @@ def build_index(
                     cached
                     and cached["source_fingerprint"] == content_fp
                     and cached["entity_table"] == "liquid_classes"
-                ):
-                    if cached["entity_key"] in known_liquid_classes:
-                        continue
+                ) and cached["entity_key"] in known_liquid_classes:
+                    continue
 
                 try:
                     lc = load_xlqc(path)
-                except Exception:
+                except Exception:  # noqa: BLE001, S112  # malformed catalog input is skipped during indexing
                     continue
                 liquid_classes_to_insert.append(
                     (
@@ -462,7 +506,7 @@ def build_index(
                 str(install),
                 install_key,
                 stat_fingerprint,
-                datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                datetime.now(UTC).isoformat(timespec="seconds"),
             ),
         )
         conn.commit()
@@ -475,8 +519,8 @@ def build_index(
 def index_connector_paths(
     paths: list[Path | str],
     *,
-    install_path: Optional[Path | str] = None,
-    db_path: Optional[Path | str] = None,
+    install_path: Path | str | None = None,
+    db_path: Path | str | None = None,
 ) -> int:
     """Parse and upsert explicit ``.xcon`` paths into the connectors table.
 
@@ -497,7 +541,7 @@ def index_connector_paths(
                 continue
             try:
                 connector = load_xcon(path)
-            except Exception:
+            except Exception:  # noqa: BLE001, S112  # malformed catalog input is skipped during indexing
                 continue
             try:
                 rel = _relative_install_path(path, install)
@@ -558,15 +602,14 @@ def _index_connector_file(
         cached
         and cached["source_fingerprint"] == content_fp
         and cached["entity_table"] == "connectors"
-    ):
-        if conn.execute(
-            "SELECT 1 FROM connectors WHERE install_key = ? AND guid = ?",
-            (install_key, cached["entity_key"]),
-        ).fetchone():
-            return
+    ) and conn.execute(
+        "SELECT 1 FROM connectors WHERE install_key = ? AND guid = ?",
+        (install_key, cached["entity_key"]),
+    ).fetchone():
+        return
     try:
         connector = load_xcon(path)
-    except Exception:
+    except Exception:  # noqa: BLE001  # optional catalog input/query failure yields no index data
         return
     conn.execute(
         """INSERT OR REPLACE INTO connectors
@@ -608,7 +651,7 @@ def _index_site_referenced_connectors(
     for path in sorted(sites_dir.glob("*.xsit"), key=lambda item: item.as_posix()):
         try:
             site = load_xsit(path)
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # malformed catalog input is skipped during indexing
             continue
         connector_guids.update(site.connector_guids)
 
@@ -650,7 +693,79 @@ def _index_all_connectors(
         )
 
 
-def _component_grid(comp) -> tuple[Optional[int], Optional[int]]:
+def _component_from_index_metadata(
+    path: Path,
+    metadata: dict[str, Any],
+    resolved_components_dir: Path,
+) -> XcmpComponent:
+    """Build the minimal component view consumed by catalog indexing policies."""
+    first_axis_values: dict[str, str] = {}
+    for axis, value in metadata["dimension_axes"]:
+        first_axis_values.setdefault(axis, value)
+    try:
+        dim_mm = (
+            float(first_axis_values["X"]),
+            float(first_axis_values["Y"]),
+            float(first_axis_values["Z"]),
+        )
+    except (KeyError, ValueError):
+        dim_mm = None
+
+    arrangement = None
+    site_values = metadata["arrangement_site_counts"]
+    if site_values is not None:
+        sites_in_x = _metadata_integer(site_values[0]) or 0
+        sites_in_y = _metadata_integer(site_values[1]) or 0
+        sites_in_z = _metadata_integer(site_values[2]) or 0
+        if sites_in_x != 0 or sites_in_y != 0 or sites_in_z != 0:
+            arrangement = XcmpArrangement(
+                sites_in_x=sites_in_x,
+                sites_in_y=sites_in_y,
+                sites_in_z=sites_in_z,
+                site_spacing_mm=(0.0, 0.0, 0.0),
+                position_in_parent_mm=(0.0, 0.0, 0.0),
+            )
+
+    pipettable = None
+    well_values = metadata["pipettable_wells"]
+    if well_values is not None:
+        x_wells = _metadata_integer(well_values[0])
+        y_wells = _metadata_integer(well_values[1])
+        if x_wells and y_wells:
+            pipettable = XcmpPipettable(
+                x_wells=x_wells,
+                y_wells=y_wells,
+                x_spacing_mm=0.0,
+                y_spacing_mm=0.0,
+                first_well_mm=(0.0, 0.0, 0.0),
+            )
+
+    file_path = (
+        Path(os.path.realpath(path))
+        if path.is_symlink()
+        else resolved_components_dir / path.name
+    )
+    return XcmpComponent(
+        guid=metadata["guid"] or path.stem,
+        name=metadata["name"] or path.stem,
+        file_path=file_path,
+        dim_mm=dim_mm,
+        functional_group=metadata["functional_group"],
+        arrangement=arrangement,
+        pipettable=pipettable,
+    )
+
+
+def _metadata_integer(value: str | None) -> int | None:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
+def _component_grid(comp) -> tuple[int | None, int | None]:
     """Pick the most useful (rows, cols) grid for a component.
 
     For pipettable labware (plates, tip boxes), use the well grid.
@@ -664,6 +779,13 @@ def _component_grid(comp) -> tuple[Optional[int], Optional[int]]:
 
 
 def _relative_install_path(path: Path, install: Path) -> str:
+    path_text = path.as_posix()
+    install_text = install.as_posix()
+    if path_text == install_text:
+        return "."
+    prefix = "" if install_text == "." else f"{install_text.rstrip('/')}/"
+    if path_text.startswith(prefix):
+        return path_text[len(prefix) :]
     return path.relative_to(install).as_posix()
 
 
@@ -750,7 +872,7 @@ def _load_indexed_sources(conn, install_key: str) -> dict[str, dict[str, str]]:
             "FROM indexed_sources WHERE install_key = ?",
             (install_key,),
         ).fetchall()
-    except Exception:
+    except Exception:  # noqa: BLE001  # unavailable install metadata yields no cached index
         return {}
     return {
         str(row["relative_path"]): {
@@ -863,10 +985,10 @@ def _install_fingerprint(install: Path) -> str:
 
 
 def fingerprint_matches(
-    install_path: Optional[Path | str] = None,
-    db_path: Optional[Path | str] = None,
+    install_path: Path | str | None = None,
+    db_path: Path | str | None = None,
     *,
-    include_all_connectors: Optional[bool] = None,
+    include_all_connectors: bool | None = None,
 ) -> bool:
     """True iff the on-disk install fingerprint matches the indexed one."""
     from .catalog import install_info  # local import to avoid cycles

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
-from .. import xml_compat as ET
-from typing import Any, Mapping, MutableMapping, Protocol, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
+from typing import Any, Protocol
 
 from tecan_common import native_acceleration
+
+from .. import xml_compat as ET
 
 
 def format_remove_labware_trace(*, labware: str) -> str:
@@ -107,7 +109,12 @@ class _SteppedCommandLike(Protocol):
 
 def set_location_trace_for_stepped_command(command: _SteppedCommandLike) -> str | None:
     """Return FC-native SetLocation ``ToString()`` label for deck placement steps (api-v2-086)."""
-    from .commands import AddLabware, SetLocation, command_from_ir_step, command_from_xscr_object
+    from .commands import (
+        AddLabware,
+        SetLocation,
+        command_from_ir_step,
+        command_from_xscr_object,
+    )
 
     typed: SetLocation | AddLabware | None = None
     payload = str(getattr(command, "payload_xml", "") or "").strip()
@@ -220,7 +227,7 @@ def command_trace_for_stepped(command: Any) -> str:
                 to_string = getattr(typed, "to_string", None)
                 if callable(to_string):
                     return str(to_string())
-    except Exception:
+    except Exception:  # noqa: BLE001, S110  # optional diagnostic string conversion
         pass
 
     if "RemoveLabware" in command_type:
@@ -243,7 +250,7 @@ def enrich_stepped_log_entry(log_entry: dict[str, Any], command: Any) -> None:
         log_entry["ir_step_id"] = str(
             getattr(command, "ir_step_id", "") or f"step_{getattr(command, 'index', 0):03d}"
         )
-    trace, extra = stepped_command_trace(command)
+    _trace, extra = stepped_command_trace(command)
     if extra.get("labware_name"):
         log_entry.setdefault("labware_name", extra["labware_name"])
 

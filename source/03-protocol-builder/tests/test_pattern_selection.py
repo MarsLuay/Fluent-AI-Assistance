@@ -3,13 +3,12 @@ from __future__ import annotations
 import copy
 from unittest import mock
 
-from tecan_common import native_acceleration
-
 from fluent_pipeline import pattern_index
 from fluent_pipeline.pattern_index import (
     PATTERN_SELECTION_SCHEMA_VERSION,
     rank_pattern_windows,
 )
+from tecan_common import native_acceleration
 
 
 def _window(
@@ -153,7 +152,7 @@ def test_explicit_query_and_script_casefold_uses_native_with_unicode_fallback() 
     assert actual == expected
     assert actual["selected"][0]["pattern"]["id"] == 1
 
-    with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+    with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):  # noqa: SIM117 -- keep fallback mock scoped to this block
         with mock.patch.object(pattern_index, "_native_ascii_lower", return_value=None):
             forced_fallback = rank_pattern_windows(windows, **arguments)
     assert forced_fallback == expected
@@ -180,7 +179,7 @@ def test_selection_facets_use_native_casefold_with_unicode_fallback() -> None:
         native_call.assert_any_call("Straße")
     assert actual == expected
 
-    with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+    with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):  # noqa: SIM117 -- keep fallback mock scoped to this block
         with mock.patch.object(pattern_index, "_native_ascii_lower", return_value=None):
             forced_fallback = pattern_index._selection_facets(value)
     assert forced_fallback == expected
@@ -212,7 +211,7 @@ def test_pattern_scoring_uses_native_lower_with_unicode_fallback() -> None:
     assert actual == expected
     assert actual[2] == {"operation_family", "labware"}
 
-    with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+    with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):  # noqa: SIM117 -- keep fallback mock scoped to this block
         with mock.patch.object(pattern_index, "_native_ascii_lower", return_value=None):
             forced_fallback = pattern_index._pattern_score(window, facets, {})
     assert forced_fallback == expected
@@ -239,7 +238,7 @@ def test_token_matching_uses_native_lower_with_unicode_fallback() -> None:
         native_call.assert_any_call("MÜLLERPlate")
     assert actual == expected
 
-    with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+    with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):  # noqa: SIM117 -- keep fallback mock scoped to this block
         with mock.patch.object(pattern_index, "_native_ascii_lower", return_value=None):
             forced_fallback = [
                 pattern_index._token_match(value, text) for value, text, _ in cases
@@ -283,7 +282,7 @@ def test_target_incompatibility_uses_native_casefold_with_unicode_fallback() -> 
         native_call.assert_any_call("3.7")
     assert actual == expected
 
-    with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+    with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):  # noqa: SIM117 -- keep fallback mock scoped to this block
         with mock.patch.object(pattern_index, "_native_ascii_lower", return_value=None):
             forced_fallback = [
                 pattern_index._target_incompatibility(window, target)

@@ -1,5 +1,5 @@
-from collections import Counter
 import unittest
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -7,7 +7,6 @@ from unittest.mock import patch
 from tecan_common import native_acceleration
 from tecan_reader import script
 from tecan_reader.script import inspect_xscr, inspect_xscr_text
-
 
 SAMPLE_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <sd:VxData xmlns:sd="http://www.tecan.com/TSCC/VisionX/VX/DataStore/VxData" dataStoreVersion="3">
@@ -48,10 +47,10 @@ SAMPLE_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 
 
 class ScriptTests(unittest.TestCase):
-    def test_worktable_pin_location_filter_uses_native_ascii_with_fallback(self) -> None:
+    def test_worktable_pin_location_filter_native_ascii_and_unicode(self) -> None:
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native,
-            "ascii_case_insensitive_substring_match_values",
+            "xscr_dependencies",
         ):
             self.skipTest("optional Rust substring matcher is not built")
         source = (
@@ -59,27 +58,34 @@ class ScriptTests(unittest.TestCase):
             "<Location>pin shelf</Location><Location>pin shelf</Location></Root>"
         )
         root = script.parse_xml_text(source)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_case_insensitive_substring_match_values_required",
-                return_value=None,
-            ), patch.object(
-                native_acceleration, "ascii_casefold_trim_required", return_value=None
-            ):
-                expected = script._dependencies(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_case_insensitive_substring_match_values",
-                wraps=(
-                    native_acceleration._native.ascii_case_insensitive_substring_match_values
-                ),
-            ) as rust_call:
-                actual = script._dependencies(root)
-                rust_call.assert_called_once_with(
-                    ["Pin rack", "spindle", "pin shelf"], "pin"
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_case_insensitive_substring_match_values_required",
+            return_value=None,
+        ), patch.object(
+            native_acceleration, "ascii_casefold_trim_required", return_value=None
+        ):
+            expected = script._dependencies(root)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration._native,
+            "xscr_dependencies",
+            wraps=native_acceleration._native.xscr_dependencies,
+        ) as rust_dependencies:
+            self.assertEqual(script._dependencies(root), expected)
+            rust_dependencies.assert_called_once_with(
+                root, list(script.DEPENDENCY_FIELDS), script.ET.Element
+            )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ascii_case_insensitive_substring_match_values",
+            wraps=(
+                native_acceleration._native.ascii_case_insensitive_substring_match_values
+            ),
+        ) as rust_call:
+            actual = script._dependencies(root)
+            rust_call.assert_called_once_with(
+                ["Pin rack", "spindle", "pin shelf"], "pin"
+            )
         self.assertEqual(actual, expected)
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(script._dependencies(root), expected)
@@ -90,56 +96,37 @@ class ScriptTests(unittest.TestCase):
         unicode_root = script.parse_xml_text(
             "<Root><Location>Pin café</Location><Location>spindle</Location></Root>"
         )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_case_insensitive_substring_match_values_required",
-                return_value=None,
-            ), patch.object(
-                native_acceleration, "ascii_casefold_trim_required", return_value=None
-            ):
-                unicode_expected = script._dependencies(unicode_root)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_case_insensitive_substring_match_values_required",
+            return_value=None,
+        ), patch.object(
+            native_acceleration, "ascii_casefold_trim_required", return_value=None
+        ):
+            unicode_expected = script._dependencies(unicode_root)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            self.assertIsNone(
-                native_acceleration.ascii_case_insensitive_substring_match_values(
-                    ["Pin café"], "pin"
-                )
+            unicode_actual = native_acceleration.xscr_dependencies(
+                unicode_root, script.DEPENDENCY_FIELDS, script.ET.Element
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_case_insensitive_substring_match_values_required",
-                wraps=(
-                    native_acceleration.ascii_case_insensitive_substring_match_values_required
-                ),
-            ) as required_match, patch.object(
-                native_acceleration._native,
-                "ascii_casefold_trim",
-                wraps=native_acceleration._native.ascii_casefold_trim,
-            ) as rust_fold:
-                unicode_actual = script._dependencies(unicode_root)
-                required_match.assert_called_once_with(["Pin café", "spindle"], "pin")
-                rust_fold.assert_called_once_with("spindle")
-        self.assertEqual(unicode_actual, unicode_expected)
+            self.assertEqual(unicode_actual, unicode_expected)
+            self.assertEqual(script._dependencies(unicode_root), unicode_expected)
         self.assertEqual(
             unicode_actual["worktable_pin_locations"], ["Pin café", "spindle"],
         )
 
     def test_ascii_casefold_text_preserves_python_unicode_semantics(self) -> None:
         values = ("PIN", "AſB", " café ")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ascii_casefold_trim_required", return_value=None
-            ):
-                expected = [script._casefold_text(value) for value in values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_casefold_trim",
-                wraps=native_acceleration._native.ascii_casefold_trim,
-            ) as rust_fold:
-                actual = [script._casefold_text(value) for value in values]
-                rust_fold.assert_called_once_with("PIN")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ascii_casefold_trim_required", return_value=None
+        ):
+            expected = [script._casefold_text(value) for value in values]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ascii_casefold_trim",
+            wraps=native_acceleration._native.ascii_casefold_trim,
+        ) as rust_fold:
+            actual = [script._casefold_text(value) for value in values]
+            rust_fold.assert_called_once_with("PIN")
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["pin", "asb", " café "])
         with patch.object(native_acceleration, "_native", None):
@@ -152,17 +139,15 @@ class ScriptTests(unittest.TestCase):
             pass
 
         lower_values = ("MiXeD", "İ", " padded ", StringSubclass("LaBeL"))
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(native_acceleration, "ascii_lower_required", return_value=None):
-                expected_lower = [script._lower_text(value) for value in lower_values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_lower",
-                wraps=native_acceleration._native.ascii_lower,
-            ) as rust_lower:
-                actual_lower = [script._lower_text(value) for value in lower_values]
-                rust_lower.assert_called_once_with("MiXeD")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(native_acceleration, "ascii_lower_required", return_value=None):
+            expected_lower = [script._lower_text(value) for value in lower_values]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ascii_lower",
+            wraps=native_acceleration._native.ascii_lower,
+        ) as rust_lower:
+            actual_lower = [script._lower_text(value) for value in lower_values]
+            rust_lower.assert_called_once_with("MiXeD")
         self.assertEqual(actual_lower, expected_lower)
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(
@@ -176,19 +161,17 @@ class ScriptTests(unittest.TestCase):
             (StringSubclass("TRUE"), "true"),
             ("TRUE ", "true"),
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ascii_casefold_equals_required", return_value=None
-            ):
-                expected_equal = [script._casefold_equals(*pair) for pair in pairs]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_casefold_equals",
-                wraps=native_acceleration._native.ascii_casefold_equals,
-            ) as rust_equals:
-                actual_equal = [script._casefold_equals(*pair) for pair in pairs]
-                self.assertEqual(rust_equals.call_count, 2)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ascii_casefold_equals_required", return_value=None
+        ):
+            expected_equal = [script._casefold_equals(*pair) for pair in pairs]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ascii_casefold_equals",
+            wraps=native_acceleration._native.ascii_casefold_equals,
+        ) as rust_equals:
+            actual_equal = [script._casefold_equals(*pair) for pair in pairs]
+            self.assertEqual(rust_equals.call_count, 2)
         self.assertEqual(actual_equal, expected_equal)
         self.assertEqual(actual_equal, [True, True, False, True, False])
         with patch.object(native_acceleration, "_native", None):
@@ -209,16 +192,15 @@ class ScriptTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = script._interesting_fields(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_helpers,
-                "_native_xml_elements_by_name",
-                wraps=xml_helpers._native_xml_elements_by_name,
-            ) as native_call:
-                actual = script._interesting_fields(root)
-                native_call.assert_called_once_with(
-                    root, script.INTERESTING_FIELDS, script.ET.Element
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            xml_helpers,
+            "_native_xml_elements_by_name",
+            wraps=xml_helpers._native_xml_elements_by_name,
+        ) as native_call:
+            actual = script._interesting_fields(root)
+            native_call.assert_called_once_with(
+                root, script.INTERESTING_FIELDS, script.ET.Element
+            )
 
         self.assertEqual(actual, expected)
         self.assertEqual(actual, {"Name": "Alpha | Beta", "LineNumber": "7"})
@@ -237,28 +219,25 @@ class ScriptTests(unittest.TestCase):
             '<Nested><Object Type="B.Command"><Name>third</Name></Object></Nested>'
             '<Object><Name>missing type</Name></Object></Root>'
         )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "xscr_command_records", return_value=None
-            ):
-                expected = script._commands(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration, "xscr_command_records", return_value=None
-            ):
-                with patch.object(
-                    xml_helpers,
-                    "_native_xml_elements_by_name",
-                    wraps=xml_helpers._native_xml_elements_by_name,
-                ) as native_call:
-                    actual = script._commands(root)
-                    object_scans = [
-                        call
-                        for call in native_call.call_args_list
-                        if call.args[1] == {"Object"}
-                    ]
-                    self.assertEqual(len(object_scans), 1)
-                    self.assertIs(object_scans[0].args[0], root)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "xscr_command_records", return_value=None
+        ):
+            expected = script._commands(root)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration, "xscr_command_records", return_value=None
+        ), patch.object(
+            xml_helpers,
+            "_native_xml_elements_by_name",
+            wraps=xml_helpers._native_xml_elements_by_name,
+        ) as native_call:
+            actual = script._commands(root)
+            object_scans = [
+                call
+                for call in native_call.call_args_list
+                if call.args[1] == {"Object"}
+            ]
+            self.assertEqual(len(object_scans), 1)
+            self.assertIs(object_scans[0].args[0], root)
 
         self.assertEqual(actual, expected)
         self.assertEqual(
@@ -267,6 +246,68 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(
             actual[0]["fields"], {"Name": "first | second", "LineNumber": "1"}
         )
+
+    def test_command_classifications_are_batched_and_match_fallback(self) -> None:
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "command_classifications"
+        ):
+            self.skipTest("optional Rust command classifier is not built")
+        root = script.parse_xml_text(
+            '<Root>'
+            '<Object Type="LihaWashScriptCommand" />'
+            '<Object Type="Synthetic.TouchToolsWidget" />'
+            '<Object Type="Synthetic.Mca384Action" />'
+            '<Object Type="Synthetic.Mca96Action" />'
+            '<Object Type="Synthetic.WorklistCommand" />'
+            '<Object Type="Synthetic.VariableCommand" />'
+            '<Object Type="Synthetic.ConditionalGroup" />'
+            '<Object Type="Synthetic.DelayCommand" />'
+            '<Object Type="Synthetic.SubroutineCall" />'
+            '<Object Type="Synthetic.ExecuteApplication" />'
+            '<Object Type="Synthetic.SmartCommands" />'
+            '<Object Type="System.Value" />'
+            '<Object Type="Synthetic.UnknownCommand" />'
+            '<Object Type="LihaWashScriptCommand" />'
+            "</Root>"
+        )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+            expected = script._commands(root)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "command_classifications",
+            wraps=native_acceleration.command_classifications,
+        ) as native_call:
+            actual = script._commands(root)
+            native_call.assert_called_once()
+        self.assertEqual(actual, expected)
+        self.assertEqual(
+            [command["family"] for command in actual],
+            [
+                "LiHa/FCA",
+                "TouchTools/RUP",
+                "MCA384",
+                "MCA96",
+                "Worklist",
+                "Variables",
+                "Control flow",
+                "User/script flow",
+                "Subroutine",
+                "External application",
+                "Smart command",
+                "Internal value",
+                "Other",
+                "LiHa/FCA",
+            ],
+        )
+
+    def test_inspection_uses_native_xscr_report(self) -> None:
+        with patch.object(
+            native_acceleration,
+            "xscr_report",
+            wraps=native_acceleration.xscr_report,
+        ) as report_builder:
+            inspect_xscr_text(SAMPLE_XSCR, source_name="Scripts/example.xscr")
+        report_builder.assert_called_once()
 
     def test_inspect_xscr_reads_from_path(self) -> None:
         with TemporaryDirectory() as tmpdir:
@@ -286,19 +327,17 @@ class ScriptTests(unittest.TestCase):
         ):
             self.skipTest("optional Rust string sorter is not built")
         groups = (["zeta", "alpha", "zeta"], ["Alpha", "beta", "alpha"])
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "sorted_unique_strings_required", return_value=None
-            ):
-                expected_values = script._sorted_unique_strings(*groups)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "sorted_unique_strings",
-                wraps=native_acceleration._native.sorted_unique_strings,
-            ) as rust_call:
-                actual_values = script._sorted_unique_strings(*groups)
-                rust_call.assert_called_once_with([list(group) for group in groups])
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "sorted_unique_strings_required", return_value=None
+        ):
+            expected_values = script._sorted_unique_strings(*groups)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "sorted_unique_strings",
+            wraps=native_acceleration._native.sorted_unique_strings,
+        ) as rust_call:
+            actual_values = script._sorted_unique_strings(*groups)
+            rust_call.assert_called_once_with([list(group) for group in groups])
         self.assertEqual(actual_values, expected_values)
         self.assertEqual(actual_values, ["Alpha", "alpha", "beta", "zeta"])
 
@@ -320,16 +359,15 @@ class ScriptTests(unittest.TestCase):
             self.assertIsNone(
                 native_acceleration.sorted_unique_strings(([chr(0xD800)],))
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "sorted_unique_strings",
-                wraps=native_acceleration._native.sorted_unique_strings,
-            ) as rust_call:
-                required_unicode = script._sorted_unique_strings(*unicode_groups)
-                rust_call.assert_called_once_with(
-                    [list(group) for group in unicode_groups]
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "sorted_unique_strings",
+            wraps=native_acceleration._native.sorted_unique_strings,
+        ) as rust_call:
+            required_unicode = script._sorted_unique_strings(*unicode_groups)
+            rust_call.assert_called_once_with(
+                [list(group) for group in unicode_groups]
+            )
         self.assertEqual(required_unicode, expected_unicode)
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(script._sorted_unique_strings(*groups), expected_values)
@@ -338,19 +376,17 @@ class ScriptTests(unittest.TestCase):
             script._sorted_unique_strings(surrogate_group), sorted(set(surrogate_group))
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "sorted_unique_strings_required", return_value=None
-            ):
-                expected_report = inspect_xscr_text(SAMPLE_XSCR, source_name="deps.xscr")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "sorted_unique_strings",
-                wraps=native_acceleration._native.sorted_unique_strings,
-            ) as rust_call:
-                actual_report = inspect_xscr_text(SAMPLE_XSCR, source_name="deps.xscr")
-                self.assertGreater(rust_call.call_count, 0)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "sorted_unique_strings_required", return_value=None
+        ):
+            expected_report = inspect_xscr_text(SAMPLE_XSCR, source_name="deps.xscr")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "sorted_unique_strings",
+            wraps=native_acceleration._native.sorted_unique_strings,
+        ) as rust_call:
+            actual_report = inspect_xscr_text(SAMPLE_XSCR, source_name="deps.xscr")
+            self.assertGreater(rust_call.call_count, 0)
         self.assertEqual(actual_report, expected_report)
 
     def test_variable_declaration_dedup_uses_rust_for_unicode_with_surrogate_fallback(self) -> None:
@@ -373,30 +409,28 @@ class ScriptTests(unittest.TestCase):
             "</Root>"
         )
         root = script.parse_xml_text(source)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "unique_ascii_tuple_indices_required",
-                return_value=None,
-            ):
-                expected = script._variable_declarations(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "unique_ascii_tuple_indices",
-                wraps=native_acceleration._native.unique_ascii_tuple_indices,
-            ) as rust_call:
-                actual = script._variable_declarations(root)
-                rust_call.assert_called_once()
-                self.assertEqual(
-                    rust_call.call_args.args[0],
-                    [
-                        ("Sample", "Script", "String"),
-                        ("Sample", "Script", "String"),
-                        ("Sample", "Script", "Number"),
-                        ("Sample", "Project", "String"),
-                    ],
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "unique_ascii_tuple_indices_required",
+            return_value=None,
+        ):
+            expected = script._variable_declarations(root)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "unique_ascii_tuple_indices",
+            wraps=native_acceleration._native.unique_ascii_tuple_indices,
+        ) as rust_call:
+            actual = script._variable_declarations(root)
+            rust_call.assert_called_once()
+            self.assertEqual(
+                rust_call.call_args.args[0],
+                [
+                    ("Sample", "Script", "String"),
+                    ("Sample", "Script", "String"),
+                    ("Sample", "Script", "Number"),
+                    ("Sample", "Project", "String"),
+                ],
+            )
         self.assertEqual(actual, expected)
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(script._variable_declarations(root), expected)
@@ -440,20 +474,19 @@ class ScriptTests(unittest.TestCase):
                     [(chr(0xD800), "Script", "String")]
                 )
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "unique_ascii_tuple_indices",
-                wraps=native_acceleration._native.unique_ascii_tuple_indices,
-            ) as rust_call:
-                unicode_actual = script._variable_declarations(unicode_root)
-                rust_call.assert_called_once_with(
-                    [
-                        ("é", "Script", "String"),
-                        ("é", "Script", "String"),
-                        ("e\u0301", "Script", "String"),
-                    ]
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "unique_ascii_tuple_indices",
+            wraps=native_acceleration._native.unique_ascii_tuple_indices,
+        ) as rust_call:
+            unicode_actual = script._variable_declarations(unicode_root)
+            rust_call.assert_called_once_with(
+                [
+                    ("é", "Script", "String"),
+                    ("é", "Script", "String"),
+                    ("e\u0301", "Script", "String"),
+                ]
+            )
         self.assertEqual(
             unicode_actual,
             [
@@ -482,19 +515,17 @@ class ScriptTests(unittest.TestCase):
             script.ET.SubElement(element, "Name").text = value
             script.ET.SubElement(element, "TypeName").text = "String"
             script.ET.SubElement(element, "Scope").text = "Script"
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "unique_ascii_tuple_indices_required", return_value=None
-            ):
-                expected_surrogate = script._variable_declarations(surrogate_root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "unique_ascii_tuple_indices",
-                wraps=native_acceleration._native.unique_ascii_tuple_indices,
-            ) as rust_call:
-                actual_surrogate = script._variable_declarations(surrogate_root)
-                rust_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "unique_ascii_tuple_indices_required", return_value=None
+        ):
+            expected_surrogate = script._variable_declarations(surrogate_root)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "unique_ascii_tuple_indices",
+            wraps=native_acceleration._native.unique_ascii_tuple_indices,
+        ) as rust_call:
+            actual_surrogate = script._variable_declarations(surrogate_root)
+            rust_call.assert_called_once()
         self.assertEqual(actual_surrogate, expected_surrogate)
         self.assertEqual(len(actual_surrogate), 1)
 
@@ -512,24 +543,22 @@ class ScriptTests(unittest.TestCase):
             "<ReadOnly>false</ReadOnly></anyType></Root>"
         )
         root = script.parse_xml_text(source)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ascii_casefold_equals_required", return_value=None
-            ):
-                expected = script._startup_variables(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "xml_container_child_texts",
-                wraps=native_acceleration.xml_container_child_texts,
-            ) as native_call, patch.object(
-                native_acceleration._native,
-                "ascii_casefold_equals",
-                wraps=native_acceleration._native.ascii_casefold_equals,
-            ) as rust_bool_call:
-                actual = script._startup_variables(root)
-                native_call.assert_called_once()
-                self.assertEqual(rust_bool_call.call_count, 2)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ascii_casefold_equals_required", return_value=None
+        ):
+            expected = script._startup_variables(root)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "xml_container_child_texts",
+            wraps=native_acceleration.xml_container_child_texts,
+        ) as native_call, patch.object(
+            native_acceleration._native,
+            "ascii_casefold_equals",
+            wraps=native_acceleration._native.ascii_casefold_equals,
+        ) as rust_bool_call:
+            actual = script._startup_variables(root)
+            native_call.assert_called_once()
+            self.assertEqual(rust_bool_call.call_count, 2)
         self.assertEqual(actual, expected)
         self.assertEqual(actual[0]["default_values"], ["first", "second", "first"])
         self.assertTrue(actual[0]["query_on_startup"])
@@ -590,7 +619,7 @@ class ScriptTests(unittest.TestCase):
 
     def test_warning_substring_scans_use_rust_with_unicode_fallback(self) -> None:
         if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "ascii_case_insensitive_substring_match_groups"
+            native_acceleration._native, "xscr_warning_flags"
         ):
             self.skipTest("optional Rust ASCII substring matcher is not built")
         commands = [
@@ -604,33 +633,21 @@ class ScriptTests(unittest.TestCase):
                 "fields": {"Location": "PIN-2"},
             },
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_case_insensitive_substring_match_groups_required",
-                return_value=None,
-            ):
-                expected = script._warnings(commands)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_case_insensitive_substring_match_groups",
-                wraps=(
-                    native_acceleration._native.ascii_case_insensitive_substring_match_groups
-                ),
-            ) as rust_matcher:
-                actual = script._warnings(commands)
-                self.assertEqual(rust_matcher.call_count, 2)
-                rust_matcher.assert_any_call(
-                    [command["raw_type"] for command in commands],
-                    [
-                        ["subroutine"],
-                        ["executevbscript", "executeapplication"],
-                        ["worklist"],
-                        ["touchtools", ".rup."],
-                    ],
-                )
-                rust_matcher.assert_any_call(["PIN-2"], [["pin"]])
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_case_insensitive_substring_match_groups_required",
+            return_value=None,
+        ):
+            expected = script._warnings(commands)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration._native,
+            "xscr_warning_flags",
+            wraps=native_acceleration._native.xscr_warning_flags,
+        ) as rust_flags:
+            actual = script._warnings(commands)
+            rust_flags.assert_called_once_with(
+                [command["raw_type"] for command in commands], ["PIN-2"]
+            )
         self.assertEqual(actual, expected)
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(script._warnings(commands), expected)
@@ -654,11 +671,10 @@ class ScriptTests(unittest.TestCase):
                 "fields": {},
             },
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ascii_lower_required", return_value=None
-            ):
-                unicode_expected = script._warnings(unicode_commands)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ascii_lower_required", return_value=None
+        ):
+            unicode_expected = script._warnings(unicode_commands)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             raw_types = [command["raw_type"] for command in unicode_commands]
             self.assertIsNone(
@@ -666,14 +682,20 @@ class ScriptTests(unittest.TestCase):
                     raw_types, [("subroutine",), ("executeapplication",)]
                 )
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_lower",
-                wraps=native_acceleration._native.ascii_lower,
-            ) as rust_lower:
-                self.assertEqual(script._warnings(unicode_commands), unicode_expected)
-                rust_lower.assert_called_once_with("Vendor.ExecuteApplication")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration._native,
+            "xscr_warning_flags",
+            wraps=native_acceleration._native.xscr_warning_flags,
+        ) as rust_flags, patch.object(
+            native_acceleration._native,
+            "ascii_lower",
+            wraps=native_acceleration._native.ascii_lower,
+        ) as rust_lower:
+            self.assertEqual(script._warnings(unicode_commands), unicode_expected)
+            rust_flags.assert_called_once_with(
+                [command["raw_type"] for command in unicode_commands], []
+            )
+            rust_lower.assert_called_once_with("Vendor.ExecuteApplication")
 
         unicode_field_commands = [
             {
@@ -682,31 +704,21 @@ class ScriptTests(unittest.TestCase):
                 "fields": {"Location": "İPIN-controlled"},
             }
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ascii_lower_required", return_value=None
-            ):
-                unicode_field_expected = script._warnings(unicode_field_commands)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ascii_case_insensitive_substring_match_groups",
-                wraps=(
-                    native_acceleration._native.ascii_case_insensitive_substring_match_groups
-                ),
-            ) as rust_matcher:
-                self.assertEqual(
-                    script._warnings(unicode_field_commands), unicode_field_expected
-                )
-                rust_matcher.assert_called_once_with(
-                    ["FcaPipette"],
-                    [
-                        ["subroutine"],
-                        ["executevbscript", "executeapplication"],
-                        ["worklist"],
-                        ["touchtools", ".rup."],
-                    ],
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ascii_lower_required", return_value=None
+        ):
+            unicode_field_expected = script._warnings(unicode_field_commands)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration._native,
+            "xscr_warning_flags",
+            wraps=native_acceleration._native.xscr_warning_flags,
+        ) as rust_flags:
+            self.assertEqual(
+                script._warnings(unicode_field_commands), unicode_field_expected
+            )
+            rust_flags.assert_called_once_with(
+                ["FcaPipette"], ["İPIN-controlled"]
+            )
         self.assertIn(
             "Contains pin-controlled or pin-located hardware references.",
             unicode_field_expected,
@@ -718,19 +730,17 @@ class ScriptTests(unittest.TestCase):
         ):
             self.skipTest("optional Rust ordered counter is not built")
         values = ["Zeta", "Alpha", "Zeta", "Beta", "Alpha", "Gamma"]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ordered_string_counts_required", return_value=None
-            ):
-                expected_counts = script._ordered_counts(values)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ordered_string_counts",
-                wraps=native_acceleration._native.ordered_string_counts,
-            ) as rust_call:
-                actual_counts = script._ordered_counts(values)
-                rust_call.assert_called_once_with(values)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ordered_string_counts_required", return_value=None
+        ):
+            expected_counts = script._ordered_counts(values)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ordered_string_counts",
+            wraps=native_acceleration._native.ordered_string_counts,
+        ) as rust_call:
+            actual_counts = script._ordered_counts(values)
+            rust_call.assert_called_once_with(values)
         self.assertEqual(list(actual_counts.items()), list(expected_counts.items()))
         self.assertEqual(
             list(actual_counts.items()),
@@ -738,11 +748,10 @@ class ScriptTests(unittest.TestCase):
         )
 
         unicode_values = ["É", "A", "É", "A", "Ω"]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ordered_string_counts_required", return_value=None
-            ):
-                expected_unicode_counts = script._ordered_counts(unicode_values)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ordered_string_counts_required", return_value=None
+        ):
+            expected_unicode_counts = script._ordered_counts(unicode_values)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             native_unicode_counts = native_acceleration.ordered_string_counts(
                 unicode_values
@@ -752,59 +761,54 @@ class ScriptTests(unittest.TestCase):
                 list(native_unicode_counts.items()),
                 list(expected_unicode_counts.items()),
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ordered_string_counts",
-                wraps=native_acceleration._native.ordered_string_counts,
-            ) as rust_call:
-                required_unicode_counts = script._ordered_counts(unicode_values)
-                rust_call.assert_called_once_with(unicode_values)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ordered_string_counts",
+            wraps=native_acceleration._native.ordered_string_counts,
+        ) as rust_call:
+            required_unicode_counts = script._ordered_counts(unicode_values)
+            rust_call.assert_called_once_with(unicode_values)
         self.assertEqual(required_unicode_counts, expected_unicode_counts)
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(script._ordered_counts(values), expected_counts)
 
         surrogate_values = ["\ud800", "a", "a"]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ordered_string_counts",
-                wraps=native_acceleration._native.ordered_string_counts,
-            ) as rust_call:
-                surrogate_counts = script._ordered_counts(surrogate_values)
-                rust_call.assert_called_once_with(surrogate_values)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ordered_string_counts",
+            wraps=native_acceleration._native.ordered_string_counts,
+        ) as rust_call:
+            surrogate_counts = script._ordered_counts(surrogate_values)
+            rust_call.assert_called_once_with(surrogate_values)
         self.assertEqual(surrogate_counts, dict(Counter(surrogate_values).most_common()))
 
         unsupported_values = ["a", 1, "a"]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ordered_string_counts",
-                wraps=native_acceleration._native.ordered_string_counts,
-            ) as rust_call:
-                unsupported_counts = script._ordered_counts(unsupported_values)
-                rust_call.assert_not_called()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ordered_string_counts",
+            wraps=native_acceleration._native.ordered_string_counts,
+        ) as rust_call:
+            unsupported_counts = script._ordered_counts(unsupported_values)
+            rust_call.assert_not_called()
         self.assertEqual(
             unsupported_counts, dict(Counter(unsupported_values).most_common())
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ordered_string_counts_required", return_value=None
-            ):
-                expected_report = inspect_xscr_text(
-                    SAMPLE_XSCR, source_name="test.xscr"
-                )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "ordered_string_counts",
-                wraps=native_acceleration._native.ordered_string_counts,
-            ) as rust_call:
-                actual_report = inspect_xscr_text(
-                    SAMPLE_XSCR, source_name="test.xscr"
-                )
-                self.assertEqual(rust_call.call_count, 2)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ordered_string_counts_required", return_value=None
+        ):
+            expected_report = inspect_xscr_text(
+                SAMPLE_XSCR, source_name="test.xscr"
+            )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "ordered_string_counts",
+            wraps=native_acceleration._native.ordered_string_counts,
+        ) as rust_call:
+            actual_report = inspect_xscr_text(
+                SAMPLE_XSCR, source_name="test.xscr"
+            )
+            self.assertEqual(rust_call.call_count, 2)
         self.assertEqual(actual_report, expected_report)
 
     def test_inspect_xscr_uses_explicit_source_name(self) -> None:

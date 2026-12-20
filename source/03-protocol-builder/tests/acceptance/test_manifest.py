@@ -1,9 +1,7 @@
 import json
 import re
-from pathlib import Path
 
 from .runner import CHECK_NAMES, PROTOCOL_ROOT, validate_manifest_paths
-
 
 MANIFEST_PATH = PROTOCOL_ROOT / "corpus" / "local_corpus_manifest.json"
 FIXTURE_ROOT = PROTOCOL_ROOT / "tests" / "fixtures" / "acceptance"

@@ -8,18 +8,18 @@ Tests realism beyond clean authored protocols:
 """
 
 from __future__ import annotations
-from fluentcoder.simulator.options import SimulationOptions
-
 
 from pathlib import Path
 
 import pytest
+from fluentcoder.simulator.options import SimulationOptions
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.catalog.catalog import index_exists  # noqa: E402
-from fluentcoder.decompiler import emit_python, parse_xscr  # noqa: E402
-from tests._module_loader import load_module  # noqa: E402
+from fluentcoder.catalog.catalog import index_exists
+from fluentcoder.decompiler import emit_python, parse_xscr
+
+from tests._module_loader import load_module
 
 
 def _emit_python_checked(tmp_path: Path, name: str, proto) -> Path:
@@ -468,7 +468,12 @@ def test_nested_script_group_verification_steps_decode(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    from fluentcoder.ir.schema import CommentStep, DelayStep, GenericStep, UserPromptStep
+    from fluentcoder.ir.schema import (
+        CommentStep,
+        DelayStep,
+        GenericStep,
+        UserPromptStep,
+    )
 
     proto = parse_xscr(src)
     assert len(proto.groups) == 1

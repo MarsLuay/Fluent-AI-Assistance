@@ -5,13 +5,12 @@ from __future__ import annotations
 import json
 import shutil
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from .config import READY_TO_IMPORT_DIR, TEMP_FILES_DIRNAME
 from .runner import ensure_parent
-
 
 LIFECYCLE_SCHEMA_VERSION = "tecan.bundle_lifecycle.v1"
 DEFAULT_PROBE_ROOT = READY_TO_IMPORT_DIR / "unscoped" / TEMP_FILES_DIRNAME / "build" / "fluent_import_probe"
@@ -170,7 +169,7 @@ def archive_recommended_bundles(
     archive_root: Path,
 ) -> list[dict[str, str]]:
     moved: list[dict[str, str]] = []
-    batch = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    batch = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     for record in records:
         if record.recommendation != "archive":
             continue
@@ -331,7 +330,7 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 
 def _mtime_iso(path: Path) -> str:
-    return datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")
+    return datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(timespec="seconds")
 
 
 def _created_sort_key(record: BundleRecord) -> str:
@@ -356,6 +355,6 @@ def _mark_archived(path: Path) -> None:
     lifecycle = metadata.setdefault("lifecycle", {})
     if isinstance(lifecycle, dict):
         lifecycle["bundle_role"] = "archive"
-        lifecycle["archived_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        lifecycle["archived_at"] = datetime.now(UTC).isoformat(timespec="seconds")
     metadata["bundle_role"] = "archive"
     metadata_path.write_text(json.dumps(metadata, indent=2, sort_keys=True), encoding="utf-8")

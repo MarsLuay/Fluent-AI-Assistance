@@ -1,8 +1,9 @@
 import sqlite3
-import pytest
 
-from tecan_reader.project_index import _count as pi_count
+import pytest
 from tecan_reader.pattern_library import _count as pl_count
+from tecan_reader.project_index import _count as pi_count
+
 
 @pytest.fixture
 def db_conn():

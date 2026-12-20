@@ -12,11 +12,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from .labware_catalog_export import build_labware_catalog_from_geometry
-
 
 PHYSICAL_READINESS_SCHEMA_VERSION = "tecan.physical_readiness.v1"
 PHYSICAL_VERIFICATION_FILENAME = "physical_verification.json"
@@ -138,9 +138,11 @@ def build_interaction_profiles(
     for ordinal, step in enumerate(_steps(ir), start=1):
         operation = str(step.get("operation") or "").casefold()
         params = step.get("parameters") if isinstance(step.get("parameters"), Mapping) else {}
-        if operation not in _TIP_OPERATIONS | _TIP_RETURN_OPERATIONS | _LIQUID_OPERATIONS | {"move_plate"}:
-            if not _mentions_scan(step, params):
-                continue
+        if (
+            operation not in _TIP_OPERATIONS | _TIP_RETURN_OPERATIONS | _LIQUID_OPERATIONS | {"move_plate"}
+            and not _mentions_scan(step, params)
+        ):
+            continue
         label = str(
             step.get("target_labware")
             or params.get("labware")
@@ -467,7 +469,7 @@ def _site_from_item(entry: Mapping[str, Any] | None, item: Mapping[str, Any] | N
     for template in templates:
         if not isinstance(template, Mapping):
             continue
-        if str(template.get("index")) in {str(position), str(_as_int(position) - 1 if _as_int(position) is not None else "")}:  # noqa: SIM114
+        if str(template.get("index")) in {str(position), str(_as_int(position) - 1 if _as_int(position) is not None else "")}:
             selected = template
             break
     return _fingerprint_material(
@@ -538,7 +540,7 @@ def _capability_profile(steps: Sequence[Mapping[str, Any]], manifest: Mapping[st
 
 
 def _checks_for_interaction(interaction: Mapping[str, Any]) -> list[dict[str, Any]]:
-    kind = str(interaction.get("kind") or "")
+    str(interaction.get("kind") or "")
     prefix = str(interaction.get("id") or "interaction")
     effects = set(interaction.get("unmodeled_effects") or [])
     prompts = {
@@ -650,7 +652,7 @@ def _summary(status: str, profile: Mapping[str, Any], interactions: Sequence[Map
         return "All physical checks are verified on the current protocol and hardware fingerprint."
     if status == CHECK_FAILED:
         return "A physical verification check failed; do not run until the target setup is reviewed."
-    unknown = sum(1 for item in profile.get("evidence") or [] if item.get("status") == "unknown")
+    sum(1 for item in profile.get("evidence") or [] if item.get("status") == "unknown")
     return f"{len(interactions)} physical interaction(s) require explicit hardware verification; offline simulation does not certify mechanical behavior."
 
 

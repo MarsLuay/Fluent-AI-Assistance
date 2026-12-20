@@ -151,10 +151,10 @@ fn tool_payload(result: &Value) -> Result<Value, String> {
     let mut chunks = Vec::new();
     if let Some(content) = result.get("content").and_then(Value::as_array) {
         for item in content {
-            if let Some(text) = item.get("text").and_then(Value::as_str) {
-                if !text.is_empty() {
-                    chunks.push(text);
-                }
+            if let Some(text) = item.get("text").and_then(Value::as_str)
+                && !text.is_empty()
+            {
+                chunks.push(text);
             }
         }
     }

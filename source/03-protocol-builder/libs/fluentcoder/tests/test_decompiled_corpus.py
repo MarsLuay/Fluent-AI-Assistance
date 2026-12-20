@@ -1,23 +1,18 @@
 from __future__ import annotations
 
-from collections import Counter
 import os
+from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-
 from tecan_common import native_acceleration
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.catalog.catalog import index_exists  # noqa: E402
-from fluentcoder.catalog.indexer import build_index, install_path_default  # noqa: E402
-from fluentcoder.decompiler.corpus import (  # noqa: E402
-    CorpusReportData,
-    render_corpus_report_markdown,
-)
-from fluentcoder.decompiler import (  # noqa: E402
+from fluentcoder.catalog.catalog import index_exists
+from fluentcoder.catalog.indexer import build_index, install_path_default
+from fluentcoder.decompiler import (
     aggregate_unsupported_command_ids,
     count_generic_step_types,
     default_ready_to_import_root,
@@ -27,7 +22,10 @@ from fluentcoder.decompiler import (  # noqa: E402
     suggest_parser_priorities,
     summarize_corpus_results,
 )
-
+from fluentcoder.decompiler.corpus import (
+    CorpusReportData,
+    render_corpus_report_markdown,
+)
 
 CORPUS_DIR = REPO_ROOT / "tests" / "fixtures" / "decompiled_corpus"
 _PRODUCTION_XSCR_ENV = os.environ.get("FLUENTCODER_PRODUCTION_XSCR")
@@ -52,8 +50,7 @@ def test_corpus_report_counter_order_uses_rust_for_unicode() -> None:
     )
     with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
         expected = render_corpus_report_markdown(data)
-    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(
+    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
             native_acceleration,
             "most_common_string_counts",
             wraps=native_acceleration.most_common_string_counts,

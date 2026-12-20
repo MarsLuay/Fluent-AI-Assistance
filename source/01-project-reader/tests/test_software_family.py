@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import zipfile
+from pathlib import Path
 
 from tecan_reader.project_model import CanonicalProjectModel
 from tecan_reader.zeia_adapters import ingest_zeia, probe_zeia

@@ -8,13 +8,13 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.decompiler import emit_python, parse_xscr
 from fluentcoder.catalog.catalog import index_exists
+from fluentcoder.decompiler import emit_python, parse_xscr
 from fluentcoder.ir.schema import ApplicationDriverMacroStep, GenericStep, StepType
 from fluentcoder.simulator import EffectKind, Simulator
 from fluentcoder.worktable import Worktable
-from tests._module_loader import load_module
 
+from tests._module_loader import load_module
 
 EXECUTE_VECTOR_SETTINGS = (
     "&amp;lt;ExecuteSingleVectorCommandParameters "
@@ -154,7 +154,6 @@ def test_compile_roundtrip_preserves_macro(tmp_path: Path) -> None:
 
 def test_renderer_roundtrip_preserves_execution_settings() -> None:
     from fluentcoder import xml_compat as ET
-
     from fluentcoder.compiler.renderer import Renderer
     from fluentcoder.decompiler.xscr_parser import _parse_application_driver_macro
 
@@ -177,9 +176,9 @@ def test_renderer_roundtrip_preserves_execution_settings() -> None:
 
 
 def test_renderer_reparses_transfer_macro_parameters_after_roundtrip() -> None:
+    from fluentcoder import xml_compat as ET
     from fluentcoder.compiler.renderer import Renderer
     from fluentcoder.decompiler.xscr_parser import _parse_application_driver_macro
-    from fluentcoder import xml_compat as ET
 
     source_object = ET.fromstring(TRANSFER_OBJECT.strip().replace("        ", "", 1))
     step = _parse_application_driver_macro(source_object)
@@ -228,10 +227,10 @@ def test_output_dir_variable_token_survives_parse_codegen_and_render(tmp_path: P
 
 
 def test_renderer_raw_xml_passthrough() -> None:
-    from fluentcoder.compiler.renderer import Renderer
-    from fluentcoder.ir.schema import Group, Protocol
     from fluentcoder import xml_compat as ET
+    from fluentcoder.compiler.renderer import Renderer
     from fluentcoder.decompiler.xscr_parser import _parse_application_driver_macro
+    from fluentcoder.ir.schema import Group, Protocol
 
     obj = ET.fromstring(EXECUTE_VECTOR_OBJECT.strip().replace("        ", "", 1))
     step = _parse_application_driver_macro(obj)

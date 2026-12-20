@@ -1,11 +1,9 @@
-import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.external_file_dependencies as external_file_dependencies_module
-from tecan_common import native_acceleration
 from fluent_pipeline.external_file_dependencies import (
     audit_external_file_dependencies,
     default_external_file_search_roots,
@@ -13,6 +11,7 @@ from fluent_pipeline.external_file_dependencies import (
     stage_found_external_files,
     write_external_file_install_bat,
 )
+from tecan_common import native_acceleration
 
 
 class ExternalFileDependencyTests(unittest.TestCase):
@@ -200,9 +199,14 @@ class ExternalFileDependencyTests(unittest.TestCase):
             docs.mkdir()
 
             # Mock Path.home() to return our temporary home
-            with patch("fluent_pipeline.external_file_dependencies.Path.home", return_value=tmp_home):
-                with patch.dict("os.environ", {}, clear=False):
-                    roots = default_external_file_search_roots()
+            with (
+                patch(
+                    "fluent_pipeline.external_file_dependencies.Path.home",
+                    return_value=tmp_home,
+                ),
+                patch.dict("os.environ", {}, clear=False),
+            ):
+                roots = default_external_file_search_roots()
 
             self.assertTrue(any(path.name == "Documents" for path in roots))
 

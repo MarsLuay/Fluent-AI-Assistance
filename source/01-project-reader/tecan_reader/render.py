@@ -7,20 +7,48 @@ from typing import Any
 
 from tecan_common.native_acceleration import (
     render_append_dict as _native_render_append_dict,
+)
+from tecan_common.native_acceleration import (
     render_append_list as _native_render_append_list,
+)
+from tecan_common.native_acceleration import (
     render_compare_report as _native_render_compare_report,
+)
+from tecan_common.native_acceleration import (
     render_directory_report as _native_render_directory_report,
+)
+from tecan_common.native_acceleration import (
     render_gwl_report as _native_render_gwl_report,
+)
+from tecan_common.native_acceleration import (
     render_join_lines as _native_render_join_lines,
+)
+from tecan_common.native_acceleration import (
     render_object_report as _native_render_object_report,
-    render_xscr_report as _native_render_xscr_report,
-    render_zeia_report as _native_render_zeia_report,
-    render_project_index_search as _native_render_project_index_search,
-    render_project_index_summary as _native_render_project_index_summary,
+)
+from tecan_common.native_acceleration import (
     render_pattern_specs as _native_render_pattern_specs,
-    render_script_pattern_search as _native_render_script_pattern_search,
-    render_script_pattern_summary as _native_render_script_pattern_summary,
+)
+from tecan_common.native_acceleration import (
     render_pattern_types_report as _native_render_pattern_types_report,
+)
+from tecan_common.native_acceleration import (
+    render_project_index_search as _native_render_project_index_search,
+)
+from tecan_common.native_acceleration import (
+    render_project_index_summary as _native_render_project_index_summary,
+)
+from tecan_common.native_acceleration import (
+    render_script_pattern_search as _native_render_script_pattern_search,
+)
+from tecan_common.native_acceleration import (
+    render_script_pattern_summary as _native_render_script_pattern_summary,
+)
+from tecan_common.native_acceleration import (
+    render_xscr_report as _native_render_xscr_report,
+)
+from tecan_common.native_acceleration import (
+    render_zeia_report as _native_render_zeia_report,
 )
 
 from .common import compact_list, to_jsonable

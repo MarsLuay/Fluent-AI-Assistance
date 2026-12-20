@@ -11,8 +11,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from fluent_pipeline.protocol_ir_schema import CURRENT_PROTOCOL_IR_VERSION, protocol_ir_json_schema
-
+from fluent_pipeline.protocol_ir_schema import (
+    CURRENT_PROTOCOL_IR_VERSION,
+    protocol_ir_json_schema,
+)
 
 SOURCE_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT = SOURCE_ROOT / "04-protocol-simulator" / "src" / "data" / "protocolIrContract.ts"

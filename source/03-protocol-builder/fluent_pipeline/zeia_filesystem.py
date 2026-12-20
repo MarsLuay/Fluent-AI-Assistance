@@ -5,17 +5,25 @@ from __future__ import annotations
 import hashlib
 import re
 import zipfile
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Mapping
+from typing import Any
 
-from .checksums import entry_checksum_state, recompute_checksum_bytes
 from tecan_common.native_acceleration import (
     ascii_safe_filesystem_key as _native_ascii_safe_filesystem_key,
-    windows_drive_path_prefix_any_separator as _native_windows_drive_path_prefix_any_separator,
+)
+from tecan_common.native_acceleration import (
     collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
+)
+from tecan_common.native_acceleration import (
     windows_drive_path_prefix as _native_windows_drive_path_prefix,
 )
+from tecan_common.native_acceleration import (
+    windows_drive_path_prefix_any_separator as _native_windows_drive_path_prefix_any_separator,
+)
+
+from .checksums import entry_checksum_state, recompute_checksum_bytes
 
 _FS_MAPPING_ENTRY = "fs/mapping.xml"
 _CONTENT_XML_ENTRY = "meta/content.xml"

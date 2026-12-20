@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional, Sequence, Union
+from collections.abc import Sequence
 
 from ..expressions import Expression
 from ..ir.schema import (
@@ -15,7 +15,7 @@ from ..ir.schema import (
 )
 from ..labware.base import Labware
 
-LihaVolume = Union[float, int, str, Expression]
+LihaVolume = float | int | str | Expression
 
 
 class LiHa:
@@ -25,7 +25,7 @@ class LiHa:
         self.worktable = worktable
 
     @staticmethod
-    def _label(labware: Optional[Union[Labware, str]]) -> Optional[str]:
+    def _label(labware: Labware | str | None) -> str | None:
         if labware is None:
             return None
         if isinstance(labware, str):
@@ -34,10 +34,10 @@ class LiHa:
 
     def get_tips(
         self,
-        labware: Optional[Union[Labware, str]] = None,
+        labware: Labware | str | None = None,
         *,
-        tip_channels: Optional[Sequence[int]] = None,
-        tip_index: Optional[int] = None,
+        tip_channels: Sequence[int] | None = None,
+        tip_index: int | None = None,
     ) -> None:
         self.worktable._emit(
             LihaGetTipsStep(
@@ -49,15 +49,15 @@ class LiHa:
 
     def drop_tips(
         self,
-        labware: Optional[Union[Labware, str]] = None,
+        labware: Labware | str | None = None,
         *,
-        tip_channels: Optional[Sequence[int]] = None,
+        tip_channels: Sequence[int] | None = None,
         skip_if_nothing_mounted: bool = False,
-        tip_mask: Optional[str] = None,
-        tip_offset: Optional[int] = None,
-        tip_spacing: Optional[float] = None,
-        device_alias: Optional[str] = None,
-        available_id: Optional[str] = None,
+        tip_mask: str | None = None,
+        tip_offset: int | None = None,
+        tip_spacing: float | None = None,
+        device_alias: str | None = None,
+        available_id: str | None = None,
     ) -> None:
         self.worktable._emit(
             LihaDropTipsStep(
@@ -74,11 +74,11 @@ class LiHa:
 
     def aspirate(
         self,
-        labware: Union[Labware, str],
-        volume: Union[LihaVolume, Sequence[LihaVolume]],
+        labware: Labware | str,
+        volume: LihaVolume | Sequence[LihaVolume],
         *,
-        liquid_class: Optional[str] = None,
-        well_offset: Optional[Union[int, str, Expression]] = None,
+        liquid_class: str | None = None,
+        well_offset: int | str | Expression | None = None,
     ) -> None:
         volume_scalar, volumes = self._volume_args(volume)
         self.worktable._emit(
@@ -93,11 +93,11 @@ class LiHa:
 
     def dispense(
         self,
-        labware: Union[Labware, str],
-        volume: Union[LihaVolume, Sequence[LihaVolume]],
+        labware: Labware | str,
+        volume: LihaVolume | Sequence[LihaVolume],
         *,
-        liquid_class: Optional[str] = None,
-        well_offset: Optional[Union[int, str, Expression]] = None,
+        liquid_class: str | None = None,
+        well_offset: int | str | Expression | None = None,
     ) -> None:
         volume_scalar, volumes = self._volume_args(volume)
         self.worktable._emit(
@@ -112,12 +112,12 @@ class LiHa:
 
     def mix(
         self,
-        labware: Union[Labware, str],
-        volume: Union[LihaVolume, Sequence[LihaVolume]],
+        labware: Labware | str,
+        volume: LihaVolume | Sequence[LihaVolume],
         *,
-        cycles: Union[int, str, Expression] = 10,
-        liquid_class: Optional[str] = None,
-        well_offset: Optional[Union[int, str, Expression]] = None,
+        cycles: int | str | Expression = 10,
+        liquid_class: str | None = None,
+        well_offset: int | str | Expression | None = None,
     ) -> None:
         volume_scalar, volumes = self._volume_args(volume)
         self.worktable._emit(
@@ -133,10 +133,10 @@ class LiHa:
 
     def empty_tips(
         self,
-        labware: Union[Labware, str],
+        labware: Labware | str,
         volume: LihaVolume = 0,
         *,
-        liquid_class: Optional[str] = None,
+        liquid_class: str | None = None,
     ) -> None:
         self.worktable._emit(
             LihaEmptyTipsStep(
@@ -147,7 +147,7 @@ class LiHa:
         )
 
     @staticmethod
-    def _volume_args(volume: Union[LihaVolume, Sequence[LihaVolume]]) -> tuple[LihaVolume, list[LihaVolume] | None]:
+    def _volume_args(volume: LihaVolume | Sequence[LihaVolume]) -> tuple[LihaVolume, list[LihaVolume] | None]:
         if isinstance(volume, (str, bytes)) or not isinstance(volume, Sequence):
             return volume, None
         volumes = list(volume)

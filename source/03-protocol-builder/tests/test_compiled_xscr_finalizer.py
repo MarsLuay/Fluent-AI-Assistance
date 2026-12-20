@@ -14,25 +14,23 @@ class CompiledXscrFinalizerTests(unittest.TestCase):
             expected = finalizer._first_xml_text_from_text(text, "Value")
         self.assertEqual(expected, "Alpha Beta")
 
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
-                finalizer,
-                "_native_collapse_ascii_whitespace",
-                wraps=native_acceleration.collapse_ascii_whitespace,
-            ) as native_call:
-                actual = finalizer._first_xml_text_from_text(text, "Value")
-                self.assertEqual(native_call.call_count, 1)
+        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), mock.patch.object(
+            finalizer,
+            "_native_collapse_ascii_whitespace",
+            wraps=native_acceleration.collapse_ascii_whitespace,
+        ) as native_call:
+            actual = finalizer._first_xml_text_from_text(text, "Value")
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
 
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
-                finalizer,
-                "_native_collapse_ascii_whitespace",
-                return_value=None,
-            ):
-                unsupported_fallback = finalizer._first_xml_text_from_text(
-                    text, "Value"
-                )
+        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), mock.patch.object(
+            finalizer,
+            "_native_collapse_ascii_whitespace",
+            return_value=None,
+        ):
+            unsupported_fallback = finalizer._first_xml_text_from_text(
+                text, "Value"
+            )
         self.assertEqual(unsupported_fallback, expected)
         self.assertEqual(
             finalizer._first_xml_text_from_text("<Other />", "Value"), ""
@@ -67,17 +65,16 @@ class CompiledXscrFinalizerTests(unittest.TestCase):
                 )
             with mock.patch.dict(
                 "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
-            ):
-                with mock.patch.object(
-                    finalizer,
-                    "_native_windows_drive_path_prefix",
-                    wraps=native_acceleration.windows_drive_path_prefix,
-                ) as native_call:
-                    actual = (
-                        finalizer._source_file_reference_paths([source_path]),
-                        finalizer._compiled_external_command_paths(compiled_path),
-                    )
-                    self.assertEqual(native_call.call_count, 6)
+            ), mock.patch.object(
+                finalizer,
+                "_native_windows_drive_path_prefix",
+                wraps=native_acceleration.windows_drive_path_prefix,
+            ) as native_call:
+                actual = (
+                    finalizer._source_file_reference_paths([source_path]),
+                    finalizer._compiled_external_command_paths(compiled_path),
+                )
+                self.assertEqual(native_call.call_count, 6)
             self.assertEqual(actual, expected)
             self.assertEqual(
                 actual,
@@ -95,20 +92,19 @@ class CompiledXscrFinalizerTests(unittest.TestCase):
         with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_text = finalizer._first_xml_text(root, "Name")
             expected_child = finalizer._first_xml_child(root, "Direct")
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
-                finalizer,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as first_call, mock.patch.object(
-                finalizer,
-                "_native_xml_first_direct_child_by_name",
-                wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as direct_call:
-                actual_text = finalizer._first_xml_text(root, "Name")
-                actual_child = finalizer._first_xml_child(root, "Direct")
-                self.assertEqual(first_call.call_count, 1)
-                self.assertEqual(direct_call.call_count, 1)
+        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), mock.patch.object(
+            finalizer,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as first_call, mock.patch.object(
+            finalizer,
+            "_native_xml_first_direct_child_by_name",
+            wraps=native_acceleration.xml_first_direct_child_by_name,
+        ) as direct_call:
+            actual_text = finalizer._first_xml_text(root, "Name")
+            actual_child = finalizer._first_xml_child(root, "Direct")
+            self.assertEqual(first_call.call_count, 1)
+            self.assertEqual(direct_call.call_count, 1)
         self.assertEqual(actual_text, expected_text)
         self.assertEqual(actual_text, "")
         self.assertIs(actual_child, expected_child)
@@ -213,7 +209,9 @@ class CompiledXscrFinalizerTests(unittest.TestCase):
         self.assertEqual(resolved, [source.resolve()])
 
     def test_resolved_source_scripts_prefer_request_source_over_baseline(self):
-        from fluent_pipeline.project_context import filter_generation_source_script_records
+        from fluent_pipeline.project_context import (
+            filter_generation_source_script_records,
+        )
 
         records = [
             {"object_name": "Verification_Script1", "resolved_path": __file__},

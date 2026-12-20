@@ -14,7 +14,6 @@ from tecan_common.native_acceleration import (
 from .aliases import alias_candidates, load_alias_maps, resolve_alias
 from .worktable_geometry import build_worktable_geometry, workspace_labware_records
 
-
 WORKTABLE_PATCH_SCHEMA_VERSION = "tecan.worktable_patch.v1"
 PATCH_SEVERITIES = ("safe", "needs_review", "blocking")
 
@@ -413,7 +412,7 @@ def _manifest_geometry(manifest: dict[str, Any]) -> dict[str, Any]:
         return geometry
     try:
         geometry = build_worktable_geometry(manifest)
-    except Exception:
+    except Exception:  # noqa: BLE001  # unavailable geometry falls back to an empty diff
         return {}
     return geometry if isinstance(geometry, dict) else {}
 

@@ -6,7 +6,6 @@ import unittest
 from unittest.mock import patch
 
 import fluent_pipeline.api_v2_add_labware_validate as add_labware_validate
-from tecan_common import native_acceleration
 from fluent_pipeline.api_v2.commands import AddLabware, add_labware_from_ir_step
 from fluent_pipeline.api_v2.types import ApiV2ValidationError
 from fluent_pipeline.api_v2_add_labware_validate import (
@@ -16,6 +15,7 @@ from fluent_pipeline.api_v2_add_labware_validate import (
     validate_add_labware_ir_steps,
     validate_add_labware_offline,
 )
+from tecan_common import native_acceleration
 
 
 class _CommandStub:
@@ -46,25 +46,27 @@ class AddLabwareValidateTests(unittest.TestCase):
             disabled = [add_labware_validate._norm(value) for value in values]
         self.assertEqual(disabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                add_labware_validate,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                actual = [add_labware_validate._norm(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            add_labware_validate,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            actual = [add_labware_validate._norm(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                add_labware_validate,
-                "_native_ascii_casefold_trim",
-                return_value=None,
-            ):
-                forced_fallback = [
-                    add_labware_validate._norm(value) for value in values
-                ]
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            add_labware_validate,
+            "_native_ascii_casefold_trim",
+            return_value=None,
+        ):
+            forced_fallback = [
+                add_labware_validate._norm(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_has_lid_boolean_uses_native_ascii_parser_and_python_lower_fallback(self):
@@ -86,49 +88,52 @@ class AddLabwareValidateTests(unittest.TestCase):
                 assert fallback is not None
                 self.assertEqual(fallback.has_lid, expected)
 
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                    with patch.object(
-                        add_labware_validate,
-                        "_native_parse_ascii_bool_text",
-                        wraps=native_acceleration.parse_ascii_bool_text,
-                    ) as native_call, patch.object(
-                        add_labware_validate,
-                        "_native_ascii_casefold_equals",
-                        wraps=native_acceleration.ascii_casefold_equals,
-                    ) as native_equals:
-                        actual = add_labware_validate.extract_add_labware_fields(command)
-                        self.assertEqual(native_call.call_count, 1)
-                        expects_fallback = raw in {" truſe ", ""}
-                        self.assertEqual(native_equals.call_count, int(expects_fallback))
+                with patch.dict(
+                    "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+                ), patch.object(
+                    add_labware_validate,
+                    "_native_parse_ascii_bool_text",
+                    wraps=native_acceleration.parse_ascii_bool_text,
+                ) as native_call, patch.object(
+                    add_labware_validate,
+                    "_native_ascii_casefold_equals",
+                    wraps=native_acceleration.ascii_casefold_equals,
+                ) as native_equals:
+                    actual = add_labware_validate.extract_add_labware_fields(command)
+                    self.assertEqual(native_call.call_count, 1)
+                    expects_fallback = raw in {" truſe ", ""}
+                    self.assertEqual(native_equals.call_count, int(expects_fallback))
                 self.assertEqual(actual, fallback)
 
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                    with patch.object(
-                        add_labware_validate,
-                        "_native_parse_ascii_bool_text",
-                        return_value=None,
-                    ), patch.object(
-                        add_labware_validate,
-                        "_native_ascii_casefold_equals",
-                        return_value=None,
-                    ):
-                        unsupported_fallback = add_labware_validate.extract_add_labware_fields(
-                            command
-                        )
+                with patch.dict(
+                    "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+                ), patch.object(
+                    add_labware_validate,
+                    "_native_parse_ascii_bool_text",
+                    return_value=None,
+                ), patch.object(
+                    add_labware_validate,
+                    "_native_ascii_casefold_equals",
+                    return_value=None,
+                ):
+                    unsupported_fallback = add_labware_validate.extract_add_labware_fields(
+                        command
+                    )
                 self.assertEqual(unsupported_fallback, fallback)
 
     def test_local_name_uses_native_helper_and_preserves_custom_fallback(self):
         tag = "{urn:example}Labware"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = add_labware_validate._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                add_labware_validate,
-                "_native_xml_local_name",
-                wraps=native_acceleration.xml_local_name,
-            ) as native_call:
-                actual = add_labware_validate._local_name(tag)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            add_labware_validate,
+            "_native_xml_local_name",
+            wraps=native_acceleration.xml_local_name,
+        ) as native_call:
+            actual = add_labware_validate._local_name(tag)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "Labware")
 
@@ -219,17 +224,18 @@ class AddLabwareValidateTests(unittest.TestCase):
                 add_labware_validate._bracket_variable_names(value)
                 for value in values
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                add_labware_validate,
-                "_native_bracket_variable_names",
-                wraps=native_acceleration.bracket_variable_names,
-            ) as native_call:
-                actual = [
-                    add_labware_validate._bracket_variable_names(value)
-                    for value in values
-                ]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            add_labware_validate,
+            "_native_bracket_variable_names",
+            wraps=native_acceleration.bracket_variable_names,
+        ) as native_call:
+            actual = [
+                add_labware_validate._bracket_variable_names(value)
+                for value in values
+            ]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(actual[0], {"A", "b_2", "_x", "nested"})
         self.assertEqual(actual[1], {"name9"})
@@ -249,14 +255,15 @@ class AddLabwareValidateTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = add_labware_validate.extract_add_labware_fields(command)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                add_labware_validate,
-                "_native_xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_call:
-                actual = add_labware_validate.extract_add_labware_fields(command)
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            add_labware_validate,
+            "_native_xml_first_element_by_name",
+            wraps=native_acceleration.xml_first_element_by_name,
+        ) as native_call:
+            actual = add_labware_validate.extract_add_labware_fields(command)
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertIsNotNone(actual)
         assert actual is not None
@@ -292,14 +299,15 @@ class AddLabwareValidateTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = add_labware_validate._child_text(root, "Name", "default")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                add_labware_validate,
-                "_native_xml_first_direct_child_by_name",
-                wraps=native_acceleration.xml_first_direct_child_by_name,
-            ) as native_call:
-                actual = add_labware_validate._child_text(root, "Name", "default")
-                self.assertEqual(native_call.call_count, 1)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            add_labware_validate,
+            "_native_xml_first_direct_child_by_name",
+            wraps=native_acceleration.xml_first_direct_child_by_name,
+        ) as native_call:
+            actual = add_labware_validate._child_text(root, "Name", "default")
+            self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "")
         self.assertEqual(
@@ -771,9 +779,9 @@ class AddLabwareValidateTests(unittest.TestCase):
 
     def test_add_labware_validate_result_as_dict_minimal(self):
         from fluent_pipeline.api_v2_add_labware_validate import (
-            AddLabwareValidateResult,
-            API_V2_METHOD,
             API_V2_ISSUE_ID,
+            API_V2_METHOD,
+            AddLabwareValidateResult,
         )
 
         result = AddLabwareValidateResult(ok=True)
@@ -787,9 +795,9 @@ class AddLabwareValidateTests(unittest.TestCase):
 
     def test_add_labware_validate_result_as_dict_full(self):
         from fluent_pipeline.api_v2_add_labware_validate import (
-            AddLabwareValidateResult,
-            API_V2_METHOD,
             API_V2_ISSUE_ID,
+            API_V2_METHOD,
+            AddLabwareValidateResult,
         )
 
         result = AddLabwareValidateResult(

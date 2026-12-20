@@ -14,8 +14,7 @@ from typing import Any
 
 from tecan_common import native_acceleration
 
-from .protocol_ir_schema import Operation, VOLUME_OPERATIONS
-
+from .protocol_ir_schema import VOLUME_OPERATIONS, Operation
 
 LIQUID_STATE_VALIDATION_VERSION = "tecan.liquid_state.v1"
 
@@ -560,9 +559,7 @@ def _labware_spec(item: dict[str, Any]) -> dict[str, Any]:
             rows, columns = 32, 48
         elif "24" in text and "tube" not in text:
             rows, columns = 4, 6
-        elif any(token in text for token in ("trough", "reservoir", "waste")):
-            rows, columns = 1, 1
-        elif wells == 1:
+        elif any(token in text for token in ("trough", "reservoir", "waste")) or wells == 1:
             rows, columns = 1, 1
         else:
             rows, columns = 8, 12

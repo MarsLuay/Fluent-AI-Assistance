@@ -9,16 +9,23 @@ that dependency model shared by IR generation, packaging, and ready validation.
 from __future__ import annotations
 
 import re
-from . import xml_compat as ET
 from pathlib import Path
 from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
+)
+from tecan_common.native_acceleration import (
     xml_elements_by_name as _native_xml_elements_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_element_by_name as _native_xml_first_element_by_name,
 )
+
+from . import xml_compat as ET
 
 
 def clean_subroutine_reference(value: Any) -> str:

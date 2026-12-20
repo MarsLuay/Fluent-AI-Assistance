@@ -61,14 +61,16 @@ class ExtractMeshGuidFilterTests(unittest.TestCase):
         self.assertEqual(result, {guid})
 
     def test_only_listed_requires_guids(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaises(SystemExit):
-                extract.resolve_mesh_guid_filter(
-                    cli_guids=[],
-                    from_paths=[],
-                    output_dir=Path(tmp),
-                    only_listed=True,
-                )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            self.assertRaises(SystemExit),
+        ):
+            extract.resolve_mesh_guid_filter(
+                cli_guids=[],
+                from_paths=[],
+                output_dir=Path(tmp),
+                only_listed=True,
+            )
 
     def test_refuse_tracked_fluent_root(self) -> None:
         with self.assertRaises(SystemExit):

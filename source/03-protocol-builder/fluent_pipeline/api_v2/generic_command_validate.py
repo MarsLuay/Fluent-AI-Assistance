@@ -11,19 +11,28 @@ is wired (set ``TECAN_FC_NATIVE_VALIDATE=1``).
 from __future__ import annotations
 
 import os
-from .. import xml_compat as ET
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, Protocol
+from typing import Any, Protocol
 
 from tecan_common.native_acceleration import (
     xml_direct_child_local_names as _native_xml_direct_child_local_names,
+)
+from tecan_common.native_acceleration import (
     xml_direct_elements_by_name as _native_xml_direct_elements_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_elements_by_name as _native_xml_elements_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
 )
 
-from ..command_registry import registry_command_approved_passthrough, registry_command_support_status
+from .. import xml_compat as ET
+from ..command_registry import (
+    registry_command_approved_passthrough,
+    registry_command_support_status,
+)
 from .commands import GenericCommand
 from .types import ApiV2ValidationError
 
@@ -166,7 +175,7 @@ def validate_passthrough_commands_from_xscr(
         )
     try:
         root = ET.parse(path).getroot()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # parse errors are returned in the validation result
         failure = GenericCommandValidationFailure(
             index=-1,
             command_id="Script",

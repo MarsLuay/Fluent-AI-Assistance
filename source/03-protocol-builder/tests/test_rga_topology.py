@@ -3,8 +3,8 @@ from __future__ import annotations
 from fluent_pipeline.rga_topology import (
     AMBIGUOUS,
     INVALID,
-    VERIFIED,
     UNKNOWN,
+    VERIFIED,
     analyze_storage_transition,
     normalize_rga_topology,
 )

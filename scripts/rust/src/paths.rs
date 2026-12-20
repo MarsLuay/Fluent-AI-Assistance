@@ -16,10 +16,10 @@ impl RepoPaths {
         if let Ok(value) = env::current_dir() {
             starts.push(value);
         }
-        if let Ok(value) = env::current_exe() {
-            if let Some(parent) = value.parent() {
-                starts.push(parent.to_path_buf());
-            }
+        if let Ok(value) = env::current_exe()
+            && let Some(parent) = value.parent()
+        {
+            starts.push(parent.to_path_buf());
         }
         let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         starts.push(manifest);

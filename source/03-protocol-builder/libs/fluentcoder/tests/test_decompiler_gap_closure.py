@@ -1,7 +1,8 @@
-from tests.conftest import bind_offline_authoring
 from pathlib import Path
 
 import pytest
+
+from tests.conftest import bind_offline_authoring
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -9,7 +10,6 @@ from fluentcoder import FCA1000Box, Plate96, Reagent, Worktable
 from fluentcoder.catalog.catalog import index_exists, list_by_category
 from fluentcoder.decompiler import emit_python, parse_xscr
 from fluentcoder.decompiler.xscr_parser import _parse_condition_string
-from fluentcoder.simulator import Simulator
 from fluentcoder.ir.schema import (
     AddLabwareStep,
     ConditionalStep,
@@ -17,13 +17,13 @@ from fluentcoder.ir.schema import (
     ExecuteApplicationStep,
     ExportVariableStep,
     GenericStep,
+    Group,
     ImportVariableStep,
     LoopStep,
     Mca384EmptyTipsStep,
     Mca384MixStep,
-    QueryVariableStep,
-    Group,
     Protocol,
+    QueryVariableStep,
     SetLocationStep,
     SetVariableStep,
     StartTimerStep,
@@ -31,6 +31,8 @@ from fluentcoder.ir.schema import (
     WaitForTimerStep,
     WaitStep,
 )
+from fluentcoder.simulator import Simulator
+
 from tests._module_loader import load_module
 
 

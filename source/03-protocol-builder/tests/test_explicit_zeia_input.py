@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import fluent_pipeline.config as config
+from fluent_pipeline import config
 from fluent_pipeline.application_services import ProjectImportRequest, import_project
 from fluent_pipeline.cli.requests import project_import_request_from_cli
 from fluent_pipeline.mcp_requests import project_import_request_from_mcp

@@ -8,12 +8,17 @@ predicates and human-readable runtime-report state fields.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, MutableMapping
 from enum import Enum
-from typing import Any, Mapping, MutableMapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_equals as _native_ascii_casefold_equals,
+)
+from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
 )
 
@@ -100,7 +105,7 @@ def parse_state_machine_states(
             try:
                 native = helper_api.ParseStateMachineStates(text)
                 return parse_state_machine_states(native)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110  # native state parser is an optional fast path
                 pass
 
     if value is None:
@@ -144,7 +149,7 @@ def format_state(value: Any, *, get_state_as_string: Any | None = None) -> str:
             rendered = get_state_as_string(value)
             if rendered is not None and str(rendered).strip():
                 return str(rendered).strip()
-        except Exception:
+        except Exception:  # noqa: BLE001, S110  # fallback to the portable state parser
             pass
     return format_state_machine_state(parse_state_machine_states(value))
 
@@ -158,7 +163,7 @@ def try_native_parse_state_machine_states(text: str) -> StateMachineStates | Non
         from Tecan.VisionX.API.V2.HelperClasses import HelperAPI  # type: ignore[import-not-found]
 
         return parse_state_machine_states(HelperAPI.ParseStateMachineStates(str(text)))
-    except Exception:
+    except Exception:  # noqa: BLE001  # invalid native state payload maps to no state
         return None
 
 

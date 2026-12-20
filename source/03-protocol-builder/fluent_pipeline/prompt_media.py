@@ -141,7 +141,7 @@ def ensure_compiled_prompt_media_references(
         replacement = f"<SelectedSoundPath>{xml_escape(absolute_sound)}</SelectedSoundPath>"
         updated_block = re.sub(
             r"<SelectedSoundPath\b[^>]*>.*?</SelectedSoundPath>|<SelectedSoundPath\s*/>",
-            lambda _match: replacement,
+            lambda _match, value=replacement: value,
             block,
             count=1,
             flags=re.DOTALL,

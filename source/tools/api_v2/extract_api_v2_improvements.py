@@ -48,18 +48,16 @@ def _parse_json_arrays(text: str) -> list[list[dict]]:
             payload = json.loads(block.group(1).strip())
         except json.JSONDecodeError:
             continue
-        if isinstance(payload, list) and payload and isinstance(payload[0], dict):
-            if "method" in payload[0]:
-                arrays.append(payload)
+        if isinstance(payload, list) and payload and isinstance(payload[0], dict) and "method" in payload[0]:
+            arrays.append(payload)
     if not arrays:
         for match in re.finditer(r"\[\s*\{[\s\S]*?\}\s*\]", text):
             try:
                 payload = json.loads(match.group())
             except json.JSONDecodeError:
                 continue
-            if isinstance(payload, list) and payload and isinstance(payload[0], dict):
-                if "method" in payload[0]:
-                    arrays.append(payload)
+            if isinstance(payload, list) and payload and isinstance(payload[0], dict) and "method" in payload[0]:
+                arrays.append(payload)
     return arrays
 
 

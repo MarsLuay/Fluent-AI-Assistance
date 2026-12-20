@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_equals as _native_ascii_casefold_equals,
+)
+from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
 )
-
 
 EXECUTION_STEPS_KEY = "execution_steps"
 EXECUTION_SUMMARY_KEY = "execution_summary"

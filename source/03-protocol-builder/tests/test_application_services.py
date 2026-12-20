@@ -1,16 +1,15 @@
+import tempfile
 import unittest
 from pathlib import Path
-import tempfile
 from types import SimpleNamespace
 from unittest import mock
 
 import fluent_pipeline.application_services as application_services_module
-from tecan_common import native_acceleration
 from fluent_pipeline.application_services import (
     BundleVerificationRequest,
     ExpressionSymbolQueryRequest,
-    GenerationResult,
     FullExportReadinessRequest,
+    GenerationResult,
     LogAnalysisRequest,
     ProjectImportRequest,
     ProjectInspectionRequest,
@@ -34,6 +33,7 @@ from fluent_pipeline.generation_options import GenerationOptions
 from fluent_pipeline.generation_workflow import ApprovalSet, GenerationRequest
 from fluent_pipeline.repair import RepairAction, RepairPlan
 from fluent_pipeline.spec_lint import LintResult
+from tecan_common import native_acceleration
 
 
 class ApplicationServicesTests(unittest.TestCase):
@@ -78,14 +78,13 @@ class ApplicationServicesTests(unittest.TestCase):
 
         with mock.patch.dict(
             "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), mock.patch.object(
+            application_services_module, "_native_ascii_lower", return_value=None
         ):
-            with mock.patch.object(
-                application_services_module, "_native_ascii_lower", return_value=None
-            ):
-                forced_fallback = [
-                    application_services_module._simulation_passed(value)
-                    for value in values
-                ]
+            forced_fallback = [
+                application_services_module._simulation_passed(value)
+                for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_expression_symbol_explanation_uses_shared_catalog_service(self):

@@ -4,16 +4,15 @@ import unittest
 from pathlib import Path
 
 from fluent_pipeline.readiness_gates import (
-    readiness_gate_registry_version,
     optional_diagnostic_gate_count,
     readiness_gate,
+    readiness_gate_registry_version,
     readiness_gate_request_spec_approved,
     readiness_gates,
     registered_readiness_gate_evaluators,
     render_readiness_gate_registry_markdown,
     required_offline_gate_count,
 )
-
 
 ROOT = Path(__file__).resolve().parents[1]
 

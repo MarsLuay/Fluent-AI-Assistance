@@ -16,4 +16,4 @@ def render_protocol(
     ).render(protocol)
 
 
-__all__ = ["Renderer", "RenderError", "render_protocol"]
+__all__ = ["RenderError", "Renderer", "render_protocol"]

@@ -7,14 +7,39 @@ import re
 import shutil
 import zipfile
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from itertools import chain
 from pathlib import Path, PurePosixPath
-from typing import Any, Mapping
+from typing import Any
+
+from tecan_common.native_acceleration import (
+    ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
+)
+from tecan_common.native_acceleration import (
+    xml_local_name as _native_xml_local_name,
+)
+from tecan_common.zeia_limits import (
+    MAX_ZEIA_COMPRESSION_RATIO,
+    MAX_ZEIA_MEMBER_UNCOMPRESSED_BYTES,
+    ZeiaArchiveInventory,
+    build_zeia_archive_inventory,
+    normalize_zeia_member_name,
+)
+from tecan_reader.full_export_readiness import resolve_manifest_readiness
+from tecan_reader.project_model import (
+    CanonicalProjectModel,
+    build_completeness_metadata,
+)
+from tecan_reader.zeia_adapters import (
+    ZeiaFormatError,
+    ingest_zeia,
+    ingest_zeia_from_open_archive,
+    probe_zeia,
+)
 
 from . import xml_compat as ET
-
 from .archive_cache import archive_reference_fingerprint
 from .config import (
     ACTIVE_CONTEXT_FILE,
@@ -27,26 +52,6 @@ from .progress import ProgressCallback, ProgressEmitter, ProgressStage
 from .project_store import ProjectStore
 from .runner import PipelineError
 from .worktable_geometry import build_worktable_geometry
-from tecan_common.native_acceleration import (
-    ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
-    xml_local_name as _native_xml_local_name,
-)
-from tecan_common.zeia_limits import (
-    MAX_ZEIA_COMPRESSION_RATIO,
-    MAX_ZEIA_MEMBER_UNCOMPRESSED_BYTES,
-    ZeiaArchiveInventory,
-    build_zeia_archive_inventory,
-    normalize_zeia_member_name,
-)
-from tecan_reader.project_model import CanonicalProjectModel, build_completeness_metadata
-from tecan_reader.full_export_readiness import resolve_manifest_readiness
-from tecan_reader.zeia_adapters import (
-    ZeiaFormatError,
-    ingest_zeia,
-    ingest_zeia_from_open_archive,
-    probe_zeia,
-)
-
 
 XML_OBJECT_EXTS = {".xcmp", ".xwsp", ".xlqc", ".xlcp", ".xsit", ".xcon", ".xml"}
 ASSET_EXTS = {".bmp", ".gif", ".jpeg", ".jpg", ".png", ".tif", ".tiff"}
@@ -755,7 +760,7 @@ def inspection_payload(
     ctx: ProjectLike, *, report_path: Path | None = None
 ) -> dict[str, Any]:
     """Compact inspect payload: summary + path pointers, never full manifest."""
-    root = Path(getattr(ctx, "root"))
+    root = Path(ctx.root)
     resolved_report = report_path
     if resolved_report is None:
         candidate = root / "project_report.md"
@@ -908,7 +913,7 @@ def build_manifest(
             )
             if snapshot is not None:
                 snapshot_evidence.append(snapshot)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # per-entry snapshot failures are recorded as evidence
             errors.append({"entry": entry, "error": f"snapshot evidence: {exc}"})
 
     extension_counts = dict(
@@ -977,7 +982,7 @@ def build_manifest(
         "schema_version": PROJECT_MANIFEST_SCHEMA_VERSION,
         "kind": archive_kind,
         "name": project_name,
-        "imported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "imported_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "source_archive": str(archive),
         "source_archive_fingerprint": archive_reference_fingerprint(archive),
         "source_import_identity": source_import_identity,
@@ -1278,7 +1283,7 @@ def build_collection_manifest(
         "schema_version": 1,
         "kind": "project_collection",
         "name": collection_name,
-        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "root": str(root),
         "source_projects": source_projects,
         "source_archives": _dedupe_strings(source_archives),
@@ -2253,7 +2258,7 @@ def _inspect_snapshot_evidence(
     if _should_read_snapshot_text(suffix, size):
         try:
             text = _read_text(path)
-        except Exception as exc:  # pragma: no cover - platform codecs vary
+        except Exception as exc:  # noqa: BLE001  # per-entry snapshot failures are recorded as evidence  # pragma: no cover - platform codecs vary
             text_error = str(exc)
 
     roles = _snapshot_roles_for_entry(entry, suffix, text)

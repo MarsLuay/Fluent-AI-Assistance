@@ -1,12 +1,12 @@
 from tecanlab import (
-    Worktable,
-    Reagent,
-    Plate96,
-    MCA200Box,
     FCA1000Box,
-    Trough100mL,
     MagnetRack,
+    MCA200Box,
+    Plate96,
+    Reagent,
+    Trough100mL,
     WasteChute,
+    Worktable,
 )
 
 
@@ -23,7 +23,7 @@ def build_worktable() -> Worktable:
     (
         source,
         dest,
-        magnet,
+        _magnet,
         mca_tips,
         fca_tips,
         waste,

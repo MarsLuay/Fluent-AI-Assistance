@@ -2,26 +2,47 @@
 
 from __future__ import annotations
 
-from collections import Counter
-from pathlib import Path
 import json
-import sqlite3
-from typing import Any, Iterable
 import re
+import sqlite3
+from collections import Counter
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
 
 from tecan_common import xml_compat as ET
 from tecan_common.native_acceleration import (
-    canonical_json_required as _native_canonical_json,
-    to_jsonable_containers_required as _native_to_jsonable_containers,
-    decode_text_bytes_required as _native_decode_text_bytes,
-    read_text_file_required as _native_read_text_file,
-    command_short_name_required as _native_command_short_name,
-    compact_list_required as _native_compact_list,
-    extension_counts_required as _native_extension_counts,
-    path_suffixes_required as _native_path_suffixes,
-    ascii_lower_required as _native_ascii_lower,
     ascii_casefold_trim_required as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
+    ascii_lower_required as _native_ascii_lower,
+)
+from tecan_common.native_acceleration import (
     ascii_variable_name_is_valid as _native_ascii_variable_name_is_valid,
+)
+from tecan_common.native_acceleration import (
+    canonical_json_required as _native_canonical_json,
+)
+from tecan_common.native_acceleration import (
+    command_short_name_required as _native_command_short_name,
+)
+from tecan_common.native_acceleration import (
+    compact_list_required as _native_compact_list,
+)
+from tecan_common.native_acceleration import (
+    decode_text_bytes_required as _native_decode_text_bytes,
+)
+from tecan_common.native_acceleration import (
+    extension_counts_required as _native_extension_counts,
+)
+from tecan_common.native_acceleration import (
+    path_suffixes_required as _native_path_suffixes,
+)
+from tecan_common.native_acceleration import (
+    read_text_file_required as _native_read_text_file,
+)
+from tecan_common.native_acceleration import (
+    to_jsonable_containers_required as _native_to_jsonable_containers,
 )
 
 from .command_registry import registry_command_family
@@ -64,13 +85,24 @@ def parse_xml_text(
     *,
     max_bytes: int = ET.MAX_XML_BYTES,
     max_depth: int = ET.MAX_XML_DEPTH,
+    use_native: bool = True,
 ) -> ET.Element:
-    return ET.fromstring(text, max_bytes=max_bytes, max_depth=max_depth)
+    return ET.fromstring(
+        text, max_bytes=max_bytes, max_depth=max_depth, use_native=use_native
+    )
 
 
 def _lower_suffix(suffix: str) -> str:
     native = _native_ascii_lower(suffix)
     return native if native is not None else suffix.lower()
+
+
+def extension_counts_from_suffixes(suffixes: Iterable[str]) -> dict[str, int]:
+    normalized_suffixes = [suffix or "<none>" for suffix in suffixes]
+    native = _native_extension_counts(normalized_suffixes)
+    if native is not None:
+        return native
+    return dict(sorted(Counter(normalized_suffixes).items()))
 
 
 def extension_counts(names: Iterable[str | Path]) -> dict[str, int]:
@@ -80,10 +112,7 @@ def extension_counts(names: Iterable[str | Path]) -> dict[str, int]:
             suffixes = [
                 _lower_suffix(Path(name).suffix) or "<none>" for name in names
             ]
-        native = _native_extension_counts(suffixes)
-        if native is not None:
-            return native
-        return dict(sorted(Counter(suffixes).items()))
+        return extension_counts_from_suffixes(suffixes)
     counts: Counter[str] = Counter()
     for name in names:
         suffix = _lower_suffix(Path(name).suffix) or "<none>"

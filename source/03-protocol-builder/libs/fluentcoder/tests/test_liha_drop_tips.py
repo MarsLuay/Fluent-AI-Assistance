@@ -5,10 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from fluentcoder import MissingTipsError, Worktable
 from fluentcoder.decompiler import emit_python, parse_xscr
 from fluentcoder.ir.schema import LihaDropTipsStep
+
 from tests.conftest import bind_offline_authoring
 
 

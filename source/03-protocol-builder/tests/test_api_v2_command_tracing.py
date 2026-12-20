@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-import fluent_pipeline.api_v2.command_tracing as command_tracing
+from fluent_pipeline.api_v2 import command_tracing
 from fluent_pipeline.api_v2.command_tracing import (
     format_set_location_trace,
     merge_set_location_traces_into_details,
@@ -11,7 +11,6 @@ from fluent_pipeline.api_v2.commands import SetLocation
 from fluent_pipeline.api_v2_stepped_inventory import ICommand
 from tecan_common import native_acceleration
 from tecan_common import xml_compat as ET
-
 
 _SET_LOCATION_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <Object Type="Tecan.Core.Scripting.Worktable.SetLocationStatement">
@@ -50,14 +49,15 @@ class ApiV2CommandTracingTests(unittest.TestCase):
                 for element in root.iter()
                 if element.tag.endswith("Object") or element.tag == "Object"
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "xml_elements_ending_with",
-                wraps=native_acceleration.xml_elements_ending_with,
-            ) as native_call:
-                actual = list(command_tracing._xml_object_elements(root))
-                native_call.assert_called_once_with(root, "Object", ET.Element)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            native_acceleration,
+            "xml_elements_ending_with",
+            wraps=native_acceleration.xml_elements_ending_with,
+        ) as native_call:
+            actual = list(command_tracing._xml_object_elements(root))
+            native_call.assert_called_once_with(root, "Object", ET.Element)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [root[0], root[1], root[2][0]])
 

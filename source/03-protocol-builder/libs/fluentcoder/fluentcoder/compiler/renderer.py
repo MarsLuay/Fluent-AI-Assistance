@@ -10,8 +10,9 @@ import os
 import re
 import uuid
 import warnings
-import yaml
+from typing import ClassVar
 
+import yaml
 from tecan_common.native_acceleration import strip_fluent_instance_suffix
 
 
@@ -48,7 +49,6 @@ def liquid_class_guid_from_catalog_entries(name: str, entries) -> str:
                 return guid
     return ""
 from pathlib import Path
-from typing import Optional, Dict
 
 from ..catalog.fc_install import rewrite_checksum_in_place
 from ..expressions import (
@@ -64,16 +64,34 @@ from ..expressions import (
 )
 from ..fc_variables import decode_fc_variable
 from ..ir.schema import (
-    Protocol, Group, Step, StepType, STEP_TO_COMMAND_ID,
-    RgaTransferLabwareStep, LoopStep,
-    ConditionalStep, UserPromptStep,
-    LihaAspirateStep, LihaDispenseStep, LihaMixStep,
-    LihaDetectLiquidStep, GenerateReportStep,
-    LihaGetTipsStep, LihaDropTipsStep, MoveAxisCommandStep, StartMoveCommandStep, WaitForAsyncResponseStep, EndScriptStep,
-    ExecuteVbScriptStep, TeGioSetPwmOutputStep, LeaveStep,
-    VariableMapping, GenericStep, ScriptGroupStep, ApplicationDriverMacroStep,
+    STEP_TO_COMMAND_ID,
+    ApplicationDriverMacroStep,
+    ConditionalStep,
+    EndScriptStep,
+    ExecuteVbScriptStep,
+    GenerateReportStep,
+    GenericStep,
+    Group,
+    LeaveStep,
+    LihaAspirateStep,
+    LihaDetectLiquidStep,
+    LihaDispenseStep,
+    LihaDropTipsStep,
+    LihaGetTipsStep,
+    LihaMixStep,
+    LoopStep,
+    MoveAxisCommandStep,
+    Protocol,
+    RgaTransferLabwareStep,
+    ScriptGroupStep,
+    StartMoveCommandStep,
+    Step,
+    StepType,
+    TeGioSetPwmOutputStep,
+    UserPromptStep,
+    VariableMapping,
+    WaitForAsyncResponseStep,
 )
-
 
 _EVA_CONFIG = {
     "name": "EVA",
@@ -119,7 +137,7 @@ def _is_valid_variable_name(name: str) -> bool:
     return bool(_VARIABLE_NAME_RE.fullmatch(candidate))
 
 
-def _get_adapter_config(labware_name: str) -> Dict:
+def _get_adapter_config(labware_name: str) -> dict:
     """Get adapter configuration from database by labware name."""
     # Fast path: recognize EVA by labware name
     if labware_name and "eva" in labware_name.lower():
@@ -134,13 +152,12 @@ def _get_adapter_config(labware_name: str) -> Dict:
         if config.get("name") == "384_Combo" and labware_name and "eva" in labware_name.lower():
             return dict(_EVA_CONFIG)
         return config
-    except Exception:
+    except Exception:  # noqa: BLE001  # optional renderer enrichment falls back to defaults
         return dict(_384_COMBO_CONFIG)
 
 
 class RenderError(Exception):
     """Raised when rendering fails."""
-    pass
 
 
 # RFC 4122 uuid5 namespace for stable WorkspaceDelta identifiers.
@@ -196,12 +213,12 @@ class Renderer:
 
     def __init__(
         self,
-        config_path: Optional[Path] = None,
-        reference_path: Optional[Path] = None,
-        templates_path: Optional[Path] = None,
+        config_path: Path | None = None,
+        reference_path: Path | None = None,
+        templates_path: Path | None = None,
         *,
         deterministic: bool = False,
-        strict_workspace_binding: Optional[bool] = None,
+        strict_workspace_binding: bool | None = None,
     ):
         """
         Initialize renderer.
@@ -230,9 +247,9 @@ class Renderer:
         self.commands = self._load_commands()
         self.templates = self._load_templates()
         self.labware_reference = self._load_labware_reference()
-        self._current_adapter_config: Optional[Dict] = None  # Tracks adapter state during rendering
-        self._labware_types: Dict[str, str] = {}  # label -> labware_type mapping for tip type lookup
-        self._labware_placements: Dict[tuple[str, int], str] = {}  # (location, position) -> label
+        self._current_adapter_config: dict | None = None  # Tracks adapter state during rendering
+        self._labware_types: dict[str, str] = {}  # label -> labware_type mapping for tip type lookup
+        self._labware_placements: dict[tuple[str, int], str] = {}  # (location, position) -> label
 
     @staticmethod
     def _step_type_name(step) -> str:
@@ -426,7 +443,7 @@ class Renderer:
 
         # Pre-scan set_variable steps to build variable value map
         # (needed to resolve variable references in labware types, e.g. DitiType)
-        self._variable_values: Dict[str, str] = {}
+        self._variable_values: dict[str, str] = {}
         for var_name, value in (getattr(protocol, "variable_defaults", {}) or {}).items():
             self._variable_values[var_name] = expression_initial_value_text(value)
         for group in protocol.groups:
@@ -519,7 +536,7 @@ class Renderer:
             def _infer_var_info(name: str, value):
                 expr_value = coerce_literal_expression(value)
                 py_value = expression_python_value(expr_value)
-                if name in string_vars or name.endswith("LocationName") or name.endswith("RunnerName"):
+                if name in string_vars or name.endswith(("LocationName", "RunnerName")):
                     return ("String", str(py_value) if py_value is not None else "")
                 if name in volume_vars:
                     try:
@@ -533,7 +550,7 @@ class Renderer:
                     return ("Floating Point", py_value)
                 return ("String", str(py_value) if py_value is not None else "")
 
-            def _metadata_type(name: str) -> Optional[str]:
+            def _metadata_type(name: str) -> str | None:
                 metadata = variable_metadata.get(name) or {}
                 raw = str(metadata.get("type_name") or metadata.get("type") or "").strip()
                 if not raw:
@@ -719,9 +736,12 @@ class Renderer:
                 pass
 
         # 3. If still no ID, use the snake_to_pascal conversion
-        if not command_id:
-            if isinstance(step, GenericStep) and step.step_type in self.commands:
-                command_id = step.step_type
+        if (
+            not command_id
+            and isinstance(step, GenericStep)
+            and step.step_type in self.commands
+        ):
+            command_id = step.step_type
 
         if not command_id:
             command_id = self._step_type_to_command_id(step.step_type)
@@ -741,13 +761,15 @@ class Renderer:
             raise RenderError(f"Unknown step type: {step.step_type}")
 
         command = self.commands.get(command_id)
-        if not command:
+        if (
+            not command
+            and "Rga" in command_id
+            and "Transfer" in command_id
+            and "ApplicationDriverMacro" in self.commands
+        ):
             # Fallback: Check if it's an RGA command that maps to ApplicationDriverMacro
-            if "Rga" in command_id and "Transfer" in command_id:
-                 # Check if we have ApplicationDriverMacro in reference
-                 if "ApplicationDriverMacro" in self.commands:
-                     command_id = "ApplicationDriverMacro"
-                     command = self.commands.get(command_id)
+            command_id = "ApplicationDriverMacro"
+            command = self.commands.get(command_id)
 
         if not command:
             raise RenderError(f"Command '{command_id}' not found in reference")
@@ -1283,7 +1305,7 @@ class Renderer:
 
         liha_config = self._device_config_section("liha")
         liha_device, liha_available_id = self._resolve_device_pair(protocol, role="liha")
-        liha_diti_type = str(liha_config.get("diti_type") or "").strip()
+
         liha_waste_labware = str(liha_config.get("waste_labware") or "").strip()
 
         def _step_device(step_obj, *, role: str = "device") -> tuple[str, str]:
@@ -1359,7 +1381,7 @@ class Renderer:
                 position_text = self._expression_text(step.position)
                 try:
                     self._labware_placements[(step.location, int(self._expression_python_value(step.position)))] = step.label
-                except Exception:
+                except Exception:  # noqa: BLE001, S110  # optional placement enrichment may be unavailable
                     pass
                 params.update({
                     "LabwareType": labware_type_out,
@@ -1483,7 +1505,7 @@ class Renderer:
                 magnet_label = None
                 try:
                     magnet_label = self._labware_placements.get((step.destination_location, int(self._expression_python_value(step.destination_site))))
-                except Exception:
+                except Exception:  # noqa: BLE001  # optional renderer enrichment falls back to defaults
                     magnet_label = None
 
                 if magnet_label and magnet_label != step.labware_name:
@@ -1935,7 +1957,7 @@ class Renderer:
             }
 
     # LiHa step types that need XML post-processing
-    _LIHA_STEP_TYPES = {
+    _LIHA_STEP_TYPES: ClassVar[set[StepType]] = {
         StepType.LIHA_ASPIRATE, StepType.LIHA_DISPENSE, StepType.LIHA_MIX,
         StepType.LIHA_GET_TIPS, StepType.LIHA_DROP_TIPS, StepType.LIHA_EMPTY_TIPS,
     }
@@ -2002,7 +2024,7 @@ class Renderer:
         wells = f"{first} - {last}"
         return indexes, wells
 
-    def _resolve_labware_type(self, label: Optional[str]) -> Optional[str]:
+    def _resolve_labware_type(self, label: str | None) -> str | None:
         if not label:
             return None
         raw_type = self._labware_types.get(label)
@@ -2013,7 +2035,7 @@ class Renderer:
             return self._variable_values.get(fc_var_name, fc_var_name)
         return self._variable_values.get(raw_type, raw_type)
 
-    def _resolve_labware_meta(self, label: Optional[str]) -> dict:
+    def _resolve_labware_meta(self, label: str | None) -> dict:
         labware_type = self._resolve_labware_type(label)
         if not labware_type:
             return {}
@@ -2186,8 +2208,8 @@ class Renderer:
     # Labware-name exact catalog canonicalize (no fuzzy invent)
     # ------------------------------------------------------------------
 
-    _EXACT_LABWARE_BY_CASEFOLD: Optional[Dict[str, str]] = None
-    _EXACT_LABWARE_SOURCE: Optional[str] = None
+    _EXACT_LABWARE_BY_CASEFOLD: dict[str, str] | None = None
+    _EXACT_LABWARE_SOURCE: str | None = None
 
     def _labware_catalog_paths(self) -> list[Path]:
         """Candidate ZEIA ``labware_catalog.json`` paths (first existing wins)."""
@@ -2204,7 +2226,7 @@ class Renderer:
             paths.append(path)
         return paths
 
-    def _get_exact_labware_map(self) -> Dict[str, str]:
+    def _get_exact_labware_map(self) -> dict[str, str]:
         """Return casefold→canonical name from ZEIA labware_catalog only.
 
         No install-DB fuzzy set. Missing catalog → empty map (leave names as-is).
@@ -2216,7 +2238,7 @@ class Renderer:
         ):
             return Renderer._EXACT_LABWARE_BY_CASEFOLD
 
-        mapping: Dict[str, str] = {}
+        mapping: dict[str, str] = {}
         for path in self._labware_catalog_paths():
             if not path.is_file():
                 continue
@@ -2310,7 +2332,6 @@ class Renderer:
         must come from ZEIA/recipe — never rewrite to a stock Thermo/ABgene type.
         """
         del protocol
-        return
 
     def _protocol_liquid_class_name(self, protocol: Protocol) -> str:
         """Resolve script-level liquid class without inventing product defaults.
@@ -2356,7 +2377,7 @@ class Renderer:
                 entry = resolve_liquid_class_by_name(text)
                 if entry is not None:
                     return entry.guid
-        except Exception:
+        except Exception:  # noqa: BLE001, S110  # optional catalog enrichment may be unavailable
             pass
         catalog_guid = self._resolve_liquid_class_guid_from_json(text)
         if catalog_guid:
@@ -2383,7 +2404,7 @@ class Renderer:
                 continue
             try:
                 payload = json.loads(path.read_text(encoding="utf-8"))
-            except Exception:
+            except Exception:  # noqa: BLE001, S112  # unreadable optional catalog file is skipped
                 continue
             if not isinstance(payload, dict):
                 continue
@@ -2397,7 +2418,7 @@ class Renderer:
 
                 catalog = load_liquid_classes_catalog(path)
                 guid = resolve_liquid_class_guid(name, catalog) or ""
-            except Exception:
+            except Exception:  # noqa: BLE001  # optional renderer enrichment falls back to defaults
                 guid = ""
             if not guid:
                 # Same matching rules as resolve_liquid_class_guid (instance suffix).

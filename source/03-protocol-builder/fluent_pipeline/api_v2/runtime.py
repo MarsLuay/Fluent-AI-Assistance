@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Protocol, Sequence
+from typing import Any, Protocol
 
 from .runtime_events import RuntimeEventCollector
 from .state import parse_state_machine_states
-from .types import PrepareMethodResult, RunMethodResult, StateMachineStates, VariableSeed, variable_seed_fields
+from .types import (
+    PrepareMethodResult,
+    RunMethodResult,
+    StateMachineStates,
+    VariableSeed,
+    variable_seed_fields,
+)
 
 
 class IRuntimeController(Protocol):
@@ -337,10 +344,10 @@ def try_import_native_runtime() -> tuple[Any | None, str]:
     """Optional pythonnet bridge; returns (controller, error_message)."""
     try:
         import clr  # type: ignore[import-not-found]
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # unavailable .NET runtime is returned as a bridge status
         return None, f"pythonnet is not importable: {exc}"
     try:
         clr.AddReference("Tecan.VisionX.API.V2")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # unavailable .NET runtime is returned as a bridge status
         return None, f"Tecan.VisionX.API.V2 is not available: {exc}"
     return None, "Native VisionX API V2 bridge is reserved; use MockRuntimeController offline."

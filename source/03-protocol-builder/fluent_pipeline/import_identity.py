@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
+
+from tecan_common.command_registry import command_registry_sha256
 
 from . import __version__ as IMPORTER_VERSION
 from .provenance import policy_profile_sha256s, sha256_path
-from tecan_common.command_registry import command_registry_sha256
 
 
 def build_import_options(

@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -93,7 +92,7 @@ def write_simulator_handoff(
         readiness=readiness,
         ready_to_import=ready_to_import,
     )
-    exported_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    exported_at = datetime.now(UTC).isoformat(timespec="seconds")
     sim_scene_path = out_dir / "sim_scene.json"
     simulator_project_path = out_dir / "simulator-project.json"
     write_json(sim_scene_path, _build_sim_scene_payload(

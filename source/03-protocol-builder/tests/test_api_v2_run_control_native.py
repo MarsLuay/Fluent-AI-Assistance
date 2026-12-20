@@ -13,14 +13,15 @@ class ApiV2RunControlNativeTests(unittest.TestCase):
         values = ["READY", "ready-mode", "paused", "Startup", "mysterious"]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [run_control_module._status_indicates_open_method(value) for value in values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                state_module,
-                "_native_ascii_lower_alnum_compact",
-                wraps=native_acceleration.ascii_lower_alnum_compact,
-            ) as native_call:
-                actual = [run_control_module._status_indicates_open_method(value) for value in values]
-                self.assertGreater(native_call.call_count, 0)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            state_module,
+            "_native_ascii_lower_alnum_compact",
+            wraps=native_acceleration.ascii_lower_alnum_compact,
+        ) as native_call:
+            actual = [run_control_module._status_indicates_open_method(value) for value in values]
+            self.assertGreater(native_call.call_count, 0)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [True, True, True, False, False])
 

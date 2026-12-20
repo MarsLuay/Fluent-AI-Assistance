@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
-from .host_environment import HOST_ENVIRONMENT_SCHEMA_VERSION, unverified_offline_host_environment
-
+from .host_environment import (
+    HOST_ENVIRONMENT_SCHEMA_VERSION,
+    unverified_offline_host_environment,
+)
 
 MOTION_COMPATIBILITY_SCHEMA_VERSION = "tecan.motion_compatibility.v1"
 MOTION_DEFECT_REGISTRY_SCHEMA_VERSION = "tecan.fluentcontrol_motion_defect_registry.v1"
@@ -168,7 +171,7 @@ def correlate_motion_logs(records: Sequence[Mapping[str, Any] | Any]) -> dict[st
         channel = _record_value(record, "channel")
         module = _record_value(record, "module")
         message = _record_value(record, "message")
-        text = " ".join((channel, module, message))
+        text = f"{channel} {module} {message}"
         lowered = text.casefold()
         features: list[str] = []
         if re.search(r"path\s*finder|path\s*finding|pathfinding", lowered):

@@ -8,11 +8,14 @@ for full startup-dialog coverage.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Protocol, Sequence
+from typing import Any, Protocol
 
 from tecan_common.native_acceleration import (
     ascii_casefold_equals as _native_ascii_casefold_equals,
+)
+from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
 )
 

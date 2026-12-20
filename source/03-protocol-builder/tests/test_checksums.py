@@ -7,7 +7,6 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
-
 from fluent_pipeline import checksums
 from fluent_pipeline._checksum_fixtures import KNOWN_GOOD_ENTRIES
 
@@ -34,13 +33,10 @@ class ChecksumBackendDiscoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             backend = Path(tmp) / "backend.py"
             backend.write_text(
-                "\n".join(
-                    [
-                        "from fluent_pipeline.checksum import stamp_checksum",
-                        "def recompute_checksum_bytes(data):",
-                        "    return stamp_checksum(data)",
-                        "",
-                    ]
+                (
+                    "from fluent_pipeline.checksum import stamp_checksum\n"
+                    "def recompute_checksum_bytes(data):\n"
+                    "    return stamp_checksum(data)\n"
                 ),
                 encoding="utf-8",
             )

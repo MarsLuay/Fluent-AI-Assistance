@@ -7,20 +7,36 @@ existing consumers can migrate without learning an adapter's private types.
 
 from __future__ import annotations
 
+import json
 from collections import Counter
+from collections.abc import Mapping
 from copy import deepcopy as _python_deepcopy
 from dataclasses import dataclass, field
-import json
 from pathlib import Path, PurePosixPath
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     canonical_json_compact_required as _native_canonical_json_compact,
+)
+from tecan_common.native_acceleration import (
     deepcopy_json_required as _native_deepcopy_json,
+)
+from tecan_common.native_acceleration import (
     most_common_string_counts_required as _native_most_common_string_counts,
+)
+from tecan_common.native_acceleration import (
+    normalize_project_record as _native_normalize_project_record,
+)
+from tecan_common.native_acceleration import (
     project_model_entry_path_required as _native_project_model_entry_path,
+)
+from tecan_common.native_acceleration import (
     project_model_identifiers_required as _native_project_model_identifiers,
+)
+from tecan_common.native_acceleration import (
     sort_string_keys_required as _native_sort_string_keys,
+)
+from tecan_common.native_acceleration import (
     sorted_unique_strings_required as _native_sorted_unique_strings,
 )
 
@@ -207,6 +223,7 @@ def normalize_record(
     *,
     kind: str,
     source_archive: str | Path,
+    _resolved_source_archive: str | None = None,
 ) -> dict[str, Any]:
     """Normalize a reader record and attach stable provenance.
 
@@ -215,7 +232,21 @@ def normalize_record(
     receive the fields they already understand.
     """
 
-    out = deepcopy(dict(record))
+    resolved_source_archive = (
+        _resolved_source_archive
+        if _resolved_source_archive is not None
+        else str(Path(source_archive).resolve())
+    )
+    record_dict = dict(record)
+    native = _native_normalize_project_record(
+        record_dict,
+        kind=kind,
+        source_archive=resolved_source_archive,
+    )
+    if native is not None:
+        return native
+
+    out = deepcopy(record_dict)
     entry = _entry_path(out)
     out["kind"] = kind
     out["source"] = entry
@@ -225,7 +256,7 @@ def normalize_record(
         metadata = {}
     out["source_metadata"] = deepcopy(metadata)
     out["provenance"] = SourceProvenance(
-        str(Path(source_archive).resolve()), entry, _identifiers(out)
+        resolved_source_archive, entry, _identifiers(out)
     ).to_dict()
     return out
 
@@ -407,39 +438,52 @@ class CanonicalProjectModel:
         source_archive: str | Path,
         adapter_id: str = "legacy-inspection",
         detection: Mapping[str, Any] | None = None,
-    ) -> "CanonicalProjectModel":
+    ) -> CanonicalProjectModel:
         """Lift a compatibility report into the canonical model.
 
         This fallback keeps old callers and test doubles safe while real archive
         ingestion always constructs the model directly through an adapter.
         """
+        resolved_source_archive: str | None = None
+
+        def normalize_inspected_record(item: Mapping[str, Any], kind: str) -> dict[str, Any]:
+            nonlocal resolved_source_archive
+            if resolved_source_archive is None:
+                resolved_source_archive = str(Path(source_archive).resolve())
+            return normalize_record(
+                item,
+                kind=kind,
+                source_archive=source_archive,
+                _resolved_source_archive=resolved_source_archive,
+            )
+
         scripts = [
-            normalize_record(item, kind="script", source_archive=source_archive)
+            normalize_inspected_record(item, kind="script")
             for item in report.get("scripts", [])
             if isinstance(item, Mapping)
         ]
         objects = [
-            normalize_record(item, kind=str(item.get("kind") or "object"), source_archive=source_archive)
+            normalize_inspected_record(item, kind=str(item.get("kind") or "object"))
             for item in report.get("objects", [])
             if isinstance(item, Mapping)
         ]
         worklists = [
-            normalize_record(item, kind="worklist", source_archive=source_archive)
+            normalize_inspected_record(item, kind="worklist")
             for item in report.get("gwls", [])
             if isinstance(item, Mapping)
         ]
         scheduler_processes = [
-            normalize_record(item, kind="scheduler_process", source_archive=source_archive)
+            normalize_inspected_record(item, kind="scheduler_process")
             for item in report.get("scheduler_processes", [])
             if isinstance(item, Mapping)
         ]
         scheduler_tasks = [
-            normalize_record(item, kind="scheduler_task", source_archive=source_archive)
+            normalize_inspected_record(item, kind="scheduler_task")
             for item in report.get("scheduler_tasks", [])
             if isinstance(item, Mapping)
         ]
         task_inputs = [
-            normalize_record(item, kind="task_input", source_archive=source_archive)
+            normalize_inspected_record(item, kind="task_input")
             for item in report.get("task_inputs", [])
             if isinstance(item, Mapping)
         ]

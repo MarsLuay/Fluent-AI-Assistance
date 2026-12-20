@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from dataclasses import dataclass
 import threading
 import time
-from typing import Callable, Iterator, Literal, Sequence
-
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Literal
 
 ProgressStatus = Literal[
     "started",
@@ -240,7 +240,7 @@ class ProgressEmitter:
         )
         try:
             self._callback(event)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110  # user progress callbacks cannot fail the operation
             pass
 
     def _clear_active(self, stage_id: str) -> None:

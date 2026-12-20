@@ -7,10 +7,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.compiler import render_protocol  # noqa: E402
-from fluentcoder.compiler.renderer import Renderer  # noqa: E402
-from fluentcoder.ir.schema import CommentStep, Group, Protocol  # noqa: E402
-from fluentcoder.worktable import Worktable  # noqa: E402
+from fluentcoder.compiler import render_protocol
+from fluentcoder.compiler.renderer import Renderer
+from fluentcoder.ir.schema import CommentStep, Group, Protocol
+from fluentcoder.worktable import Worktable
 
 _GUID_RE = re.compile(
     r"(&lt;Identifier&gt;)[0-9a-f-]{36}(&lt;/Identifier&gt;)"

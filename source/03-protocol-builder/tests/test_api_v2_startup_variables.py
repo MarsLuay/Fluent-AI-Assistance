@@ -3,7 +3,6 @@ import unittest
 from unittest.mock import patch
 
 import fluent_pipeline.api_v2_startup_variables as startup_variables
-from tecan_common import native_acceleration
 from fluent_pipeline.api_v2_startup_variables import (
     compare_startup_variable_snapshots,
     expectations_as_tuple,
@@ -12,6 +11,7 @@ from fluent_pipeline.api_v2_startup_variables import (
     run_startup_variable_value_check,
     variable_values_match,
 )
+from tecan_common import native_acceleration
 
 
 class _DictVariableReader:
@@ -60,25 +60,27 @@ class ApiV2StartupVariableTests(unittest.TestCase):
         native_eligible_count = sum(
             value is not None and not isinstance(value, bool) for value in values
         )
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                startup_variables,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                actual = [startup_variables.normalize_variable_value(value) for value in values]
-                self.assertEqual(native_call.call_count, native_eligible_count)
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            startup_variables,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            actual = [startup_variables.normalize_variable_value(value) for value in values]
+            self.assertEqual(native_call.call_count, native_eligible_count)
         self.assertEqual(actual, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                startup_variables,
-                "_native_ascii_casefold_trim",
-                return_value=None,
-            ):
-                forced_fallback = [
-                    startup_variables.normalize_variable_value(value) for value in values
-                ]
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            startup_variables,
+            "_native_ascii_casefold_trim",
+            return_value=None,
+        ):
+            forced_fallback = [
+                startup_variables.normalize_variable_value(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_variable_value_comparison_uses_native_ascii_and_unicode_fallback(self):
@@ -98,25 +100,27 @@ class ApiV2StartupVariableTests(unittest.TestCase):
 
         # Exact-equal normalized aliases bypass casefold; the other pairs reach native compare.
         expected_native_calls = len(pairs) - 1
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                startup_variables,
-                "_native_ascii_casefold_equals",
-                wraps=native_acceleration.ascii_casefold_equals,
-            ) as native_call:
-                actual = [variable_values_match(left, right) for left, right, _ in pairs]
-                self.assertEqual(native_call.call_count, expected_native_calls)
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            startup_variables,
+            "_native_ascii_casefold_equals",
+            wraps=native_acceleration.ascii_casefold_equals,
+        ) as native_call:
+            actual = [variable_values_match(left, right) for left, right, _ in pairs]
+            self.assertEqual(native_call.call_count, expected_native_calls)
         self.assertEqual(actual, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                startup_variables,
-                "_native_ascii_casefold_equals",
-                return_value=None,
-            ):
-                forced_fallback = [
-                    variable_values_match(left, right) for left, right, _ in pairs
-                ]
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            startup_variables,
+            "_native_ascii_casefold_equals",
+            return_value=None,
+        ):
+            forced_fallback = [
+                variable_values_match(left, right) for left, right, _ in pairs
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_query_at_startup_expectations_from_ir_defaults(self):

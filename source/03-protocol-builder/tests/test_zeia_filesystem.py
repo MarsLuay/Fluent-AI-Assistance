@@ -6,7 +6,6 @@ import zipfile
 from pathlib import Path
 
 import fluent_pipeline.zeia_filesystem as zeia_filesystem_module
-from tecan_common import native_acceleration
 from fluent_pipeline.checksum import compute_checksum, xml_root_name
 from fluent_pipeline.checksums import entry_checksum_state
 from fluent_pipeline.protocol_ir import build_media_path_map, sound_path_specs_from_ir
@@ -24,6 +23,7 @@ from fluent_pipeline.zeia_filesystem import (
     repair_archive_content_filesystem,
     update_archive_content_filesystem,
 )
+from tecan_common import native_acceleration
 
 
 def test_build_fs_mapping_xml_checksum_matches_native_algorithm() -> None:
@@ -46,19 +46,19 @@ def test_archive_fs_path_to_content_entry_converts_native_shapes() -> None:
 
 def test_update_archive_content_filesystem_inserts_manifest_and_checksum() -> None:
     content_xml = (
-        "<?xml version='1.0' encoding='utf-8'?>\r\n"
-        "<ArchiveContent>\r\n"
-        "\t<Payload>\r\n"
-        "\t\t<DatastoreEntries>\r\n"
-        "\t\t\t<Entry>nodedescription.xml</Entry>\r\n"
-        "\t\t</DatastoreEntries>\r\n"
-        "\t\t<MetaEntries>\r\n"
-        "\t\t\t<Entry>content.xml</Entry>\r\n"
-        "\t\t</MetaEntries>\r\n"
-        "\t</Payload>\r\n"
-        "\t<Checksum></Checksum>\r\n"
-        "</ArchiveContent>\r\n"
-    ).encode("utf-8")
+        b"<?xml version='1.0' encoding='utf-8'?>\r\n"
+        b"<ArchiveContent>\r\n"
+        b"\t<Payload>\r\n"
+        b"\t\t<DatastoreEntries>\r\n"
+        b"\t\t\t<Entry>nodedescription.xml</Entry>\r\n"
+        b"\t\t</DatastoreEntries>\r\n"
+        b"\t\t<MetaEntries>\r\n"
+        b"\t\t\t<Entry>content.xml</Entry>\r\n"
+        b"\t\t</MetaEntries>\r\n"
+        b"\t</Payload>\r\n"
+        b"\t<Checksum></Checksum>\r\n"
+        b"</ArchiveContent>\r\n"
+    )
     updated = update_archive_content_filesystem(
         content_xml,
         [r"1\step_010_video.gif", "mapping.xml"],
@@ -73,16 +73,16 @@ def test_update_archive_content_filesystem_inserts_manifest_and_checksum() -> No
 
 def test_update_archive_content_filesystem_replaces_backslash_entries_literally() -> None:
     content_xml = (
-        "<?xml version='1.0' encoding='utf-8'?>\r\n"
-        "<ArchiveContent>\r\n"
-        "\t<Payload>\r\n"
-        "\t\t<FilesystemEntries>\r\n"
-        "\t\t\t<Entry>mapping.xml</Entry>\r\n"
-        "\t\t</FilesystemEntries>\r\n"
-        "\t</Payload>\r\n"
-        "\t<Checksum></Checksum>\r\n"
-        "</ArchiveContent>\r\n"
-    ).encode("utf-8")
+        b"<?xml version='1.0' encoding='utf-8'?>\r\n"
+        b"<ArchiveContent>\r\n"
+        b"\t<Payload>\r\n"
+        b"\t\t<FilesystemEntries>\r\n"
+        b"\t\t\t<Entry>mapping.xml</Entry>\r\n"
+        b"\t\t</FilesystemEntries>\r\n"
+        b"\t</Payload>\r\n"
+        b"\t<Checksum></Checksum>\r\n"
+        b"</ArchiveContent>\r\n"
+    )
 
     updated = update_archive_content_filesystem(
         content_xml,
@@ -326,15 +326,15 @@ def test_audit_archive_filesystem_flags_missing_manifest(tmp_path: Path) -> None
         [(1, r"C:\ProgramData\Tecan\VisionX\TouchToolsData\Images\Demo_media")]
     )
     content_xml = (
-        "<?xml version='1.0' encoding='utf-8'?>\r\n"
-        "<ArchiveContent>\r\n"
-        "\t<Payload>\r\n"
-        "\t\t<DatastoreEntries></DatastoreEntries>\r\n"
-        "\t\t<MetaEntries></MetaEntries>\r\n"
-        "\t</Payload>\r\n"
-        "\t<Checksum></Checksum>\r\n"
-        "</ArchiveContent>\r\n"
-    ).encode("utf-8")
+        b"<?xml version='1.0' encoding='utf-8'?>\r\n"
+        b"<ArchiveContent>\r\n"
+        b"\t<Payload>\r\n"
+        b"\t\t<DatastoreEntries></DatastoreEntries>\r\n"
+        b"\t\t<MetaEntries></MetaEntries>\r\n"
+        b"\t</Payload>\r\n"
+        b"\t<Checksum></Checksum>\r\n"
+        b"</ArchiveContent>\r\n"
+    )
     archive_data = {
         "meta/content.xml": content_xml,
         "fs/mapping.xml": mapping,
@@ -349,15 +349,15 @@ def test_audit_archive_filesystem_flags_missing_manifest(tmp_path: Path) -> None
 def test_repair_archive_content_filesystem_patches_existing_zip(tmp_path: Path) -> None:
     archive = tmp_path / "generated_project.zeia"
     content_xml = (
-        "<?xml version='1.0' encoding='utf-8'?>\r\n"
-        "<ArchiveContent>\r\n"
-        "\t<Payload>\r\n"
-        "\t\t<DatastoreEntries></DatastoreEntries>\r\n"
-        "\t\t<MetaEntries></MetaEntries>\r\n"
-        "\t</Payload>\r\n"
-        "\t<Checksum></Checksum>\r\n"
-        "</ArchiveContent>\r\n"
-    ).encode("utf-8")
+        b"<?xml version='1.0' encoding='utf-8'?>\r\n"
+        b"<ArchiveContent>\r\n"
+        b"\t<Payload>\r\n"
+        b"\t\t<DatastoreEntries></DatastoreEntries>\r\n"
+        b"\t\t<MetaEntries></MetaEntries>\r\n"
+        b"\t</Payload>\r\n"
+        b"\t<Checksum></Checksum>\r\n"
+        b"</ArchiveContent>\r\n"
+    )
     with zipfile.ZipFile(archive, "w") as zf:
         zf.writestr("meta/content.xml", content_xml)
         zf.writestr("fs/1/step_001_video.gif", b"gif")
@@ -375,19 +375,15 @@ def test_repair_archive_content_filesystem_patches_existing_zip(tmp_path: Path) 
 def test_ensure_script_file_references_injects_blocks(tmp_path: Path) -> None:
     xscr = tmp_path / "demo.xscr"
     xscr.write_text(
-        "\n".join(
-            [
-                "<?xml version='1.0' encoding='utf-8'?>",
-                "<sd:VxData>",
-                "  <Payload>",
-                "    <Reference><Guid>abc</Guid></Reference>",
-                "    <PayloadData>",
-                "      <Script />",
-                "    </PayloadData>",
-                "  </Payload>",
-                "</sd:VxData>",
-            ]
-        ),
+        """<?xml version='1.0' encoding='utf-8'?>
+<sd:VxData>
+  <Payload>
+    <Reference><Guid>abc</Guid></Reference>
+    <PayloadData>
+      <Script />
+    </PayloadData>
+  </Payload>
+</sd:VxData>""",
         encoding="utf-8",
     )
     target = r"C:\ProgramData\Tecan\VisionX\TouchToolsData\Images\Demo_media\step_001_video.gif"
@@ -610,23 +606,23 @@ def test_audit_archive_filesystem_flags_missing_payload(tmp_path: Path) -> None:
     )
     content_xml = update_archive_content_filesystem(
         (
-            "<?xml version='1.0' encoding='utf-8'?>\r\n"
-            "<ArchiveContent>\r\n"
-            "\t<Payload>\r\n"
-            "\t\t<DatastoreEntries></DatastoreEntries>\r\n"
-            "\t\t<MetaEntries></MetaEntries>\r\n"
-            "\t</Payload>\r\n"
-            "\t<Checksum></Checksum>\r\n"
-            "</ArchiveContent>\r\n"
-        ).encode("utf-8"),
+            b"<?xml version='1.0' encoding='utf-8'?>\r\n"
+            b"<ArchiveContent>\r\n"
+            b"\t<Payload>\r\n"
+            b"\t\t<DatastoreEntries></DatastoreEntries>\r\n"
+            b"\t\t<MetaEntries></MetaEntries>\r\n"
+            b"\t</Payload>\r\n"
+            b"\t<Checksum></Checksum>\r\n"
+            b"</ArchiveContent>\r\n"
+        ),
         ["mapping.xml"],
     )
     xscr = (
-        "<?xml version='1.0' encoding='utf-8'?>"
-        "<Root><SelectedImagePath>"
-        r"C:\ProgramData\Tecan\VisionX\TouchToolsData\Images\Demo_media\missing.gif"
-        "</SelectedImagePath></Root>"
-    ).encode("utf-8")
+        b"<?xml version='1.0' encoding='utf-8'?>"
+        b"<Root><SelectedImagePath>"
+        br"C:\ProgramData\Tecan\VisionX\TouchToolsData\Images\Demo_media\missing.gif"
+        b"</SelectedImagePath></Root>"
+    )
     archive_data = {
         "meta/content.xml": content_xml,
         "fs/mapping.xml": mapping,

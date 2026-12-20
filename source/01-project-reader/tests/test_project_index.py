@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tecan_common import native_acceleration
-import tecan_reader.project_index as project_index
+from tecan_reader import project_index
 from tecan_reader.project_index import (
     _initialize_database,
     discover_zeia_paths,
@@ -109,21 +109,19 @@ class TestProjectIndexResultDeduplication(unittest.TestCase):
             {**first, "name": "é"},
             {**first, "name": "é", "payload": "unicode duplicate"},
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "project_index_dedupe_indices_required",
-                return_value=None,
-            ):
-                expected = project_index._dedupe_results(results)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "project_index_dedupe_indices",
-                wraps=native_acceleration._native.project_index_dedupe_indices,
-            ) as rust_call:
-                actual = project_index._dedupe_results(results)
-                rust_call.assert_called_once_with(results)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "project_index_dedupe_indices_required",
+            return_value=None,
+        ):
+            expected = project_index._dedupe_results(results)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "project_index_dedupe_indices",
+            wraps=native_acceleration._native.project_index_dedupe_indices,
+        ) as rust_call:
+            actual = project_index._dedupe_results(results)
+            rust_call.assert_called_once_with(results)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [first, results[2], results[3], results[4], results[6]])
         self.assertIs(actual[0], first)
@@ -145,23 +143,21 @@ class TestProjectIndexResultDeduplication(unittest.TestCase):
             {"kind": "entity", "command_index": 2**80},
             {"kind": StringSubclass("entity"), "name": "subclass"},
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "project_index_dedupe_indices_required",
-                return_value=None,
-            ):
-                expected = project_index._dedupe_results(unsupported)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "project_index_dedupe_indices_required",
+            return_value=None,
+        ):
+            expected = project_index._dedupe_results(unsupported)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             self.assertIsNone(native_acceleration.project_index_dedupe_indices(unsupported))
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "project_index_dedupe_indices",
-                wraps=native_acceleration._native.project_index_dedupe_indices,
-            ) as rust_call:
-                actual = project_index._dedupe_results(unsupported)
-                rust_call.assert_called_once_with(unsupported)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "project_index_dedupe_indices",
+            wraps=native_acceleration._native.project_index_dedupe_indices,
+        ) as rust_call:
+            actual = project_index._dedupe_results(unsupported)
+            rust_call.assert_called_once_with(unsupported)
         self.assertEqual(actual, expected)
         self.assertEqual(len(actual), 4)
         self.assertIs(actual[1], unsupported[1])
@@ -177,6 +173,188 @@ class TestProjectIndexResultDeduplication(unittest.TestCase):
             self.assertIsNone(native_acceleration.project_index_dedupe_indices(unhashable))
             with self.assertRaises(TypeError):
                 project_index._dedupe_results(unhashable)
+
+
+class TestCommandSequenceBatching(unittest.TestCase):
+    def test_rust_sequence_rows_match_python_indexer(self):
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "project_index_command_sequence_rows"
+        ):
+            self.skipTest("optional Rust sequence indexer is not built")
+        commands = [
+            {
+                "index": 0,
+                "type": "Aspirate",
+                "family": "LiHa/FCA",
+                "line": "1",
+                "raw_type": "Vendor.Aspirate",
+            },
+            {
+                "index": 2,
+                "type": "βeta",
+                "family": "MCA",
+                "line": "2\n",
+                "raw_type": "Vendor.βeta",
+            },
+            {
+                "index": 3,
+                "type": "Dispense",
+                "family": "LiHa/FCA",
+                "line": "",
+                "raw_type": "Vendor.Dispense",
+            },
+            {
+                "index": 4,
+                "type": "Prompt",
+                "family": "TouchTools/RUP",
+                "line": "4",
+                "raw_type": "Vendor.Prompt",
+            },
+            {
+                "index": 5,
+                "type": "Move",
+                "family": "RGA/CGA",
+                "line": "5",
+                "raw_type": "Vendor.Move",
+            },
+        ]
+        script = {"source": "Scripts/βeta.xscr", "commands": commands}
+
+        def indexed_rows() -> list[tuple[object, ...]]:
+            conn = sqlite3.connect(":memory:")
+            conn.execute(
+                """
+                CREATE TABLE command_sequences (
+                    zeia_file_id INTEGER, script_id INTEGER, start_index INTEGER,
+                    length INTEGER, command_names TEXT, command_families TEXT,
+                    source_path TEXT, metadata_json TEXT
+                )
+                """
+            )
+            project_index._index_command_sequences(conn, 7, 11, script)
+            rows = conn.execute(
+                """
+                SELECT zeia_file_id, script_id, start_index, length,
+                       command_names, command_families, source_path, metadata_json
+                FROM command_sequences ORDER BY rowid
+                """
+            ).fetchall()
+            conn.close()
+            return rows
+
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "project_index_command_sequence_rows",
+            return_value=None,
+        ):
+            expected = indexed_rows()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "project_index_command_sequence_rows",
+            wraps=native_acceleration.project_index_command_sequence_rows,
+        ) as native_call:
+            actual = indexed_rows()
+            native_call.assert_called_once()
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(actual), 10)
+        self.assertEqual(actual[0][2:6], (1, 2, "Aspirate > βeta", "LiHa/FCA > MCA"))
+        self.assertIn('"raw_types": ["Vendor.Aspirate", "Vendor.βeta"]', actual[0][7])
+
+
+    def test_rust_command_field_entity_rows_match_python_indexer(self):
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "project_index_command_field_entity_rows"
+        ):
+            self.skipTest("optional Rust command entity indexer is not built")
+        commands = [
+            {
+                "index": 1,
+                "type": "Aspirate",
+                "family": "Worklist",
+                "line": "1",
+                "raw_type": "Vendor.Aspirate",
+                "fields": {
+                    "LabwareName": "  Café Plate  ",
+                    "RackLabel": "Rack A",
+                    "RackType": "Carrier",
+                    "LiquidClassName": "Water",
+                    "LiquidClassNameBySelection": "Water By Selection",
+                    "DeviceAlias": "Liquid Handler",
+                    "WorklistName": "Sample.gwl",
+                    "FileName": "Load.GWL",
+                    "Path": "Methods/Dispense.GWL",
+                },
+            },
+            {
+                "index": 2,
+                "type": "Move",
+                "family": "Other",
+                "line": "2",
+                "raw_type": "Vendor.Move",
+                "fields": {
+                    "RackLabel": " \u00a0 ",
+                    "FileName": "icon.png",
+                    "Path": "Méthods/other.gwl",
+                },
+            },
+        ]
+        script = {"source": "Scripts/Café.xscr", "commands": commands}
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            self.assertIsNotNone(
+                native_acceleration.project_index_command_field_entity_rows(
+                    commands, 3, 5, script["source"]
+                )
+            )
+
+        def indexed_rows() -> list[tuple[object, ...]]:
+            conn = sqlite3.connect(":memory:")
+            conn.execute(
+                """
+                CREATE TABLE commands (
+                    zeia_file_id INTEGER, script_id INTEGER, command_index INTEGER,
+                    command_type TEXT, raw_type TEXT, family TEXT, line TEXT,
+                    name TEXT, fields_json TEXT
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE entities (
+                    zeia_file_id INTEGER, script_id INTEGER, kind TEXT, name TEXT,
+                    value TEXT, source_path TEXT, command_index INTEGER,
+                    metadata_json TEXT
+                )
+                """
+            )
+            project_index._index_commands(conn, 3, 5, script)
+            rows = conn.execute(
+                """
+                SELECT zeia_file_id, script_id, kind, name, value,
+                       source_path, command_index, metadata_json
+                FROM entities ORDER BY rowid
+                """
+            ).fetchall()
+            conn.close()
+            return rows
+
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "project_index_command_field_entity_rows",
+            return_value=None,
+        ):
+            expected = indexed_rows()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "project_index_command_field_entity_rows",
+            wraps=native_acceleration.project_index_command_field_entity_rows,
+        ) as native_call:
+            actual = indexed_rows()
+            native_call.assert_called_once()
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(actual), 11)
+        self.assertEqual(actual[0][2:5], ("labware", "Café Plate", "LabwareName"))
+        self.assertEqual(actual[-2][2:5], ("dependency", "icon.png", "FileName"))
+        self.assertEqual(actual[-1][2:5], ("worklist", "Méthods/other.gwl", "Path"))
 
 
 class TestProjectIndexFileHash(unittest.TestCase):
@@ -197,30 +375,27 @@ class TestProjectIndexFileHash(unittest.TestCase):
                 (large_path, hashlib.sha256(large_content).hexdigest()),
             ]
             for path, expected in cases:
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration, "sha256_file_required", return_value=None
-                    ):
-                        python_result = project_index._sha256(path)
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration, "sha256_file_required", return_value=None
+                ):
+                    python_result = project_index._sha256(path)
                 with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
                     self.assertEqual(native_acceleration.sha256_file(path), expected)
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration._native,
-                        "sha256_file",
-                        wraps=native_acceleration._native.sha256_file,
-                    ) as rust_call:
-                        native_result = project_index._sha256(path)
-                        rust_call.assert_called_once()
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration._native,
+                    "sha256_file",
+                    wraps=native_acceleration._native.sha256_file,
+                ) as rust_call:
+                    native_result = project_index._sha256(path)
+                    rust_call.assert_called_once()
                 self.assertEqual(python_result, expected)
                 self.assertEqual(native_result, python_result)
 
             missing_path = Path(tmp) / "missing.bin"
             with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
                 self.assertIsNone(native_acceleration.sha256_file(missing_path))
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                with self.assertRaises(FileNotFoundError):
-                    project_index._sha256(missing_path)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), self.assertRaises(FileNotFoundError):
+                project_index._sha256(missing_path)
 
 
 class TestIndexSchemaMigration(unittest.TestCase):
@@ -359,40 +534,37 @@ class TestSearchProjectIndex(unittest.TestCase):
 
     def test_kind_filter_normalization_uses_required_rust_with_unicode_fallback(self):
         values = (" Liquid-Class ", "Café-Kind", "\u217c", "", None)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ascii_casefold_trim_required", return_value=None
-            ):
-                expected = [
-                    project_index._normalize_kind_filter(value) for value in values
-                ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_casefold_trim_required",
-                wraps=native_acceleration.ascii_casefold_trim_required,
-            ) as required_call, patch.object(
-                native_acceleration._native,
-                "ascii_casefold_trim",
-                wraps=native_acceleration._native.ascii_casefold_trim,
-            ) as rust_call:
-                actual = [project_index._normalize_kind_filter(value) for value in values]
-                self.assertEqual(required_call.call_count, 3)
-                self.assertEqual(rust_call.call_count, 1)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ascii_casefold_trim_required", return_value=None
+        ):
+            expected = [
+                project_index._normalize_kind_filter(value) for value in values
+            ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_casefold_trim_required",
+            wraps=native_acceleration.ascii_casefold_trim_required,
+        ) as required_call, patch.object(
+            native_acceleration._native,
+            "ascii_casefold_trim",
+            wraps=native_acceleration._native.ascii_casefold_trim,
+        ) as rust_call:
+            actual = [project_index._normalize_kind_filter(value) for value in values]
+            self.assertEqual(required_call.call_count, 3)
+            self.assertEqual(rust_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual, ["liquid_class", "café_kind", "\u217c", None, None]
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_casefold_trim_required",
-                return_value=None,
-            ):
-                fallback = [
-                    project_index._normalize_kind_filter(value) for value in values
-                ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_casefold_trim_required",
+            return_value=None,
+        ):
+            fallback = [
+                project_index._normalize_kind_filter(value) for value in values
+            ]
         self.assertEqual(fallback, expected)
 
     def test_lower_text_uses_required_rust_and_preserves_python_fallback(self):
@@ -401,34 +573,31 @@ class TestSearchProjectIndex(unittest.TestCase):
                 return "custom-lower"
 
         values = ("Worktable", " Café ", "\u217c", LowerSubclass("ABC"))
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration, "ascii_casefold_trim_required", return_value=None
-            ):
-                expected = [project_index._lower_text(value) for value in values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_casefold_trim_required",
-                wraps=native_acceleration.ascii_casefold_trim_required,
-            ) as required_call, patch.object(
-                native_acceleration._native,
-                "ascii_casefold_trim",
-                wraps=native_acceleration._native.ascii_casefold_trim,
-            ) as rust_call:
-                actual = [project_index._lower_text(value) for value in values]
-                self.assertEqual(required_call.call_count, 2)
-                self.assertEqual(rust_call.call_count, 1)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration, "ascii_casefold_trim_required", return_value=None
+        ):
+            expected = [project_index._lower_text(value) for value in values]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_casefold_trim_required",
+            wraps=native_acceleration.ascii_casefold_trim_required,
+        ) as required_call, patch.object(
+            native_acceleration._native,
+            "ascii_casefold_trim",
+            wraps=native_acceleration._native.ascii_casefold_trim,
+        ) as rust_call:
+            actual = [project_index._lower_text(value) for value in values]
+            self.assertEqual(required_call.call_count, 2)
+            self.assertEqual(rust_call.call_count, 1)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["worktable", " café ", "\u217c", "custom-lower"])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_casefold_trim_required",
-                return_value=None,
-            ):
-                fallback = [project_index._lower_text(value) for value in values]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_casefold_trim_required",
+            return_value=None,
+        ):
+            fallback = [project_index._lower_text(value) for value in values]
         self.assertEqual(fallback, expected)
 
     def test_exact_entity_lookup_casefolds_with_rust_and_preserves_fallbacks(self):
@@ -445,48 +614,45 @@ class TestSearchProjectIndex(unittest.TestCase):
             (" WATER ", "liquid_class"),
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_casefold_trim_required",
-                return_value=None,
-            ):
-                expected = [
-                    find_entity_candidates(self.db_path, identifier, kind=kind)
-                    for identifier, kind in queries
-                ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_casefold_trim_required",
-                wraps=native_acceleration.ascii_casefold_trim_required,
-            ) as required_call, patch.object(
-                native_acceleration._native,
-                "ascii_casefold_trim",
-                wraps=native_acceleration._native.ascii_casefold_trim,
-            ) as rust_call:
-                actual = [
-                    find_entity_candidates(self.db_path, identifier, kind=kind)
-                    for identifier, kind in queries
-                ]
-                self.assertEqual(required_call.call_count, 5)
-                self.assertEqual(rust_call.call_count, 4)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_casefold_trim_required",
+            return_value=None,
+        ):
+            expected = [
+                find_entity_candidates(self.db_path, identifier, kind=kind)
+                for identifier, kind in queries
+            ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_casefold_trim_required",
+            wraps=native_acceleration.ascii_casefold_trim_required,
+        ) as required_call, patch.object(
+            native_acceleration._native,
+            "ascii_casefold_trim",
+            wraps=native_acceleration._native.ascii_casefold_trim,
+        ) as rust_call:
+            actual = [
+                find_entity_candidates(self.db_path, identifier, kind=kind)
+                for identifier, kind in queries
+            ]
+            self.assertEqual(required_call.call_count, 5)
+            self.assertEqual(rust_call.call_count, 4)
         self.assertEqual(actual, expected)
         self.assertEqual(
             [result["status"] for result in actual],
             ["unique", "unique", "missing"],
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_casefold_trim_required",
-                return_value=None,
-            ):
-                fallback = [
-                    find_entity_candidates(self.db_path, identifier, kind=kind)
-                    for identifier, kind in queries
-                ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_casefold_trim_required",
+            return_value=None,
+        ):
+            fallback = [
+                find_entity_candidates(self.db_path, identifier, kind=kind)
+                for identifier, kind in queries
+            ]
         self.assertEqual(fallback, expected)
 
     def test_exact_entity_lookup_reports_ambiguity(self):

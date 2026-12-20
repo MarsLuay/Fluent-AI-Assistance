@@ -10,7 +10,6 @@ from tecan_reader.diagnostics import DiagnosticCode
 from tecan_reader.project_index import build_project_index
 from tecan_reader.zeia_adapters import ingest_zeia
 
-
 SCRIPT_TEMPLATE = """<?xml version=\"1.0\"?>
 <Root>
   <ObjectName>{name}</ObjectName>

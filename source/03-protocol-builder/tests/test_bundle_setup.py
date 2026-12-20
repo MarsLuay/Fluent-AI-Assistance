@@ -260,6 +260,7 @@ class BundleSetupTests(unittest.TestCase):
                     env=env,
                     text=True,
                     timeout=120,
+                    check=False,
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -352,6 +353,7 @@ class BundleSetupTests(unittest.TestCase):
                 env=env,
                 text=True,
                 timeout=120,
+                check=False,
             )
 
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -447,6 +449,7 @@ class BundleSetupTests(unittest.TestCase):
                 env=env,
                 text=True,
                 timeout=120,
+                check=False,
             )
 
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -500,6 +503,7 @@ class BundleSetupTests(unittest.TestCase):
                 env=env,
                 text=True,
                 timeout=120,
+                check=False,
             )
 
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

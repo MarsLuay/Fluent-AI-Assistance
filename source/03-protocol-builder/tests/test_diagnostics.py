@@ -6,13 +6,13 @@ from unittest.mock import patch
 
 import fluent_pipeline.diagnostics as diagnostics_module
 import fluent_pipeline.project_context as pc
-from tecan_common import native_acceleration
 from fluent_pipeline.diagnostics import (
     _approved_passthrough_command_findings,
     _error_text_findings,
     _unsupported_command_findings,
     diagnose_input,
 )
+from tecan_common import native_acceleration
 
 
 class DiagnosticsTests(unittest.TestCase):
@@ -45,14 +45,14 @@ class DiagnosticsTests(unittest.TestCase):
             native_call.assert_any_call("Straße.GWL")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                diagnostics_module, "_native_ascii_lower", return_value=None
-            ):
-                forced_fallback = [
-                    diagnostics_module._looks_like_worklist(value)
-                    for value in values
-                ]
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(diagnostics_module, "_native_ascii_lower", return_value=None),
+        ):
+            forced_fallback = [
+                diagnostics_module._looks_like_worklist(value)
+                for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_command_fallback_uses_native_ascii_lower_with_unicode_fallback(self):
@@ -62,45 +62,51 @@ class DiagnosticsTests(unittest.TestCase):
             "CustomTrésAspirateCommand",
             "UnrelatedCommand",
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}),
+            patch.object(
                 diagnostics_module, "registry_command_operation", return_value=None
-            ):
-                expected = [
-                    diagnostics_module._operation_from_command_name(command)
-                    for command in commands
-                ]
+            ),
+        ):
+            expected = [
+                diagnostics_module._operation_from_command_name(command)
+                for command in commands
+            ]
         self.assertEqual(expected, ["aspirate", "drop_tips", "aspirate", None])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 diagnostics_module, "registry_command_operation", return_value=None
-            ):
-                with patch.object(
-                    diagnostics_module,
-                    "_native_ascii_lower",
-                    wraps=native_acceleration.ascii_lower,
-                ) as native_call:
-                    actual = [
-                        diagnostics_module._operation_from_command_name(command)
-                        for command in commands
-                    ]
-                    self.assertEqual(native_call.call_count, len(commands))
-                native_call.assert_any_call("CustomAspirateCommand")
-                native_call.assert_any_call("CustomTrésAspirateCommand")
+            ),
+            patch.object(
+                diagnostics_module,
+                "_native_ascii_lower",
+                wraps=native_acceleration.ascii_lower,
+            ) as native_call,
+        ):
+            actual = [
+                diagnostics_module._operation_from_command_name(command)
+                for command in commands
+            ]
+            self.assertEqual(native_call.call_count, len(commands))
+            native_call.assert_any_call("CustomAspirateCommand")
+            native_call.assert_any_call("CustomTrésAspirateCommand")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 diagnostics_module, "registry_command_operation", return_value=None
-            ):
-                with patch.object(
-                    diagnostics_module, "_native_ascii_lower", return_value=None
-                ):
-                    forced_fallback = [
-                        diagnostics_module._operation_from_command_name(command)
-                        for command in commands
-                    ]
+            ),
+            patch.object(
+                diagnostics_module, "_native_ascii_lower", return_value=None
+            ),
+        ):
+            forced_fallback = [
+                diagnostics_module._operation_from_command_name(command)
+                for command in commands
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_diagnose_zeia_reports_missing_worklist_and_unsupported_command(self):

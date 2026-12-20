@@ -2,6 +2,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from typing import ClassVar
 
 import fluent_pipeline.project_context as pc
 from fluent_pipeline.script_analysis import (
@@ -23,7 +24,7 @@ class SubroutineMatchTests(unittest.TestCase):
 
     def test_subroutines_flags_ambiguous_matches(self):
         class _Ctx:
-            manifest = {
+            manifest: ClassVar = {
                 "scripts": [
                     {"object_name": "ScanTubes", "entry": "a/ScanTubes.xscr", "source_context": "ctxA"},
                     {"object_name": "ScanTubes", "entry": "b/ScanTubes.xscr", "source_context": "ctxB"},
@@ -36,7 +37,7 @@ class SubroutineMatchTests(unittest.TestCase):
 
     def test_subroutines_unique_match_is_resolved(self):
         class _Ctx:
-            manifest = {"scripts": [{"object_name": "ScanTubes", "entry": "a/ScanTubes.xscr"}]}
+            manifest: ClassVar = {"scripts": [{"object_name": "ScanTubes", "entry": "a/ScanTubes.xscr"}]}
 
         result = _subroutines(_Ctx(), {"subroutine_refs": ['"ScanTubes"']})
         self.assertEqual(result[0]["status"], "resolved")

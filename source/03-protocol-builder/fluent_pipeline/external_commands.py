@@ -5,17 +5,22 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
-from .xml_compat import ET
+from fluentcoder.ir.driver_recovery import parse_driver_recovery_policy
 from tecan_common.native_acceleration import (
     xml_elements_by_name as _native_xml_elements_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
 )
-from fluentcoder.ir.driver_recovery import parse_driver_recovery_policy
 
+from .xml_compat import ET
 
 _VARIABLE_TOKEN = re.compile(r"~([^~]+)~")
 _EXPRESSION_NAME = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")

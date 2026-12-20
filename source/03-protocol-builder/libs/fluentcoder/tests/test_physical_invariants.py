@@ -11,10 +11,17 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder import (  # noqa: E402
-    CannotAspirateError, InsufficientVolumeError, MissingAdapterError,
-    MissingTipsError, OverdrawError,
-    MCA100Box, MagnetRack, Plate96, Reagent, Worktable,
+from fluentcoder import (
+    CannotAspirateError,
+    InsufficientVolumeError,
+    MagnetRack,
+    MCA100Box,
+    MissingAdapterError,
+    MissingTipsError,
+    OverdrawError,
+    Plate96,
+    Reagent,
+    Worktable,
 )
 
 
@@ -37,7 +44,7 @@ def test_occupied_slot_raises_at_authoring() -> None:
 
 
 def test_aspirate_without_adapter_raises() -> None:
-    wt, src, dst, tips = _build_minimal_worktable()
+    wt, src, _dst, tips = _build_minimal_worktable()
     wt.group("Bad")
     # No mount_adapter call.
     wt.mca96.pick_up(tips)
@@ -47,7 +54,7 @@ def test_aspirate_without_adapter_raises() -> None:
 
 
 def test_pickup_without_adapter_raises() -> None:
-    wt, src, dst, tips = _build_minimal_worktable()
+    wt, _src, _dst, tips = _build_minimal_worktable()
     wt.group("Bad")
     wt.mca96.pick_up(tips)
     with pytest.raises(MissingAdapterError):
@@ -55,7 +62,7 @@ def test_pickup_without_adapter_raises() -> None:
 
 
 def test_aspirate_without_tips_raises() -> None:
-    wt, src, dst, tips = _build_minimal_worktable()
+    wt, src, _dst, _tips = _build_minimal_worktable()
     wt.group("Bad")
     wt.mca96.mount_adapter()
     # No pick_up.
@@ -65,7 +72,7 @@ def test_aspirate_without_tips_raises() -> None:
 
 
 def test_insufficient_volume_raises() -> None:
-    wt, src, dst, tips = _build_minimal_worktable()
+    wt, src, _dst, tips = _build_minimal_worktable()
     src.fill_all(Reagent("Buffer"), 5.0)  # only 5 µL per well
     wt.group("Pipette")
     wt.mca96.mount_adapter()

@@ -8,11 +8,14 @@ hardcoded product catalog entries. ``ready-to-import/`` is gitignored.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     strip_fluent_instance_suffix,
 )
 

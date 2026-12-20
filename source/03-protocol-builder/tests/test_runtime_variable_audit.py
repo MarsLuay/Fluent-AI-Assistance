@@ -1,12 +1,14 @@
 import tempfile
 import unittest
-from fluent_pipeline import runtime_variable_audit as runtime_variable_audit_module
-from fluent_pipeline import xml_compat as ET
 from pathlib import Path
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
-from fluent_pipeline.request_spec import build_request_validation_diff, render_request_validation_diff_markdown
+from fluent_pipeline import runtime_variable_audit as runtime_variable_audit_module
+from fluent_pipeline import xml_compat as ET
+from fluent_pipeline.request_spec import (
+    build_request_validation_diff,
+    render_request_validation_diff_markdown,
+)
 from fluent_pipeline.runtime_variable_audit import (
     audit_runtime_variables_for_workflow,
     build_runtime_variable_audit,
@@ -16,6 +18,7 @@ from fluent_pipeline.runtime_variable_audit import (
     normalize_variable_names,
     render_fluent_variables_cli_output,
 )
+from tecan_common import native_acceleration
 
 
 class RuntimeVariableAuditTests(unittest.TestCase):
@@ -60,8 +63,7 @@ class RuntimeVariableAuditTests(unittest.TestCase):
         tag = "{urn:example}VariableDefinitionHelper"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = runtime_variable_audit_module._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 runtime_variable_audit_module,
                 "_native_xml_local_name",
                 wraps=native_acceleration.xml_local_name,
@@ -91,8 +93,7 @@ class RuntimeVariableAuditTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = runtime_variable_audit_module._first_text(root, "Name")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 runtime_variable_audit_module,
                 "_native_xml_elements_by_name",
                 wraps=native_acceleration.xml_elements_by_name,
@@ -154,8 +155,7 @@ class RuntimeVariableAuditTests(unittest.TestCase):
             expected = list(
                 runtime_variable_audit_module._variable_definition_candidates(root)
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 runtime_variable_audit_module,
                 "_native_runtime_candidates",
                 wraps=native_acceleration.xml_runtime_variable_definition_candidates,
@@ -176,8 +176,7 @@ class RuntimeVariableAuditTests(unittest.TestCase):
             ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
             with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                 expected_names = expected_variable_names_from_xscr(path)
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                     runtime_variable_audit_module,
                     "_native_runtime_candidates",
                     wraps=(

@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from fluentcoder.compiler.renderer import Renderer
-from fluentcoder.ir.schema import AddLabwareStep, Group, Protocol, RgaTransferLabwareStep
+from fluentcoder.ir.schema import (
+    AddLabwareStep,
+    Group,
+    Protocol,
+    RgaTransferLabwareStep,
+)
 
 
 def _magnet_protocol(*, location: str, site: int) -> Protocol:

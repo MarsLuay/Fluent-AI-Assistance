@@ -47,7 +47,7 @@ def _find_component_xcmp(extracted_root: Path, name_needle: str) -> Path | None:
     for path in sorted(components_dir.glob("*.xcmp")):
         try:
             component = load_xcmp(path)
-        except Exception:
+        except (OSError, ValueError):
             continue
         name = str(getattr(component, "name", "") or path.stem)
         if needle in name.casefold():

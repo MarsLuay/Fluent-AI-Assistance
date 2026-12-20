@@ -19,9 +19,10 @@ import json
 import re
 import sqlite3
 from collections import defaultdict
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 SCRIPT_PATH = Path(__file__).resolve()
 PROJECT_ROOT = SCRIPT_PATH.parents[3]
@@ -263,9 +264,9 @@ def _build_site_and_connector_maps(
                 site_entry_to_snap_anchor(site_entry)
             )
 
-    for parent_guid in snap_anchors_by_component:
+    for parent_guid, anchors in snap_anchors_by_component.items():
         snap_anchors_by_component[parent_guid] = sorted(
-            snap_anchors_by_component[parent_guid],
+            anchors,
             key=lambda row: row.get("siteGuid") or "",
         )
 
@@ -340,7 +341,7 @@ def build_connector_graph(
     return {
         "schemaVersion": GRAPH_SCHEMA_VERSION,
         "kind": GRAPH_KIND,
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "generatedAt": datetime.now(UTC).isoformat(),
         "sources": {
             "installPath": str(datastore_root),
             "installSourceType": source_type,
@@ -476,7 +477,7 @@ def build_owned_site_owner_map(
             continue
         try:
             parsed = registry_builder.parse_xcmp_file(xcmp_path, "host-db")
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # Ignore malformed optional component files.
             continue
         for site_id in parsed.get("siteIds", []):
             site_guid = normalize_guid(site_id)
@@ -514,7 +515,7 @@ def load_site_metadata(sites_dir: Path, site_guid: str) -> dict[str, Any]:
             "dimensionsMm": parse_xsit_dimensions(path),
             "connectorGuids": list(site.connector_guids),
         }
-    except Exception:
+    except Exception:  # noqa: BLE001  # Provide the site metadata fallback when parsing fails.
         return {
             "locationGroupName": None,
             "typeName": None,
@@ -541,7 +542,7 @@ def parse_xsit_dimensions(path: Path) -> list[float] | None:
                     round(coords["Y"], 3),
                     round(coords["Z"], 3),
                 ]
-    except Exception:
+    except Exception:  # noqa: BLE001  # Invalid/missing dimensions are optional metadata.
         return None
     return None
 

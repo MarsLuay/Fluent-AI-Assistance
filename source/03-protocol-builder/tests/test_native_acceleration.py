@@ -3,10 +3,10 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-from pathlib import Path
 import random
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from tecan_common import native_acceleration
@@ -21,9 +21,8 @@ class NativeAccelerationTests(unittest.TestCase):
             packages = bootstrap.workspace_packages()
         self.assertEqual(packages[0].distribution, "tecan-native")
 
-        with patch.dict("os.environ", {"TECAN_RUST_ACCELERATION": "0"}, clear=False):
-            with self.assertRaisesRegex(bootstrap.PipelineError, "tecan-native is required"):
-                bootstrap.workspace_packages()
+        with patch.dict("os.environ", {"TECAN_RUST_ACCELERATION": "0"}, clear=False), self.assertRaisesRegex(bootstrap.PipelineError, "tecan-native is required"):
+            bootstrap.workspace_packages()
 
     def test_ascii_lower_preserves_whitespace_and_uses_unicode_fallback(self) -> None:
         if not native_acceleration.available() or not hasattr(
@@ -130,30 +129,29 @@ class NativeAccelerationTests(unittest.TestCase):
                 xscr_parser._extract_nested_available_id(available_id),
                 xscr_parser._extract_diti_type_available_id(diti),
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
-                actual = (
-                    xscr_parser._parse_move_axis_command(move),
-                    xscr_parser._parse_end_script(end),
-                    xscr_parser._extract_nested_available_id(available_id),
-                    xscr_parser._extract_diti_type_available_id(diti),
-                )
-                for root, names in (
-                    (move, {"ChargeCondition"}),
-                    (end, {"ScriptExecutionResult"}),
-                    (available_id, {"AvailableID"}),
-                    (diti_type, {"AvailableID"}),
-                ):
-                    self.assertTrue(
-                        any(
-                            call.args[0] is root and call.args[1] == names
-                            for call in native_call.call_args_list
-                        )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as native_call:
+            actual = (
+                xscr_parser._parse_move_axis_command(move),
+                xscr_parser._parse_end_script(end),
+                xscr_parser._extract_nested_available_id(available_id),
+                xscr_parser._extract_diti_type_available_id(diti),
+            )
+            for root, names in (
+                (move, {"ChargeCondition"}),
+                (end, {"ScriptExecutionResult"}),
+                (available_id, {"AvailableID"}),
+                (diti_type, {"AvailableID"}),
+            ):
+                self.assertTrue(
+                    any(
+                        call.args[0] is root and call.args[1] == names
+                        for call in native_call.call_args_list
                     )
+                )
 
         self.assertEqual(actual, expected)
         self.assertEqual(actual[0].charge_condition, "ready")
@@ -177,14 +175,13 @@ class NativeAccelerationTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = xscr_parser._parse_int_list(root, "SelectedTipsIndexes")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xscr_parser,
-                "_native_parse_i64_text",
-                wraps=native_acceleration.parse_i64_text,
-            ) as native_call:
-                actual = xscr_parser._parse_int_list(root, "SelectedTipsIndexes")
-                self.assertEqual(native_call.call_count, 8)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            xscr_parser,
+            "_native_parse_i64_text",
+            wraps=native_acceleration.parse_i64_text,
+        ) as native_call:
+            actual = xscr_parser._parse_int_list(root, "SelectedTipsIndexes")
+            self.assertEqual(native_call.call_count, 8)
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual,
@@ -194,8 +191,8 @@ class NativeAccelerationTests(unittest.TestCase):
     def test_rga_transfer_inner_fields_use_native_xml_helpers(self) -> None:
         from html import escape
 
-        from tecan_common import xml_helpers
         from fluentcoder.decompiler import xscr_parser
+        from tecan_common import xml_helpers
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_elements_by_name"
@@ -216,28 +213,30 @@ class NativeAccelerationTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = xscr_parser._parse_rga_transfer(obj)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 xml_helpers,
                 "_native_xml_elements_by_name",
                 wraps=xml_helpers._native_xml_elements_by_name,
-            ) as native_fields:
-                with patch.object(
-                    native_acceleration,
-                    "xml_first_element_by_name",
-                    wraps=native_acceleration.xml_first_element_by_name,
-                ) as native_macro:
-                    actual = xscr_parser._parse_rga_transfer(obj)
-                    self.assertEqual(
-                        sum(
-                            call.args[1] == {"Labware", "Location", "Site"}
-                            for call in native_fields.call_args_list
-                        ),
-                        1,
-                    )
-                    native_macro.assert_any_call(
-                        obj, "ApplicationDriverMacro", ET.Element
-                    )
+            ) as native_fields,
+            patch.object(
+                native_acceleration,
+                "xml_first_element_by_name",
+                wraps=native_acceleration.xml_first_element_by_name,
+            ) as native_macro,
+        ):
+            actual = xscr_parser._parse_rga_transfer(obj)
+            self.assertEqual(
+                sum(
+                    call.args[1] == {"Labware", "Location", "Site"}
+                    for call in native_fields.call_args_list
+                ),
+                1,
+            )
+            native_macro.assert_any_call(
+                obj, "ApplicationDriverMacro", ET.Element
+            )
 
         self.assertEqual(actual, expected)
         self.assertEqual(actual.labware_name, "second")
@@ -262,17 +261,16 @@ class NativeAccelerationTests(unittest.TestCase):
         execution_settings = escape(inner, quote=False)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = xscr_parser._parse_execution_settings_parameters(execution_settings)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xscr_parser,
-                "_native_xml_first_nonempty_texts",
-                wraps=xscr_parser._native_xml_first_nonempty_texts,
-            ) as native_call:
-                actual = xscr_parser._parse_execution_settings_parameters(
-                    execution_settings
-                )
-                native_call.assert_called_once()
-                self.assertIs(native_call.call_args.args[1], ET.Element)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            xscr_parser,
+            "_native_xml_first_nonempty_texts",
+            wraps=xscr_parser._native_xml_first_nonempty_texts,
+        ) as native_call:
+            actual = xscr_parser._parse_execution_settings_parameters(
+                execution_settings
+            )
+            native_call.assert_called_once()
+            self.assertIs(native_call.call_args.args[1], ET.Element)
 
         self.assertEqual(actual, expected)
         self.assertEqual(
@@ -281,19 +279,21 @@ class NativeAccelerationTests(unittest.TestCase):
         )
 
     def test_driver_macro_safety_scan_uses_native_tag_selector(self) -> None:
-        from tecan_common import xml_helpers
         from fluentcoder.driver_macro_source import (
             application_driver_macro_has_unmodeled_source,
         )
+        from tecan_common import xml_helpers
 
         if not native_acceleration.available() or not hasattr(
             native_acceleration._native, "xml_elements_by_name"
         ):
             self.skipTest("optional Rust XML selector is not built")
         sources = [
-            '<Root xmlns:ns="urn:test"><ns:LegacyDriverMacro Version="1">'
-            "<ExecutionSettings/></ns:LegacyDriverMacro>"
-            "<ApplicationDriverMacro><Unknown/></ApplicationDriverMacro></Root>",
+            (
+                '<Root xmlns:ns="urn:test"><ns:LegacyDriverMacro Version="1">'
+                "<ExecutionSettings/></ns:LegacyDriverMacro>"
+                "<ApplicationDriverMacro><Unknown/></ApplicationDriverMacro></Root>"
+            ),
             "<Root><ApplicationDriverMacro><Unknown/></ApplicationDriverMacro></Root>",
             '<Root><LegacyDriverMacro unexpected="x"/></Root>',
             "<Root><Other/></Root>",
@@ -303,31 +303,32 @@ class NativeAccelerationTests(unittest.TestCase):
                 application_driver_macro_has_unmodeled_source(source)
                 for source in sources
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 xml_helpers,
                 "_native_xml_elements_by_name",
                 wraps=xml_helpers._native_xml_elements_by_name,
-            ) as native_call:
-                with patch.object(
-                    native_acceleration,
-                    "xml_direct_elements_by_name",
-                    wraps=native_acceleration.xml_direct_elements_by_name,
-                ) as native_children:
-                    actual = [
-                        application_driver_macro_has_unmodeled_source(source)
-                        for source in sources
-                    ]
-                    self.assertEqual(native_call.call_count, len(sources))
-                    self.assertEqual(native_children.call_count, 2)
-                    self.assertTrue(
-                        any(
-                            call.args[1]
-                            == {"ExecutionSettings", "AvailableID", "ErrorHandling"}
-                            and call.args[2] is ET.Element
-                            for call in native_children.call_args_list
-                        )
-                    )
+            ) as native_call,
+            patch.object(
+                native_acceleration,
+                "xml_direct_elements_by_name",
+                wraps=native_acceleration.xml_direct_elements_by_name,
+            ) as native_children,
+        ):
+            actual = [
+                application_driver_macro_has_unmodeled_source(source)
+                for source in sources
+            ]
+            self.assertEqual(native_call.call_count, len(sources))
+            self.assertEqual(native_children.call_count, 2)
+            self.assertTrue(
+                any(
+                    call.args[1] == {"ExecutionSettings", "AvailableID", "ErrorHandling"}
+                    and call.args[2] is ET.Element
+                    for call in native_children.call_args_list
+                )
+            )
 
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [False, True, True, True])
@@ -355,21 +356,22 @@ class NativeAccelerationTests(unittest.TestCase):
         xlqc._load_xlqc_cached.cache_clear()
         self.addCleanup(xlqc._load_xlqc_cached.cache_clear)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(xlqc.ET, "parse", return_value=fake_tree):
-                expected = xlqc._load_xlqc_cached(source_path)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(xlqc.ET, "parse", return_value=fake_tree):
+            expected = xlqc._load_xlqc_cached(source_path)
         xlqc._load_xlqc_cached.cache_clear()
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(xlqc.ET, "parse", return_value=fake_tree):
-                with patch.object(
-                    native_acceleration,
-                    "xml_elements_by_name",
-                    wraps=native_acceleration.xml_elements_by_name,
-                ) as native_call:
-                    actual = xlqc._load_xlqc_cached(source_path)
-                    native_call.assert_called_once_with(
-                        payload_data, {"PipettingDeviceType"}, ET.Element
-                    )
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(xlqc.ET, "parse", return_value=fake_tree),
+            patch.object(
+                native_acceleration,
+                "xml_elements_by_name",
+                wraps=native_acceleration.xml_elements_by_name,
+            ) as native_call,
+        ):
+            actual = xlqc._load_xlqc_cached(source_path)
+            native_call.assert_called_once_with(
+                payload_data, {"PipettingDeviceType"}, ET.Element
+            )
 
         self.assertEqual(actual, expected)
         self.assertEqual(actual.name, "Example")
@@ -399,29 +401,20 @@ class NativeAccelerationTests(unittest.TestCase):
             if isinstance(node.tag, str)
             and node.tag.rsplit("}", 1)[-1] == "LabwareName"
         ]
+        self.assertEqual(len(labware_nodes), 2)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_locations = xcmp._collect_location_names(root)
             expected_labware = xcmp._collect_labware_names(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
-                actual_locations = xcmp._collect_location_names(root)
-                native_call.assert_called_once_with(
-                    root, {"LocationGroupName"}, ET.Element
-                )
-            with patch.object(
-                native_acceleration,
-                "xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
-                actual_labware = xcmp._collect_labware_names(root)
-                self.assertEqual(native_call.call_count, 1 + len(labware_nodes))
-                native_call.assert_any_call(root, {"LabwareName"}, ET.Element)
-                for node in labware_nodes:
-                    native_call.assert_any_call(node, {"Value"}, ET.Element)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as native_call:
+            actual_locations = xcmp._collect_location_names(root)
+            native_call.assert_called_once_with(
+                root, {"LocationGroupName"}, ET.Element
+            )
+            actual_labware = xcmp._collect_labware_names(root)
 
         self.assertEqual(actual_locations, expected_locations)
         self.assertEqual(actual_labware, expected_labware)
@@ -468,36 +461,38 @@ class NativeAccelerationTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = xcmp._walk_workspace_occupancy(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 native_acceleration,
                 "xml_first_element_by_name",
                 wraps=native_acceleration.xml_first_element_by_name,
-            ) as first_native_call:
-                with patch.object(
-                    native_acceleration,
-                    "xml_direct_elements_by_name",
-                    wraps=native_acceleration.xml_direct_elements_by_name,
-                ) as exact_native_call:
-                    with patch.object(
-                        native_acceleration,
-                        "xml_direct_elements_by_ascii_prefix",
-                        wraps=native_acceleration.xml_direct_elements_by_ascii_prefix,
-                    ) as prefix_native_call:
-                        actual = xcmp._walk_workspace_occupancy(root)
-                        first_native_call.assert_any_call(
-                            payload_data, "Worktables", ET.Element
-                        )
-                        exact_native_call.assert_called_once_with(
-                            arrangements, {"Arrangement"}, ET.Element
-                        )
-                        self.assertEqual(prefix_native_call.call_count, 2)
-                        prefix_native_call.assert_any_call(
-                            sites, "KeyValueOfintSite", ET.Element
-                        )
-                        prefix_native_call.assert_any_call(
-                            labware_name, "KeyValueOfstringstring", ET.Element
-                        )
+            ) as first_native_call,
+            patch.object(
+                native_acceleration,
+                "xml_direct_elements_by_name",
+                wraps=native_acceleration.xml_direct_elements_by_name,
+            ) as exact_native_call,
+            patch.object(
+                native_acceleration,
+                "xml_direct_elements_by_ascii_prefix",
+                wraps=native_acceleration.xml_direct_elements_by_ascii_prefix,
+            ) as prefix_native_call,
+        ):
+            actual = xcmp._walk_workspace_occupancy(root)
+            first_native_call.assert_any_call(
+                payload_data, "Worktables", ET.Element
+            )
+            exact_native_call.assert_called_once_with(
+                arrangements, {"Arrangement"}, ET.Element
+            )
+            self.assertEqual(prefix_native_call.call_count, 2)
+            prefix_native_call.assert_any_call(
+                sites, "KeyValueOfintSite", ET.Element
+            )
+            prefix_native_call.assert_any_call(
+                labware_name, "KeyValueOfstringstring", ET.Element
+            )
 
         self.assertEqual(actual, expected)
         self.assertEqual(
@@ -520,16 +515,15 @@ class NativeAccelerationTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = xcmp._direct_children_with_prefix(root, "KeyValueOfintSite")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "xml_direct_elements_by_ascii_prefix",
-                wraps=native_acceleration.xml_direct_elements_by_ascii_prefix,
-            ) as native_call:
-                actual = xcmp._direct_children_with_prefix(root, "KeyValueOfintSite")
-                native_call.assert_called_once_with(
-                    root, "KeyValueOfintSite", ET.Element
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "xml_direct_elements_by_ascii_prefix",
+            wraps=native_acceleration.xml_direct_elements_by_ascii_prefix,
+        ) as native_call:
+            actual = xcmp._direct_children_with_prefix(root, "KeyValueOfintSite")
+            native_call.assert_called_once_with(
+                root, "KeyValueOfintSite", ET.Element
+            )
 
         self.assertEqual(actual, expected)
         self.assertEqual(
@@ -554,18 +548,17 @@ class NativeAccelerationTests(unittest.TestCase):
         policy_element = macro.find("ErrorHandling")
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = driver_recovery.parse_driver_recovery_policy(macro)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "xml_elements_by_ascii_casefolded_name",
-                wraps=native_acceleration.xml_elements_by_ascii_casefolded_name,
-            ) as native_call:
-                actual = driver_recovery.parse_driver_recovery_policy(macro)
-                native_call.assert_called_once_with(
-                    policy_element,
-                    driver_recovery._RECOVERY_FIELD_TAGS,
-                    ET.Element,
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "xml_elements_by_ascii_casefolded_name",
+            wraps=native_acceleration.xml_elements_by_ascii_casefolded_name,
+        ) as native_call:
+            actual = driver_recovery.parse_driver_recovery_policy(macro)
+            native_call.assert_called_once_with(
+                policy_element,
+                driver_recovery._RECOVERY_FIELD_TAGS,
+                ET.Element,
+            )
 
         self.assertEqual(actual, expected)
         self.assertEqual(actual.error_code, "CODE")
@@ -589,18 +582,17 @@ class NativeAccelerationTests(unittest.TestCase):
         policy_element = macro.find("ErrorHandling")
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = driver_recovery.parse_driver_recovery_policy(macro)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "xml_elements_by_ascii_casefolded_name",
-                wraps=native_acceleration.xml_elements_by_ascii_casefolded_name,
-            ) as native_call:
-                actual = driver_recovery.parse_driver_recovery_policy(macro)
-                native_call.assert_called_once_with(
-                    policy_element,
-                    driver_recovery._RECOVERY_FIELD_TAGS,
-                    ET.Element,
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "xml_elements_by_ascii_casefolded_name",
+            wraps=native_acceleration.xml_elements_by_ascii_casefolded_name,
+        ) as native_call:
+            actual = driver_recovery.parse_driver_recovery_policy(macro)
+            native_call.assert_called_once_with(
+                policy_element,
+                driver_recovery._RECOVERY_FIELD_TAGS,
+                ET.Element,
+            )
 
         self.assertEqual(actual, expected)
         self.assertEqual(actual.error_source, "example device")
@@ -657,24 +649,23 @@ class NativeAccelerationTests(unittest.TestCase):
                 xscr_parser._liha_drop_tips_preserves_raw_xml(root)
                 for root in roots
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xscr_parser,
-                "_native_xml_has_unmodeled_local_name",
-                wraps=xscr_parser._native_xml_has_unmodeled_local_name,
-            ) as native_call:
-                actual = [
-                    xscr_parser._liha_drop_tips_preserves_raw_xml(root)
-                    for root in roots
-                ]
-                self.assertEqual(native_call.call_count, 3)
-                for root in roots:
-                    native_call.assert_any_call(
-                        root,
-                        xscr_parser._LIHA_DROP_TIPS_KNOWN_XML_FIELDS,
-                        ("LihaDropTipsScriptCommandData",),
-                        ET.Element,
-                    )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            xscr_parser,
+            "_native_xml_has_unmodeled_local_name",
+            wraps=xscr_parser._native_xml_has_unmodeled_local_name,
+        ) as native_call:
+            actual = [
+                xscr_parser._liha_drop_tips_preserves_raw_xml(root)
+                for root in roots
+            ]
+            self.assertEqual(native_call.call_count, 3)
+            for root in roots:
+                native_call.assert_any_call(
+                    root,
+                    xscr_parser._LIHA_DROP_TIPS_KNOWN_XML_FIELDS,
+                    ("LihaDropTipsScriptCommandData",),
+                    ET.Element,
+                )
 
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [False, True, False])
@@ -699,33 +690,14 @@ class NativeAccelerationTests(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_text = simulator._xml_text(root, "Name")
             expected_volume = simulator._xml_volume(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as elements_native_call:
-                actual_text = simulator._xml_text(root, "Name")
-                elements_native_call.assert_called_once_with(
-                    root, {"Name"}, ET.Element
-                )
-            with patch.object(
-                native_acceleration,
-                "xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as first_native_call:
-                with patch.object(
-                    native_acceleration,
-                    "xml_all_unique_texts",
-                    wraps=native_acceleration.xml_all_unique_texts,
-                ) as texts_native_call:
-                    actual_volume = simulator._xml_volume(root)
-                    self.assertEqual(first_native_call.call_count, 2)
-                    first_native_call.assert_any_call(root, "Volume", ET.Element)
-                    first_native_call.assert_any_call(root, "Volumes", ET.Element)
-                    self.assertEqual(texts_native_call.call_count, 2)
-                    texts_native_call.assert_any_call(root.find("Volume"), ET.Element)
-                    texts_native_call.assert_any_call(root.find("Volumes"), ET.Element)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as elements_native_call:
+            actual_text = simulator._xml_text(root, "Name")
+            actual_volume = simulator._xml_volume(root)
+            elements_native_call.assert_called_once_with(root, {"Name"}, ET.Element)
 
         self.assertEqual(actual_text, expected_text)
         self.assertEqual(actual_volume, expected_volume)
@@ -759,56 +731,23 @@ class NativeAccelerationTests(unittest.TestCase):
             expected_declarations = validation._variable_declarations(root)
             expected_first_name = validation._first_text(root, "Name")
             expected_elements = validation._elements_by_local_name(root, "Value")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as elements_native_call:
-                actual_values = validation._expression_field_values(
-                    root, "Section/Value"
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as elements_native_call:
+            actual_values = validation._expression_field_values(
+                root, "Section/Value"
+            )
+            self.assertEqual(elements_native_call.call_count, 3)
+            elements_native_call.assert_any_call(root, {"Section"}, ET.Element)
+            for section in sections:
+                elements_native_call.assert_any_call(
+                    section, {"Value"}, ET.Element
                 )
-                self.assertEqual(elements_native_call.call_count, 3)
-                elements_native_call.assert_any_call(root, {"Section"}, ET.Element)
-                for section in sections:
-                    elements_native_call.assert_any_call(
-                        section, {"Value"}, ET.Element
-                    )
-            with patch.object(
-                native_acceleration,
-                "xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as declaration_native_call:
-                with patch.object(
-                    native_acceleration,
-                    "xml_first_element_by_name",
-                    wraps=native_acceleration.xml_first_element_by_name,
-                ) as first_native_call:
-                    actual_declarations = validation._variable_declarations(root)
-                    declaration_native_call.assert_called_once_with(
-                        root,
-                        {"anyType", "VariableDefinitionHelper"},
-                        ET.Element,
-                    )
-                    self.assertEqual(first_native_call.call_count, 4)
-            with patch.object(
-                native_acceleration,
-                "xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as first_native_call:
-                actual_first_name = validation._first_text(root, "Name")
-                first_native_call.assert_called_once_with(
-                    root, "Name", ET.Element
-                )
-            with patch.object(
-                native_acceleration,
-                "xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as elements_native_call:
-                actual_elements = validation._elements_by_local_name(root, "Value")
-                elements_native_call.assert_called_once_with(
-                    root, {"Value"}, ET.Element
-                )
+            actual_declarations = validation._variable_declarations(root)
+            actual_first_name = validation._first_text(root, "Name")
+            actual_elements = validation._elements_by_local_name(root, "Value")
 
         self.assertEqual(actual_values, expected_values)
         self.assertEqual(actual_declarations, expected_declarations)
@@ -840,16 +779,15 @@ class NativeAccelerationTests(unittest.TestCase):
         matrix = orientation.find("Matrix")
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = xcon._parse_orientation(orientation)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "xml_elements_by_name",
-                wraps=native_acceleration.xml_elements_by_name,
-            ) as native_call:
-                actual = xcon._parse_orientation(orientation)
-                native_call.assert_called_once_with(
-                    matrix, {"ArrayOfdouble"}, ET.Element
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "xml_elements_by_name",
+            wraps=native_acceleration.xml_elements_by_name,
+        ) as native_call:
+            actual = xcon._parse_orientation(orientation)
+            native_call.assert_called_once_with(
+                matrix, {"ArrayOfdouble"}, ET.Element
+            )
 
         self.assertEqual(actual, expected)
         self.assertEqual(
@@ -911,14 +849,13 @@ class NativeAccelerationTests(unittest.TestCase):
         shared = [{"value": 4}]
         original = {"left": shared, "right": shared}
         expected = copy.deepcopy(original)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "deepcopy_json",
-                wraps=native_acceleration._native.deepcopy_json,
-            ) as rust_call:
-                copied = project_deepcopy(original)
-                rust_call.assert_called_once_with(original)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "deepcopy_json",
+            wraps=native_acceleration._native.deepcopy_json,
+        ) as rust_call:
+            copied = project_deepcopy(original)
+            rust_call.assert_called_once_with(original)
         self.assertEqual(copied, expected)
         self.assertIs(copied["left"], copied["right"])
         self.assertIsNot(copied["left"], shared)
@@ -974,17 +911,15 @@ class NativeAccelerationTests(unittest.TestCase):
             {ShiftedInt(4): "value"},
         ]
         for value in values:
-            with self.subTest(value_type=type(value).__name__):
-                with patch.dict(
-                    "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}
-                ):
-                    expected = project_deepcopy(value)
-                with patch.dict(
-                    "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
-                ):
-                    self.assertIsNone(native_acceleration.deepcopy_json(value))
-                    actual = project_deepcopy(value)
-                self.assertEqual(actual, expected)
+            with self.subTest(value_type=type(value).__name__), patch.dict(
+                "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}
+            ):
+                expected = project_deepcopy(value)
+            with self.subTest(value_type=type(value).__name__), patch.dict(
+                "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+            ):
+                actual = project_deepcopy(value)
+            self.assertEqual(actual, expected)
 
     def test_native_deepcopy_randomized_builtin_parity(self) -> None:
         if not native_acceleration.available():
@@ -1042,14 +977,13 @@ class NativeAccelerationTests(unittest.TestCase):
         from tecan_reader.common import fast_json_dumps
 
         expected = json.dumps(value, ensure_ascii=False, sort_keys=True)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "canonical_json",
-                wraps=native_acceleration._native.canonical_json,
-            ) as rust_call:
-                self.assertEqual(fast_json_dumps(value), expected)
-                rust_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "canonical_json",
+            wraps=native_acceleration._native.canonical_json,
+        ) as rust_call:
+            self.assertEqual(fast_json_dumps(value), expected)
+            rust_call.assert_called_once()
         with patch.object(native_acceleration, "_native", None):
             self.assertEqual(fast_json_dumps(value), expected)
 

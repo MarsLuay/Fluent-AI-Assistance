@@ -6,8 +6,8 @@ This module analyzes carrier/site capability records; it does not alter
 
 from __future__ import annotations
 
-from typing import Any, Mapping
-
+from collections.abc import Mapping
+from typing import Any
 
 DIRECT_SUPPORTED = "direct_supported_by_source"
 REGRIP_RESOLVED = "regrip_required_and_resolved"

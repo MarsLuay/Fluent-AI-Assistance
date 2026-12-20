@@ -9,11 +9,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.connector_graph_export as connector_graph_export_module
-from tecan_common import native_acceleration
 from fluent_pipeline.connector_graph_export import (
     build_connector_graph_from_geometry,
     write_connector_graph,
 )
+from tecan_common import native_acceleration
 
 
 class ConnectorGraphExportTests(unittest.TestCase):

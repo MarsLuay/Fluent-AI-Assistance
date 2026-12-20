@@ -8,27 +8,43 @@ or ``ExecutionChannel.ExecuteCommand``. Complements Gate 3/22 manifest checks.
 from __future__ import annotations
 
 import re
-from . import xml_compat as ET
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping, Protocol, Sequence
+from typing import Any, Protocol
 
 from tecan_common.native_acceleration import (
-    ascii_casefold_trim as _native_ascii_casefold_trim,
-    ascii_collapse_casefold_whitespace as _native_ascii_collapse_casefold_whitespace,
     ascii_casefold_equals as _native_ascii_casefold_equals,
-    parse_ascii_bool_text as _native_parse_ascii_bool_text,
+)
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
+    ascii_collapse_casefold_whitespace as _native_ascii_collapse_casefold_whitespace,
+)
+from tecan_common.native_acceleration import (
     ascii_variable_name_is_valid as _native_ascii_variable_name_is_valid,
+)
+from tecan_common.native_acceleration import (
     bracket_variable_names as _native_bracket_variable_names,
+)
+from tecan_common.native_acceleration import (
+    parse_ascii_bool_text as _native_parse_ascii_bool_text,
+)
+from tecan_common.native_acceleration import (
     xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_element_by_name as _native_xml_first_element_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
 )
 
+from . import xml_compat as ET
 from .api_v2.types import ApiV2ValidationError
 from .api_v2.validate_runtime import (
     runtime_error_for_validate_failure as _shared_runtime_error_for_validate_failure,
 )
-
 
 API_V2_ISSUE_ID = "api-v2-008"
 API_V2_METHOD = "AddLabware.Validate()"
@@ -299,7 +315,7 @@ def validate_add_labware_before_execute(
     if native_validate is not None:
         try:
             native_validate()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # native validation failures become validation results
             message = str(exc).strip() or "AddLabware.Validate() failed."
             return AddLabwareValidateResult(
                 ok=False,
@@ -462,9 +478,7 @@ def _looks_like_placeholder(value: str) -> bool:
         return True
     if normalized in _PLACEHOLDER_TOKENS:
         return True
-    if re.fullmatch(r"[\W_]+", normalized):
-        return True
-    return False
+    return bool(re.fullmatch(r"[\W_]+", normalized))
 
 
 def _bracket_variable_names(value: str) -> set[str]:

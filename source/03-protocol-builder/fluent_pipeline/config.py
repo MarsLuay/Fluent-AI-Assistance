@@ -7,7 +7,6 @@ from pathlib import Path
 
 from tecan_common import native_acceleration
 
-
 PACKAGE_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = PACKAGE_DIR.parent
 SOURCE_ROOT = PROJECT_DIR.parent

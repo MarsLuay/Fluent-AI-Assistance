@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any, Mapping, Sequence
 import hashlib
 import json
 import re
 import sqlite3
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
 
 from tecan_common.native_acceleration import ascii_lower as _native_ascii_lower
 
 from .runner import PipelineError
-
 
 PATTERN_SELECTION_SCHEMA_VERSION = "tecan.generation_pattern_selection.v1"
 DEFAULT_PATTERN_CONFIDENCE = 0.5
@@ -618,7 +618,7 @@ def _best_pattern_row(rows: list[sqlite3.Row], query: str) -> sqlite3.Row:
         confidence = float(row["confidence"] or 0.0)
         return (exact_type + name_match, -confidence, int(row["start_command_index"]), int(row["id"]))
 
-    return sorted(rows, key=rank)[0]
+    return min(rows, key=rank)
 
 
 def _pattern_result(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:

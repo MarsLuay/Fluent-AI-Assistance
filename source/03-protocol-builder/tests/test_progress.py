@@ -8,10 +8,15 @@ from types import SimpleNamespace
 from unittest import mock
 
 import fluent_pipeline.cli.rendering as rendering_module
-from tecan_common import native_acceleration
 from fluent_pipeline.cli.commands.projects import _cmd_create_collection
 from fluent_pipeline.cli.parser import _build_parser
-from fluent_pipeline.progress import ProgressEmitter, ProgressEvent, ProgressStage, render_plain_progress_event
+from fluent_pipeline.progress import (
+    ProgressEmitter,
+    ProgressEvent,
+    ProgressStage,
+    render_plain_progress_event,
+)
+from tecan_common import native_acceleration
 
 
 class ProgressTests(unittest.TestCase):
@@ -67,14 +72,13 @@ class ProgressTests(unittest.TestCase):
 
         with mock.patch.dict(
             "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), mock.patch.object(
+            rendering_module, "_native_ascii_lower", return_value=None
         ):
-            with mock.patch.object(
-                rendering_module, "_native_ascii_lower", return_value=None
-            ):
-                forced_fallback = [
-                    rendering_module.normalize_progress_mode(value)
-                    for value in values
-                ]
+            forced_fallback = [
+                rendering_module.normalize_progress_mode(value)
+                for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_create_collection_progress_defaults_to_auto(self):

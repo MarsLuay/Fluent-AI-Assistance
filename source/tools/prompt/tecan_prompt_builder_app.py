@@ -359,7 +359,7 @@ def detect_pattern_index() -> PatternIndexStatus:
             status.patterns = [dict(row) for row in rows]
         finally:
             conn.close()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # Surface any index failure in the status summary.
         status.error = str(exc)
     return status
 
@@ -562,7 +562,7 @@ def inspect_path_source(path: Path) -> SourceChoice:
     for zeia_path in zeia_paths:
         try:
             inspection = inspect_zeia_source(zeia_path)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # Keep scanning after any bad ZEIA source.
             print(f"Warning: could not inspect ZEIA through project inspection API: {zeia_path} ({exc})")
             continue
         manifests.append(inspection.manifest or {})
@@ -614,7 +614,7 @@ def enrich_source_from_selection(source: SourceChoice) -> None:
             continue
         try:
             inspection = inspect_zeia_source(path)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # Keep scanning after any bad ZEIA source.
             print(f"Warning: could not inspect ZEIA through project inspection API: {path} ({exc})")
             continue
         source.scripts.extend(inspection.scripts)
@@ -998,7 +998,7 @@ def copy_to_clipboard(text: str) -> bool:
         try:
             subprocess.run(command, input=text, text=True, check=True)
             return True
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # Try the next available clipboard utility.
             continue
     return False
 
@@ -1038,7 +1038,7 @@ def clear_screen() -> None:
     command = ["cmd.exe", "/c", "cls"] if platform.system().lower() == "windows" else ["clear"]
     try:
         subprocess.run(command, check=False)
-    except Exception:
+    except Exception:  # noqa: BLE001, S110  # Clearing the terminal is optional.
         pass
 
 
@@ -1049,7 +1049,7 @@ def bar() -> str:
 def load_json(path: Path) -> dict[str, Any]:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
+    except Exception:  # noqa: BLE001  # Treat unreadable or invalid optional JSON as absent.
         return {}
 
 
@@ -1067,7 +1067,7 @@ def dedupe_strings(values: Any) -> list[str]:
 def relative(path: Path) -> str:
     try:
         return path.resolve().relative_to(REPO_ROOT).as_posix()
-    except Exception:
+    except Exception:  # noqa: BLE001  # Fall back when a path cannot be resolved relative to the repo.
         return str(path)
 
 

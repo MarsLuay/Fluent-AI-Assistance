@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib import resources
-import json
-from typing import Any, Mapping
-
+from typing import Any
 
 REQUIRED_OFFLINE_GATE = "required_offline_gate"
 OPTIONAL_DIAGNOSTIC = "optional_diagnostic"
@@ -171,7 +171,8 @@ def readiness_gates() -> tuple[ReadinessGateDefinition, ...]:
     seen_numbers: set[int] = set()
     for index, raw in enumerate(raw_gates, start=1):
         if not isinstance(raw, dict):
-            raise ValueError(f"Readiness gate registry entry #{index} is not an object.")
+            # Readiness registry schema failures remain ValueErrors for callers.
+            raise ValueError(f"Readiness gate registry entry #{index} is not an object.")  # noqa: TRY004
         gate = ReadinessGateDefinition(
             gate_number=int(raw["number"]),
             id=str(raw["id"]),
@@ -326,9 +327,9 @@ def render_readiness_gate_registry_markdown(
         f"- Total active entries: `{len(readiness_gates())}`",
         "- Stable IDs are the contract; gate numbers are display labels only.",
         "",
-        f"`{fluent_gate.gate_label}` is an optional FluentControl import/load diagnostic. "
+        (f"`{fluent_gate.gate_label}` is an optional FluentControl import/load diagnostic. "
         "It is not required for offline `ready_to_import` status; use it when a live provider "
-        "is configured or manually open the generated artifact in Script Editor instead.",
+        "is configured or manually open the generated artifact in Script Editor instead."),
         "",
         "## Active Gates",
         "",

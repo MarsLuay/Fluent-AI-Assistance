@@ -4,9 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
-from .. import xml_compat as ET
 
-from .commands import API_V2_COMMAND_TYPES, XSCR_COMMAND_ID_TO_API_V2, command_from_xscr_object, command_to_xml
+from .. import xml_compat as ET
+from .commands import (
+    API_V2_COMMAND_TYPES,
+    XSCR_COMMAND_ID_TO_API_V2,
+    command_from_xscr_object,
+    command_to_xml,
+)
 from .native_provider import NativeToXmlProvider
 from .types import ApiV2ValidationError
 from .xml_compare import compare_command_xml, extract_command_objects_from_xscr
@@ -111,7 +116,7 @@ def _command_summary(command: Any) -> str:
     if callable(to_string):
         try:
             return str(to_string())
-        except Exception:
+        except Exception:  # noqa: BLE001, S110  # optional diagnostic string conversion
             pass
     return type(command).__name__
 

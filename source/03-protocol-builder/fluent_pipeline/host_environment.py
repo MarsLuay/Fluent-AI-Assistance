@@ -6,9 +6,10 @@ import hashlib
 import json
 import os
 import platform
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any
 
 HOST_ENVIRONMENT_SCHEMA_VERSION = "tecan.host_environment.v1"
 INVENTORY_RESOURCE = Path(__file__).resolve().parent / "data" / "host_state_inventory.json"
@@ -200,8 +201,11 @@ def drift_diagnostics(previous: Mapping[str, Any], current: Mapping[str, Any]) -
     curr_fc = _product(current, "FluentControl")
     if prev_fc.get("version") and curr_fc.get("version") and prev_fc.get("version") != curr_fc.get("version"):
         findings.append({"code": "fluentcontrol_version_changed", "message": "FluentControl version/build changed", "severity": "review"})
-    if (previous.get("fingerprint") or current.get("fingerprint")) and previous.get("fingerprint") != current.get("fingerprint"):
-        if not findings:
+    if (
+        (previous.get("fingerprint") or current.get("fingerprint"))
+        and previous.get("fingerprint") != current.get("fingerprint")
+        and not findings
+    ):
             findings.append({"code": "host_fingerprint_changed", "message": "Host environment fingerprint changed", "severity": "review"})
     return findings
 

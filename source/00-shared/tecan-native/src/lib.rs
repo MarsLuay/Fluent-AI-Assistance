@@ -16,8 +16,14 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
+<<<<<<< LOCAL 5802409ce3c83b16b8db065d8d7d82fedb4ff9db
 mod command_classification;
+=======
+mod catalog;
+>>>>>>> REMOTE be2731cc960ed2cf08099725f7ed6b049e5dc314
 mod fluent_naming;
+
+use catalog::{catalog_component_index_metadata, infer_component_category};
 
 struct ElementFrame {
     node: Py<PyAny>,
@@ -2325,18 +2331,65 @@ fn xml_all_unique_texts<'py>(
     Ok(Some(output.into_any()))
 }
 
+fn xscr_record_field_values<'py>(
+    py: Python<'py>,
+    record: &Bound<'py, PyAny>,
+    field_names: &[&str],
+    direct: bool,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Vec<String>>> {
+    let mut values = vec![String::new(); field_names.len()];
+    let iterator = if direct {
+        record.try_iter()?
+    } else {
+        record.call_method0("iter")?.try_iter()?
+    };
+    for element in iterator {
+        let element = element?;
+        if !element.get_type().is(element_type) {
+            return Ok(None);
+        }
+        let tag = element.getattr("tag")?;
+        if !tag.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let tag = tag.extract::<String>()?;
+        let local = tag.rsplit('}').next().unwrap_or(tag.as_str());
+        let Some(index) = field_names.iter().position(|name| *name == local) else {
+            continue;
+        };
+        if !values[index].is_empty() {
+            continue;
+        }
+        let text = element.getattr("text")?;
+        if text.is_none() {
+            continue;
+        }
+        if !text.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let text = text.extract::<String>()?;
+        let cleaned = trim_python_whitespace(&text);
+        if !cleaned.is_empty() {
+            values[index] = cleaned.to_owned();
+        }
+    }
+    Ok(Some(values))
+}
+
 #[pyfunction]
-fn xscr_command_records<'py>(
+fn xscr_record_sets<'py>(
     py: Python<'py>,
     root: &Bound<'py, PyAny>,
-    field_names: Vec<String>,
     element_type: &Bound<'py, PyAny>,
 ) -> PyResult<Option<Bound<'py, PyAny>>> {
     if !root.get_type().is(element_type) {
         return Ok(None);
     }
-    let field_names = field_names.into_iter().collect::<HashSet<_>>();
-    let output = PyList::empty(py);
+
+    let references = PyList::empty(py);
+    let prompts = PyList::empty(py);
+    let set_variables = PyList::empty(py);
     let iterator = root.call_method0("iter")?;
     for element in iterator.try_iter()? {
         let element = element?;
@@ -2348,62 +2401,336 @@ fn xscr_command_records<'py>(
             return Ok(None);
         }
         let tag = tag.extract::<String>()?;
-        if tag.rsplit('}').next().unwrap_or(tag.as_str()) != "Object" {
-            continue;
-        }
-        let attributes = element.getattr("attrib")?;
-        if !attributes.get_type().is(py.get_type::<PyDict>()) {
-            return Ok(None);
-        }
-        let attributes = attributes.cast::<PyDict>()?;
-        let Some(type_name) = attributes.get_item("Type")? else {
+        let local = tag.rsplit('}').next().unwrap_or(tag.as_str());
+        let spec: Option<(usize, &[&str], bool)> = match local {
+            "Reference" => Some((
+                0,
+                &["Guid", "TypeId", "ObjectName", "ObjectSubfolderPath"],
+                true,
+            )),
+            "QueryVariableStatement" => Some((
+                1,
+                &[
+                    "Name",
+                    "QueryPrompt",
+                    "MinimumText",
+                    "MaximumText",
+                    "LineNumber",
+                ],
+                false,
+            )),
+            "SetVariableStatement" => Some((2, &["Name", "Value", "LineNumber"], false)),
+            _ => None,
+        };
+        let Some((kind, field_names, direct)) = spec else {
             continue;
         };
-        if !type_name.get_type().is(py.get_type::<PyString>()) {
+        let Some(values) =
+            xscr_record_field_values(py, &element, field_names, direct, element_type)?
+        else {
             return Ok(None);
+        };
+        if kind == 0 && values.iter().all(String::is_empty) {
+            continue;
         }
-        let type_name = type_name.extract::<String>()?;
-        let mut fields: Vec<(String, String)> = Vec::new();
-        let children = element.call_method0("iter")?;
-        for child in children.try_iter()? {
-            let child = child?;
-            if !child.get_type().is(element_type) {
+        let row = PyList::empty(py);
+        for value in values {
+            row.append(value)?;
+        }
+        match kind {
+            0 => references.append(row)?,
+            1 => prompts.append(row)?,
+            _ => set_variables.append(row)?,
+        }
+    }
+
+    let output = PyList::empty(py);
+    output.append(references)?;
+    output.append(prompts)?;
+    output.append(set_variables)?;
+    Ok(Some(output.into_any()))
+}
+
+fn xscr_prompt_local_name<'py>(
+    py: Python<'py>,
+    element: &Bound<'py, PyAny>,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<String>> {
+    if !element.get_type().is(element_type) {
+        return Ok(None);
+    }
+    let tag = element.getattr("tag")?;
+    if !tag.get_type().is(py.get_type::<PyString>()) {
+        return Ok(None);
+    }
+    let tag = tag.extract::<String>()?;
+    Ok(Some(
+        tag.rsplit('}').next().unwrap_or(tag.as_str()).to_owned(),
+    ))
+}
+
+fn xscr_prompt_clean_text<'py>(
+    py: Python<'py>,
+    element: &Bound<'py, PyAny>,
+) -> PyResult<Option<String>> {
+    let text = element.getattr("text")?;
+    if text.is_none() {
+        return Ok(Some(String::new()));
+    }
+    if !text.get_type().is(py.get_type::<PyString>()) {
+        return Ok(None);
+    }
+    let text = text.extract::<String>()?;
+    Ok(Some(trim_python_whitespace(&text).to_owned()))
+}
+
+#[pyfunction]
+fn xscr_operator_prompts<'py>(
+    py: Python<'py>,
+    root: &Bound<'py, PyAny>,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !root.get_type().is(element_type) {
+        return Ok(None);
+    }
+    const PROMPT_FIELDS: [&str; 6] = [
+        "RUPScreenTitle",
+        "LineNumber",
+        "Instructions",
+        "RUPDisplayAndWait",
+        "RUPAutoClose",
+        "RUPTimeOut",
+    ];
+    const VARIABLE_FIELDS: [&str; 5] = [
+        "VariableName",
+        "DisplayText",
+        "DisplayType",
+        "AllowedValues",
+        "IsEnabled",
+    ];
+    let output = PyList::empty(py);
+    let statements = root.call_method0("iter")?;
+    for statement in statements.try_iter()? {
+        let statement = statement?;
+        let Some(statement_name) = xscr_prompt_local_name(py, &statement, element_type)? else {
+            return Ok(None);
+        };
+        if !matches!(
+            statement_name.as_str(),
+            "RUPVariableStatement" | "RUPWorktableStatement" | "RUPStandardStatement"
+        ) {
+            continue;
+        }
+
+        let mut prompt_values: [String; 6] = std::array::from_fn(|_| String::new());
+        let mut variable_records: Vec<[String; 5]> = Vec::new();
+        let descendants = statement.call_method0("iter")?;
+        for descendant in descendants.try_iter()? {
+            let descendant = descendant?;
+            let Some(name) = xscr_prompt_local_name(py, &descendant, element_type)? else {
                 return Ok(None);
+            };
+            if let Some(index) = PROMPT_FIELDS.iter().position(|field| *field == name) {
+                if prompt_values[index].is_empty() {
+                    let Some(value) = xscr_prompt_clean_text(py, &descendant)? else {
+                        return Ok(None);
+                    };
+                    if !value.is_empty() {
+                        prompt_values[index] = value;
+                    }
+                }
             }
-            let child_tag = child.getattr("tag")?;
-            if !child_tag.get_type().is(py.get_type::<PyString>()) {
-                return Ok(None);
+
+            if name == "RupVariableItem" {
+                let mut variable_values: [String; 5] = std::array::from_fn(|_| String::new());
+                for child in descendant.try_iter()? {
+                    let child = child?;
+                    let Some(child_name) = xscr_prompt_local_name(py, &child, element_type)? else {
+                        return Ok(None);
+                    };
+                    let Some(index) = VARIABLE_FIELDS
+                        .iter()
+                        .position(|field| *field == child_name)
+                    else {
+                        continue;
+                    };
+                    if variable_values[index].is_empty() {
+                        let Some(value) = xscr_prompt_clean_text(py, &child)? else {
+                            return Ok(None);
+                        };
+                        if !value.is_empty() {
+                            variable_values[index] = value;
+                        }
+                    }
+                }
+                if variable_values.iter().any(|value| !value.is_empty()) {
+                    variable_records.push(variable_values);
+                }
             }
-            let child_tag = child_tag.extract::<String>()?;
-            let local = child_tag.rsplit('}').next().unwrap_or(child_tag.as_str());
-            if !field_names.contains(local) {
-                continue;
+        }
+
+        if prompt_values[0].is_empty() && prompt_values[2].is_empty() && variable_records.is_empty()
+        {
+            continue;
+        }
+        let variables = PyList::empty(py);
+        for variable_values in variable_records {
+            let [name, display_text, display_type, allowed_values, enabled] = variable_values;
+            let variable = PyDict::new(py);
+            variable.set_item("name", name)?;
+            variable.set_item("display_text", display_text)?;
+            variable.set_item("display_type", display_type)?;
+            variable.set_item("allowed_values", allowed_values)?;
+            variable.set_item("enabled", enabled)?;
+            variables.append(variable)?;
+        }
+        let [
+            title,
+            line_number,
+            instructions,
+            display_and_wait,
+            auto_close,
+            timeout,
+        ] = prompt_values;
+        let prompt = PyDict::new(py);
+        prompt.set_item("kind", statement_name)?;
+        prompt.set_item("title", title)?;
+        prompt.set_item("line_number", line_number)?;
+        prompt.set_item("instructions", instructions)?;
+        prompt.set_item("display_and_wait", display_and_wait)?;
+        prompt.set_item("auto_close", auto_close)?;
+        prompt.set_item("timeout", timeout)?;
+        prompt.set_item("variables", variables)?;
+        output.append(prompt)?;
+    }
+    Ok(Some(output.into_any()))
+}
+
+struct XscrCommandRecord {
+    type_name: String,
+    fields: Vec<(String, String)>,
+}
+
+fn append_xscr_command_field(fields: &mut Vec<(String, String)>, name: &str, value: &str) {
+    if let Some((_, previous)) = fields.iter_mut().find(|(field_name, _)| field_name == name) {
+        if !previous.split(" | ").any(|part| part == value) {
+            previous.push_str(" | ");
+            previous.push_str(value);
+        }
+    } else {
+        fields.push((name.to_owned(), value.to_owned()));
+    }
+}
+
+fn collect_xscr_command_records<'py>(
+    py: Python<'py>,
+    element: &Bound<'py, PyAny>,
+    field_names: &HashSet<String>,
+    element_type: &Bound<'py, PyAny>,
+    active_records: &mut Vec<usize>,
+    records: &mut Vec<XscrCommandRecord>,
+    depth: usize,
+) -> PyResult<bool> {
+    if depth > 256 || !element.get_type().is(element_type) {
+        return Ok(false);
+    }
+    let tag = element.getattr("tag")?;
+    if !tag.get_type().is(py.get_type::<PyString>()) {
+        return Ok(false);
+    }
+    let tag = tag.extract::<String>()?;
+    let local = tag.rsplit('}').next().unwrap_or(tag.as_str());
+    let record_index = if local == "Object" {
+        let attributes = element.getattr("attrib")?;
+        if !attributes.get_type().is(py.get_type::<PyDict>()) {
+            return Ok(false);
+        }
+        if let Some(type_name) = attributes.cast::<PyDict>()?.get_item("Type")? {
+            if !type_name.get_type().is(py.get_type::<PyString>()) {
+                return Ok(false);
             }
-            let text = child.getattr("text")?;
-            if text.is_none() {
-                continue;
-            }
+            let index = records.len();
+            records.push(XscrCommandRecord {
+                type_name: type_name.extract::<String>()?,
+                fields: Vec::new(),
+            });
+            active_records.push(index);
+            Some(index)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    if !active_records.is_empty() && field_names.contains(local) {
+        let text = element.getattr("text")?;
+        if !text.is_none() {
             if !text.get_type().is(py.get_type::<PyString>()) {
-                return Ok(None);
+                return Ok(false);
             }
             let text = text.extract::<String>()?;
             let value = trim_python_whitespace(&text);
-            if value.is_empty() {
-                continue;
-            }
-            if let Some((_, previous)) = fields.iter_mut().find(|(name, _)| name == local) {
-                if !previous.split(" | ").any(|part| part == value) {
-                    previous.push_str(" | ");
-                    previous.push_str(value);
+            if !value.is_empty() {
+                for index in active_records.iter() {
+                    append_xscr_command_field(&mut records[*index].fields, local, value);
                 }
-            } else {
-                fields.push((local.to_owned(), value.to_owned()));
             }
         }
+    }
+
+    for child in element.try_iter()? {
+        let child = child?;
+        if !collect_xscr_command_records(
+            py,
+            &child,
+            field_names,
+            element_type,
+            active_records,
+            records,
+            depth + 1,
+        )? {
+            return Ok(false);
+        }
+    }
+    if let Some(record_index) = record_index {
+        if active_records.pop() != Some(record_index) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+#[pyfunction]
+fn xscr_command_records<'py>(
+    py: Python<'py>,
+    root: &Bound<'py, PyAny>,
+    field_names: Vec<String>,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !root.get_type().is(element_type) {
+        return Ok(None);
+    }
+    let field_names = field_names.into_iter().collect::<HashSet<_>>();
+    let mut active_records = Vec::new();
+    let mut records = Vec::new();
+    if !collect_xscr_command_records(
+        py,
+        root,
+        &field_names,
+        element_type,
+        &mut active_records,
+        &mut records,
+        1,
+    )? {
+        return Ok(None);
+    }
+    let output = PyList::empty(py);
+    for record in records {
         let row = PyList::empty(py);
-        row.append(type_name)?;
+        row.append(record.type_name)?;
         let field_rows = PyList::empty(py);
-        for (name, value) in fields {
+        for (name, value) in record.fields {
             field_rows.append((name, value))?;
         }
         row.append(field_rows)?;
@@ -2496,6 +2823,588 @@ fn delimited_text_rows<'py>(
         output.append(row)?;
     }
     Ok(Some(output.into_any()))
+}
+
+fn twl_casefold_name(py: Python<'_>, value: &str) -> PyResult<String> {
+    if value.is_ascii() {
+        return Ok(value.to_ascii_lowercase());
+    }
+    PyString::new(py, value)
+        .call_method0("casefold")?
+        .extract::<String>()
+}
+
+fn twl_normalized_task_values(
+    fields: &[(String, String, Option<usize>)],
+    folded_header: &[String],
+) -> Vec<(String, String)> {
+    let mut folded: HashMap<&str, &str> = HashMap::with_capacity(fields.len());
+    for (_, value, folded_index) in fields {
+        if let Some(index) = folded_index {
+            folded.insert(folded_header[*index].as_str(), value.as_str());
+        }
+    }
+    let aliases: [(&str, &[&str]); 10] = [
+        ("task_id", &["taskid", "task_id", "id"]),
+        ("task_name", &["taskname", "task_name", "task", "name"]),
+        ("process_id", &["processid", "process_id"]),
+        ("process_name", &["processname", "process_name", "process"]),
+        ("schedule", &["schedule", "scheduledtime", "starttime"]),
+        ("due_time", &["duetime", "due_time", "duedatetime", "due"]),
+        (
+            "iteration_count",
+            &["iterationcount", "iteration_count", "iterations", "count"],
+        ),
+        ("parameter", &["parameter", "parameters", "value"]),
+        (
+            "labware_group",
+            &["labwaregroup", "labware_group", "labwaregroupref"],
+        ),
+        ("comment", &["comment", "comments", "description"]),
+    ];
+    let mut normalized = Vec::new();
+    for (key, names) in aliases {
+        if let Some(value) = names
+            .iter()
+            .find_map(|name| folded.get(*name).copied().filter(|value| !value.is_empty()))
+        {
+            normalized.push((key.to_owned(), value.to_owned()));
+        }
+    }
+    normalized
+}
+
+fn twl_row_is_blank(record: &csv::StringRecord) -> bool {
+    !record
+        .iter()
+        .any(|value| !trim_python_whitespace(value).is_empty())
+}
+
+fn twl_delimited_record<'py>(
+    py: Python<'py>,
+    row: &csv::StringRecord,
+    header: &[String],
+    folded_header: &[String],
+    has_header: bool,
+    index: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let mut fields: Vec<(String, String, Option<usize>)> = Vec::new();
+    let mut field_positions = HashMap::<String, usize>::new();
+    for (column, raw_value) in row.iter().enumerate() {
+        let value = trim_python_whitespace(raw_value).to_owned();
+        if value.is_empty() {
+            continue;
+        }
+        let (key, folded_index) = if has_header && column < header.len() {
+            (header[column].clone(), Some(column))
+        } else {
+            (format!("column_{}", column + 1), None)
+        };
+        if let Some(position) = field_positions.get(&key).copied() {
+            fields[position].1 = value;
+        } else {
+            field_positions.insert(key.clone(), fields.len());
+            fields.push((key, value, folded_index));
+        }
+    }
+
+    let normalized = twl_normalized_task_values(&fields, folded_header);
+    fields.sort_by(|left, right| left.0.cmp(&right.0));
+    let field_object = PyDict::new(py);
+    for (name, value, _) in fields {
+        field_object.set_item(name, value)?;
+    }
+
+    let record = PyDict::new(py);
+    record.set_item("index", index as u64)?;
+    let source_line = index + if has_header { 2 } else { 1 };
+    record.set_item("source_line", source_line as u64)?;
+    record.set_item("fields", field_object)?;
+    for (name, value) in normalized {
+        record.set_item(name, value)?;
+    }
+    Ok(record)
+}
+
+fn twl_delimited_report_dict<'py>(
+    py: Python<'py>,
+    source_name: &str,
+    header: Option<Vec<String>>,
+    records: &Bound<'py, PyList>,
+    record_count: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let report = PyDict::new(py);
+    report.set_item("kind", "task_input")?;
+    report.set_item("schema_version", "tecan.task_input.v1")?;
+    report.set_item("format", "delimited")?;
+    report.set_item("source", source_name)?;
+    report.set_item("entry", source_name)?;
+    let object_name = Path::new(source_name)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+    report.set_item("object_name", object_name)?;
+    if let Some(header) = header {
+        report.set_item("header", PyList::new(py, header)?)?;
+    }
+    report.set_item("records", records)?;
+    report.set_item("record_count", record_count as u64)?;
+    let unknown_fields = PyDict::new(py);
+    report.set_item("unknown_fields", unknown_fields)?;
+    let source_metadata = PyDict::new(py);
+    source_metadata.set_item("format", "delimited")?;
+    source_metadata.set_item("unknown_fields", PyDict::new(py))?;
+    report.set_item("source_metadata", source_metadata)?;
+    Ok(report)
+}
+
+#[pyfunction]
+fn twl_delimited_report_native<'py>(
+    py: Python<'py>,
+    text: &str,
+    source_name: &str,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let delimiter = if text.contains('\t') { b'\t' } else { b',' };
+    let mut reader = ReaderBuilder::new()
+        .delimiter(delimiter)
+        .has_headers(false)
+        .flexible(true)
+        .from_reader(text.as_bytes());
+    let mut rows = reader.records();
+    let first_record = loop {
+        match rows.next() {
+            Some(Ok(record)) if twl_row_is_blank(&record) => continue,
+            Some(Ok(record)) => break Some(record),
+            Some(Err(_)) => return Ok(None),
+            None => break None,
+        }
+    };
+    let Some(first_record) = first_record else {
+        let records = PyList::empty(py);
+        let report = twl_delimited_report_dict(py, source_name, None, &records, 0)?;
+        return Ok(Some(report.into_any()));
+    };
+
+    let header = first_record
+        .iter()
+        .map(|value| trim_python_whitespace(value).to_owned())
+        .collect::<Vec<_>>();
+    let known_fields = [
+        "id",
+        "name",
+        "task",
+        "taskid",
+        "taskname",
+        "process",
+        "processid",
+        "processname",
+        "script",
+        "scriptname",
+        "value",
+        "type",
+        "datatype",
+        "source",
+        "target",
+        "status",
+        "enabled",
+        "order",
+        "sequence",
+        "parameter",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect::<HashSet<_>>();
+    let mut has_header = false;
+    for name in &header {
+        if known_fields.contains(&twl_casefold_name(py, name)?) {
+            has_header = true;
+            break;
+        }
+    }
+
+    let folded_header = if has_header {
+        header
+            .iter()
+            .map(|name| twl_casefold_name(py, name))
+            .collect::<PyResult<Vec<_>>>()?
+    } else {
+        Vec::new()
+    };
+    let records = PyList::empty(py);
+    let mut row_index = 0;
+    if !has_header {
+        records.append(twl_delimited_record(
+            py,
+            &first_record,
+            &header,
+            &folded_header,
+            false,
+            row_index,
+        )?)?;
+        row_index += 1;
+    }
+    for result in rows {
+        let row = match result {
+            Ok(row) => row,
+            Err(_) => return Ok(None),
+        };
+        if twl_row_is_blank(&row) {
+            continue;
+        }
+        records.append(twl_delimited_record(
+            py,
+            &row,
+            &header,
+            &folded_header,
+            has_header,
+            row_index,
+        )?)?;
+        row_index += 1;
+    }
+    let report_header = Some(if has_header { header } else { Vec::new() });
+    let report = twl_delimited_report_dict(py, source_name, report_header, &records, row_index)?;
+    Ok(Some(report.into_any()))
+}
+
+type TwlXmlRecord<'py> = (Bound<'py, PyDict>, BTreeMap<String, BTreeSet<String>>);
+
+fn twl_xml_cached_casefold(
+    py: Python<'_>,
+    value: &str,
+    cache: &mut HashMap<String, String>,
+) -> PyResult<String> {
+    if let Some(folded) = cache.get(value) {
+        return Ok(folded.clone());
+    }
+    let folded = twl_casefold_name(py, value)?;
+    cache.insert(value.to_owned(), folded.clone());
+    Ok(folded)
+}
+
+fn twl_xml_assign_value<'py>(
+    values: &mut Vec<(String, Bound<'py, PyAny>)>,
+    positions: &mut HashMap<String, usize>,
+    name: String,
+    value: Bound<'py, PyAny>,
+) {
+    if let Some(position) = positions.get(&name).copied() {
+        values[position].1 = value;
+    } else {
+        positions.insert(name.clone(), values.len());
+        values.push((name, value));
+    }
+}
+
+fn twl_xml_normalized_task_values<'py>(
+    py: Python<'py>,
+    values: &[(String, Bound<'py, PyAny>)],
+    casefold_cache: &mut HashMap<String, String>,
+) -> PyResult<Vec<(&'static str, Bound<'py, PyAny>)>> {
+    let mut folded = HashMap::<String, Bound<'py, PyAny>>::with_capacity(values.len());
+    for (name, value) in values {
+        folded.insert(
+            twl_xml_cached_casefold(py, name, casefold_cache)?,
+            value.clone(),
+        );
+    }
+    let aliases: [(&str, &[&str]); 10] = [
+        ("task_id", &["taskid", "task_id", "id"]),
+        ("task_name", &["taskname", "task_name", "task", "name"]),
+        ("process_id", &["processid", "process_id"]),
+        ("process_name", &["processname", "process_name", "process"]),
+        ("schedule", &["schedule", "scheduledtime", "starttime"]),
+        ("due_time", &["duetime", "due_time", "duedatetime", "due"]),
+        (
+            "iteration_count",
+            &["iterationcount", "iteration_count", "iterations", "count"],
+        ),
+        ("parameter", &["parameter", "parameters", "value"]),
+        (
+            "labware_group",
+            &["labwaregroup", "labware_group", "labwaregroupref"],
+        ),
+        ("comment", &["comment", "comments", "description"]),
+    ];
+    let mut normalized = Vec::new();
+    for (key, names) in aliases {
+        for name in names {
+            let Some(value) = folded.get(*name) else {
+                continue;
+            };
+            if value.is_none()
+                || (value.is_instance_of::<PyString>() && value.extract::<String>()?.is_empty())
+            {
+                continue;
+            }
+            normalized.push((key, value.clone()));
+            break;
+        }
+    }
+    Ok(normalized)
+}
+
+fn twl_xml_element_record<'py>(
+    py: Python<'py>,
+    element: &Bound<'py, PyAny>,
+    index: usize,
+    element_type: &Bound<'py, PyAny>,
+    known_fields: &HashSet<String>,
+    casefold_cache: &mut HashMap<String, String>,
+) -> PyResult<Option<TwlXmlRecord<'py>>> {
+    if !element.get_type().is(element_type) {
+        return Ok(None);
+    }
+    let mut values = Vec::new();
+    let mut value_positions = HashMap::new();
+    let mut unknown = BTreeMap::<String, BTreeSet<String>>::new();
+    for child in element.try_iter()? {
+        let child = child?;
+        if !child.get_type().is(element_type) {
+            return Ok(None);
+        }
+        let tag = child.getattr("tag")?;
+        if !tag.is_instance_of::<PyString>() {
+            continue;
+        }
+        if !tag.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let tag = tag.extract::<String>()?;
+        let name = tag.rsplit('}').next().unwrap_or(tag.as_str()).to_owned();
+        let has_children = child.call_method0("__len__")?.extract::<usize>()? > 0;
+        if has_children {
+            let Some((nested, _)) = twl_xml_element_record(
+                py,
+                &child,
+                index,
+                element_type,
+                known_fields,
+                casefold_cache,
+            )?
+            else {
+                return Ok(None);
+            };
+            if nested.len() > 0 {
+                twl_xml_assign_value(&mut values, &mut value_positions, name, nested.into_any());
+            }
+            continue;
+        }
+        let text = child.getattr("text")?;
+        let text = if text.is_none() {
+            String::new()
+        } else {
+            if !text.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            collapse_python_whitespace(&text.extract::<String>()?)
+        };
+        if text.is_empty() {
+            continue;
+        }
+        if known_fields.contains(&twl_xml_cached_casefold(py, &name, casefold_cache)?) {
+            twl_xml_assign_value(
+                &mut values,
+                &mut value_positions,
+                name,
+                PyString::new(py, &text).into_any(),
+            );
+        } else {
+            unknown.entry(name).or_default().insert(text);
+        }
+    }
+
+    let attributes = element.getattr("attrib")?;
+    if !attributes.get_type().is(py.get_type::<PyDict>()) {
+        return Ok(None);
+    }
+    for (name, value) in attributes.cast::<PyDict>()?.iter() {
+        if !name.get_type().is(py.get_type::<PyString>())
+            || !value.get_type().is(py.get_type::<PyString>())
+        {
+            return Ok(None);
+        }
+        let name = name.extract::<String>()?;
+        let name = name.rsplit('}').next().unwrap_or(name.as_str()).to_owned();
+        if known_fields.contains(&twl_xml_cached_casefold(py, &name, casefold_cache)?) {
+            twl_xml_assign_value(&mut values, &mut value_positions, name, value.clone());
+        } else {
+            unknown
+                .entry(name)
+                .or_default()
+                .insert(value.extract::<String>()?);
+        }
+    }
+
+    let record = PyDict::new(py);
+    if values.is_empty() && unknown.is_empty() {
+        return Ok(Some((record, unknown)));
+    }
+    let normalized = twl_xml_normalized_task_values(py, &values, casefold_cache)?;
+    values.sort_by(|left, right| left.0.cmp(&right.0));
+    let fields = PyDict::new(py);
+    for (name, value) in values {
+        fields.set_item(name, value)?;
+    }
+    record.set_item("index", index as u64)?;
+    record.set_item("source_line", (index + 1) as u64)?;
+    record.set_item("fields", fields)?;
+    for (name, value) in normalized {
+        record.set_item(name, value)?;
+    }
+    if !unknown.is_empty() {
+        let unknown_fields = PyDict::new(py);
+        for (name, values) in &unknown {
+            let items = PyList::empty(py);
+            for value in values {
+                items.append(value)?;
+            }
+            unknown_fields.set_item(name, items)?;
+        }
+        record.set_item("unknown_fields", unknown_fields)?;
+    }
+    Ok(Some((record, unknown)))
+}
+
+fn twl_xml_unknown_values_dict<'py>(
+    py: Python<'py>,
+    unknown_fields: &BTreeMap<String, Vec<String>>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let output = PyDict::new(py);
+    for (name, values) in unknown_fields {
+        let items = PyList::empty(py);
+        for value in values {
+            items.append(value)?;
+        }
+        output.set_item(name, items)?;
+    }
+    Ok(output)
+}
+
+#[pyfunction]
+fn twl_xml_report_native<'py>(
+    py: Python<'py>,
+    root: &Bound<'py, PyAny>,
+    source_name: &str,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !root.get_type().is(element_type) {
+        return Ok(None);
+    }
+    let record_names = ["task", "taskrecord", "input", "item", "record"]
+        .into_iter()
+        .collect::<HashSet<_>>();
+    let mut casefold_cache = HashMap::new();
+    let iterator = root.call_method0("iter")?;
+    let mut record_nodes = Vec::new();
+    for element in iterator.try_iter()? {
+        let element = element?;
+        if !element.get_type().is(element_type) {
+            return Ok(None);
+        }
+        let tag = element.getattr("tag")?;
+        if !tag.is_instance_of::<PyString>() {
+            continue;
+        }
+        if !tag.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let tag = tag.extract::<String>()?;
+        let local_name = tag.rsplit('}').next().unwrap_or(tag.as_str());
+        let folded = twl_xml_cached_casefold(py, local_name, &mut casefold_cache)?;
+        if record_names.contains(folded.as_str())
+            && element.call_method0("__len__")?.extract::<usize>()? > 0
+        {
+            record_nodes.push(element);
+        }
+    }
+    if record_nodes.is_empty() {
+        record_nodes.push(root.clone());
+    }
+
+    let known_fields = [
+        "id",
+        "name",
+        "task",
+        "taskid",
+        "taskname",
+        "process",
+        "processid",
+        "processname",
+        "script",
+        "scriptname",
+        "value",
+        "type",
+        "datatype",
+        "source",
+        "target",
+        "status",
+        "enabled",
+        "order",
+        "sequence",
+        "parameter",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect::<HashSet<_>>();
+
+    let records = PyList::empty(py);
+    let mut report_unknown_fields = BTreeMap::<String, Vec<String>>::new();
+    let mut record_count = 0;
+    for (index, element) in record_nodes.iter().enumerate() {
+        let Some((record, unknown)) = twl_xml_element_record(
+            py,
+            element,
+            index,
+            element_type,
+            &known_fields,
+            &mut casefold_cache,
+        )?
+        else {
+            return Ok(None);
+        };
+        if record.len() == 0 {
+            continue;
+        }
+        records.append(record)?;
+        record_count += 1;
+        for (name, values) in unknown {
+            let bucket = report_unknown_fields.entry(name).or_default();
+            for value in values {
+                if bucket.len() == 20 {
+                    break;
+                }
+                if !bucket.contains(&value) {
+                    bucket.push(value);
+                }
+            }
+        }
+    }
+
+    let report = PyDict::new(py);
+    report.set_item("kind", "task_input")?;
+    report.set_item("schema_version", "tecan.task_input.v1")?;
+    report.set_item("format", "xml")?;
+    report.set_item("source", source_name)?;
+    report.set_item("entry", source_name)?;
+    let object_name = Path::new(source_name)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+    report.set_item("object_name", object_name)?;
+    report.set_item("records", records)?;
+    report.set_item("record_count", record_count as u64)?;
+    report.set_item(
+        "unknown_fields",
+        twl_xml_unknown_values_dict(py, &report_unknown_fields)?,
+    )?;
+    let source_metadata = PyDict::new(py);
+    source_metadata.set_item("format", "xml")?;
+    source_metadata.set_item(
+        "unknown_fields",
+        twl_xml_unknown_values_dict(py, &report_unknown_fields)?,
+    )?;
+    report.set_item("source_metadata", source_metadata)?;
+    Ok(Some(report.into_any()))
 }
 
 #[pyfunction]
@@ -3542,6 +4451,475 @@ fn casefold_alias_values<'py>(
         } else {
             output.append(py.None())?;
         }
+    }
+    Ok(Some(output.into_any()))
+}
+
+type SchedulerUnknownFields = BTreeMap<String, (Vec<String>, HashSet<String>)>;
+type SchedulerRecordResult<'py> =
+    Option<(Option<Bound<'py, PyDict>>, BTreeMap<String, Vec<String>>)>;
+
+fn scheduler_casefold_name(py: Python<'_>, value: &str) -> PyResult<String> {
+    if value.is_ascii() {
+        return Ok(value.to_ascii_lowercase());
+    }
+    PyString::new(py, value)
+        .call_method0("casefold")?
+        .extract::<String>()
+}
+
+fn scheduler_store_field(
+    py: Python<'_>,
+    known_fields: &HashSet<String>,
+    fields: &mut Vec<(String, String)>,
+    field_positions: &mut HashMap<String, usize>,
+    unknown: &mut SchedulerUnknownFields,
+    name: String,
+    value: String,
+) -> PyResult<()> {
+    let folded = scheduler_casefold_name(py, &name)?;
+    if known_fields.contains(&folded) {
+        if let Some(index) = field_positions.get(&name).copied() {
+            fields[index].1 = value;
+        } else {
+            field_positions.insert(name.clone(), fields.len());
+            fields.push((name, value));
+        }
+    } else {
+        let (values, seen) = unknown.entry(name).or_default();
+        if values.len() < 20 && seen.insert(value.clone()) {
+            values.push(value);
+        }
+    }
+    Ok(())
+}
+
+fn scheduler_record_unknown_dict<'py>(
+    py: Python<'py>,
+    unknown: &BTreeMap<String, Vec<String>>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let output = PyDict::new(py);
+    for (name, values) in unknown {
+        let list = PyList::empty(py);
+        for value in values {
+            list.append(value)?;
+        }
+        output.set_item(name, list)?;
+    }
+    Ok(output)
+}
+
+fn scheduler_native_record<'py>(
+    py: Python<'py>,
+    element: &Bound<'py, PyAny>,
+    index: usize,
+    kind: &str,
+    source_name: &str,
+    element_type: &Bound<'py, PyAny>,
+    known_fields: &HashSet<String>,
+) -> PyResult<SchedulerRecordResult<'py>> {
+    let attributes = element.getattr("attrib")?;
+    if !attributes.get_type().is(py.get_type::<PyDict>()) {
+        return Ok(None);
+    }
+    let attributes = attributes.cast::<PyDict>()?;
+    let mut fields = Vec::new();
+    let mut field_positions = HashMap::new();
+    let mut unknown = BTreeMap::new();
+    for (name, value) in attributes.iter() {
+        if !name.get_type().is(py.get_type::<PyString>())
+            || !value.get_type().is(py.get_type::<PyString>())
+        {
+            return Ok(None);
+        }
+        let name = name.extract::<String>()?;
+        let local_name = name.rsplit('}').next().unwrap_or(name.as_str());
+        scheduler_store_field(
+            py,
+            known_fields,
+            &mut fields,
+            &mut field_positions,
+            &mut unknown,
+            local_name.to_owned(),
+            value.extract::<String>()?,
+        )?;
+    }
+
+    for child in element.try_iter()? {
+        let child = child?;
+        if !child.get_type().is(element_type) {
+            return Ok(None);
+        }
+        let tag = child.getattr("tag")?;
+        if !tag.is_instance_of::<PyString>() {
+            continue;
+        }
+        if !tag.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let tag = tag.extract::<String>()?;
+        let local_name = tag.rsplit('}').next().unwrap_or(tag.as_str());
+        let raw_text = child.getattr("text")?;
+        let value = if raw_text.is_none() {
+            String::new()
+        } else {
+            if !raw_text.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            collapse_python_whitespace(&raw_text.extract::<String>()?)
+        };
+        if value.is_empty() || child.call_method0("__len__")?.extract::<usize>()? != 0 {
+            continue;
+        }
+        scheduler_store_field(
+            py,
+            known_fields,
+            &mut fields,
+            &mut field_positions,
+            &mut unknown,
+            local_name.to_owned(),
+            value,
+        )?;
+    }
+    if fields.is_empty() && unknown.is_empty() {
+        return Ok(Some((None, BTreeMap::new())));
+    }
+
+    let object_name = ["Name", "TaskName", "ProcessName"]
+        .iter()
+        .find_map(|candidate| {
+            fields
+                .iter()
+                .find(|(name, value)| name == candidate && !value.is_empty())
+                .map(|(_, value)| value.clone())
+        })
+        .unwrap_or_default();
+
+    let mut folded_fields = HashMap::with_capacity(fields.len());
+    for (name, value) in &fields {
+        folded_fields.insert(scheduler_casefold_name(py, name)?, value.as_str());
+    }
+    let aliases: [(&str, &[&str]); 8] = [
+        ("process_id", &["processid", "id"]),
+        ("process_name", &["processname", "name"]),
+        ("task_id", &["taskid", "id"]),
+        ("task_name", &["taskname", "name"]),
+        ("script_name", &["scriptname", "script"]),
+        ("schedule", &["schedule"]),
+        ("due_time", &["duetime", "duedatetime"]),
+        ("iteration_count", &["iterationcount", "count"]),
+    ];
+    let mut normalized = Vec::new();
+    for (key, names) in aliases {
+        if let Some(value) = names
+            .iter()
+            .find_map(|name| folded_fields.get(*name).copied().filter(|v| !v.is_empty()))
+        {
+            normalized.push((key, value.to_owned()));
+        }
+    }
+
+    fields.sort_by(|left, right| left.0.cmp(&right.0));
+    let sorted_fields = PyDict::new(py);
+    for (name, value) in &fields {
+        sorted_fields.set_item(name, value)?;
+    }
+    let mut sorted_unknown = BTreeMap::new();
+    for (name, (mut values, _)) in unknown {
+        values.sort();
+        sorted_unknown.insert(name, values);
+    }
+    let unknown_fields = scheduler_record_unknown_dict(py, &sorted_unknown)?;
+    let metadata = PyDict::new(py);
+    metadata.set_item("unknown_fields", unknown_fields)?;
+
+    let record = PyDict::new(py);
+    record.set_item("kind", kind)?;
+    record.set_item("source", source_name)?;
+    record.set_item("entry", source_name)?;
+    record.set_item("object_name", object_name)?;
+    record.set_item("record_index", index)?;
+    record.set_item("source_line", index + 1)?;
+    record.set_item("fields", sorted_fields)?;
+    for (key, value) in normalized {
+        record.set_item(key, value)?;
+    }
+    record.set_item("source_metadata", metadata)?;
+    Ok(Some((Some(record), sorted_unknown)))
+}
+
+#[pyfunction]
+fn scheduler_report_native<'py>(
+    py: Python<'py>,
+    root: &Bound<'py, PyAny>,
+    source_name: &str,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !root.get_type().is(element_type) {
+        return Ok(None);
+    }
+    let scheduler_names = [
+        "scheduler",
+        "process",
+        "task",
+        "scheduledprocess",
+        "scheduledtask",
+    ];
+    let known_fields = [
+        "id",
+        "guid",
+        "name",
+        "description",
+        "process",
+        "processid",
+        "task",
+        "taskid",
+        "script",
+        "scriptname",
+        "enabled",
+        "status",
+        "schedule",
+        "priority",
+        "order",
+        "input",
+        "output",
+        "timeout",
+        "workingdirectory",
+        "arguments",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect::<HashSet<_>>();
+
+    let processes = PyList::empty(py);
+    let tasks = PyList::empty(py);
+    let mut process_unknowns = Vec::new();
+    let mut task_unknowns = Vec::new();
+    let iterator = root.call_method0("iter")?;
+    for (index, element) in iterator.try_iter()?.enumerate() {
+        let element = element?;
+        if !element.get_type().is(element_type) {
+            return Ok(None);
+        }
+        let tag = element.getattr("tag")?;
+        if !tag.is_instance_of::<PyString>() {
+            continue;
+        }
+        if !tag.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let tag = tag.extract::<String>()?;
+        let local = tag.rsplit('}').next().unwrap_or(tag.as_str());
+        let folded = scheduler_casefold_name(py, local)?;
+        if !scheduler_names
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(&folded))
+        {
+            continue;
+        }
+        let (kind, is_process) = match folded.as_str() {
+            "process" | "scheduledprocess" | "scheduler" => ("scheduler_process", true),
+            "task" | "scheduledtask" => ("scheduler_task", false),
+            _ => continue,
+        };
+        let Some((record, unknown)) = scheduler_native_record(
+            py,
+            &element,
+            index,
+            kind,
+            source_name,
+            element_type,
+            &known_fields,
+        )?
+        else {
+            return Ok(None);
+        };
+        let Some(record) = record else {
+            continue;
+        };
+        if is_process {
+            processes.append(record)?;
+            process_unknowns.push(unknown);
+        } else {
+            tasks.append(record)?;
+            task_unknowns.push(unknown);
+        }
+    }
+
+    let mut merged_unknown: SchedulerUnknownFields = BTreeMap::new();
+    for group in process_unknowns.into_iter().chain(task_unknowns) {
+        for (name, values) in group {
+            let (merged, seen) = merged_unknown.entry(name).or_default();
+            for value in values {
+                if merged.len() == 20 {
+                    break;
+                }
+                if seen.insert(value.clone()) {
+                    merged.push(value);
+                }
+            }
+        }
+    }
+    let unknown_fields = PyDict::new(py);
+    for (name, (mut values, _)) in merged_unknown {
+        values.sort();
+        let list = PyList::empty(py);
+        for value in values {
+            list.append(value)?;
+        }
+        unknown_fields.set_item(name, list)?;
+    }
+    let source_metadata = PyDict::new(py);
+    source_metadata.set_item("unknown_fields", unknown_fields)?;
+    let object_name = std::path::Path::new(source_name)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+
+    let report = PyDict::new(py);
+    report.set_item("kind", "scheduler")?;
+    report.set_item("source", source_name)?;
+    report.set_item("entry", source_name)?;
+    report.set_item("object_name", object_name)?;
+    report.set_item("scheduler_processes", processes)?;
+    report.set_item("scheduler_tasks", tasks)?;
+    report.set_item("source_metadata", source_metadata)?;
+    Ok(Some(report.into_any()))
+}
+
+#[pyfunction]
+fn xscr_variable_records<'py>(
+    py: Python<'py>,
+    root: &Bound<'py, PyAny>,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !root.get_type().is(element_type) {
+        return Ok(None);
+    }
+    let output = PyList::empty(py);
+    let iterator = root.call_method0("iter")?;
+    for element in iterator.try_iter()? {
+        let element = element?;
+        if !element.get_type().is(element_type) {
+            return Ok(None);
+        }
+        let tag = element.getattr("tag")?;
+        if !tag.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let tag = tag.extract::<String>()?;
+        let local = tag.rsplit('}').next().unwrap_or(tag.as_str());
+        let attributes = element.getattr("attrib")?;
+        if !attributes.get_type().is(py.get_type::<PyDict>()) {
+            return Ok(None);
+        }
+        let is_candidate = if matches!(local, "anyType" | "VariableDefinitionHelper") {
+            true
+        } else if attributes.cast::<PyDict>()?.is_empty() {
+            false
+        } else {
+            let mut type_hint = String::new();
+            for value in attributes.call_method0("values")?.try_iter()? {
+                let value = value?;
+                if !value.get_type().is(py.get_type::<PyString>()) {
+                    return Ok(None);
+                }
+                let value = value.extract::<String>()?;
+                if !type_hint.is_empty() {
+                    type_hint.push(' ');
+                }
+                type_hint.push_str(&value);
+            }
+            type_hint.contains("VariableDefinitionHelper")
+        };
+        if !is_candidate {
+            continue;
+        }
+
+        let mut has_name = false;
+        let mut has_type_name = false;
+        let mut name = String::new();
+        let mut variable_type = String::new();
+        let mut scope = String::new();
+        let mut query = String::new();
+        let mut prompt = String::new();
+        let mut read_only = String::new();
+        let mut default_values = Vec::new();
+        for child in element.try_iter()? {
+            let child = child?;
+            if !child.get_type().is(element_type) {
+                return Ok(None);
+            }
+            let child_tag = child.getattr("tag")?;
+            if !child_tag.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            let child_tag = child_tag.extract::<String>()?;
+            let child_local = child_tag.rsplit('}').next().unwrap_or(child_tag.as_str());
+            has_name |= child_local == "Name";
+            has_type_name |= child_local == "TypeName";
+
+            if child_local == "Values" {
+                for value_element in child.try_iter()? {
+                    let value_element = value_element?;
+                    if !value_element.get_type().is(element_type) {
+                        return Ok(None);
+                    }
+                    let value_text = value_element.getattr("text")?;
+                    if value_text.is_none() {
+                        continue;
+                    }
+                    if !value_text.get_type().is(py.get_type::<PyString>()) {
+                        return Ok(None);
+                    }
+                    let value_text = value_text.extract::<String>()?;
+                    let cleaned = trim_python_whitespace(&value_text);
+                    if !cleaned.is_empty() {
+                        default_values.push(cleaned.to_owned());
+                    }
+                }
+            }
+
+            let target = match child_local {
+                "Name" => Some(&mut name),
+                "TypeName" => Some(&mut variable_type),
+                "Scope" => Some(&mut scope),
+                "QueryOnStartup" => Some(&mut query),
+                "QueryOnStartupString" => Some(&mut prompt),
+                "ReadOnly" => Some(&mut read_only),
+                _ => None,
+            };
+            let Some(target) = target else {
+                continue;
+            };
+            if !target.is_empty() {
+                continue;
+            }
+            let text = child.getattr("text")?;
+            if text.is_none() {
+                continue;
+            }
+            if !text.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            let text = text.extract::<String>()?;
+            let cleaned = trim_python_whitespace(&text);
+            if !cleaned.is_empty() {
+                target.push_str(cleaned);
+            }
+        }
+        if !has_name || !has_type_name {
+            continue;
+        }
+        let row = PyList::empty(py);
+        row.append(name)?;
+        row.append(variable_type)?;
+        row.append(scope)?;
+        row.append(query)?;
+        row.append(prompt)?;
+        row.append(read_only)?;
+        row.append(default_values)?;
+        output.append(row)?;
     }
     Ok(Some(output.into_any()))
 }
@@ -5618,6 +6996,425 @@ fn append_unique_ascii_string<'py>(
     Ok(Some(true))
 }
 
+fn registry_first_field<'py, I, S>(
+    py: Python<'py>,
+    fields: &HashMap<String, Py<PyAny>>,
+    names: I,
+) -> PyResult<Option<Option<Py<PyAny>>>>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    for name in names {
+        let name = name.as_ref();
+        if !name.is_ascii() {
+            return Ok(None);
+        }
+        let Some(value) = fields.get(&name.to_ascii_lowercase()) else {
+            continue;
+        };
+        let value = value.bind(py);
+        if value.is_none() {
+            continue;
+        }
+        if value.get_type().is(py.get_type::<PyString>()) {
+            if value.extract::<String>()?.is_empty() {
+                continue;
+            }
+            return Ok(Some(Some(value.clone().unbind())));
+        }
+        if value.get_type().is(py.get_type::<PyList>()) {
+            for item in value.cast::<PyList>()?.iter() {
+                if item.is_none() {
+                    continue;
+                }
+                if item.get_type().is(py.get_type::<PyString>()) {
+                    if item.extract::<String>()?.is_empty() {
+                        continue;
+                    }
+                    return Ok(Some(Some(item.unbind())));
+                }
+                if item.get_type().is(py.get_type::<PyList>())
+                    && item.cast::<PyList>()?.iter().next().is_none()
+                {
+                    continue;
+                }
+                return Ok(None);
+            }
+            continue;
+        }
+        return Ok(None);
+    }
+    Ok(Some(None))
+}
+
+#[pyfunction]
+fn registry_template_values<'py>(
+    py: Python<'py>,
+    fields: &Bound<'py, PyAny>,
+    aliases: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyDict>>> {
+    if !fields.get_type().is(py.get_type::<PyDict>())
+        || !aliases.get_type().is(py.get_type::<PyDict>())
+    {
+        return Ok(None);
+    }
+
+    let mut normalized_fields = HashMap::new();
+    for (key, value) in fields.cast::<PyDict>()?.iter() {
+        if !key.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let key = key.extract::<String>()?;
+        if !key.is_ascii() {
+            return Ok(None);
+        }
+        normalized_fields.insert(key.to_ascii_lowercase(), value.unbind());
+    }
+
+    let output = PyDict::new(py);
+    let mut defined_names = HashSet::new();
+    for (canonical, names) in aliases.cast::<PyDict>()?.iter() {
+        if !names.get_type().is(py.get_type::<PyList>()) {
+            continue;
+        }
+        if !canonical.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let canonical = canonical.extract::<String>()?;
+        if !canonical.is_ascii() {
+            return Ok(None);
+        }
+
+        let mut field_names = Vec::new();
+        for name in names.cast::<PyList>()?.iter() {
+            if !name.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            let name = name.extract::<String>()?;
+            if !name.is_ascii() {
+                return Ok(None);
+            }
+            field_names.push(name);
+        }
+        let Some(value) = registry_first_field(py, &normalized_fields, field_names.iter())? else {
+            return Ok(None);
+        };
+        if let Some(value) = value {
+            output.set_item(&canonical, value.bind(py))?;
+        } else {
+            output.set_item(&canonical, py.None())?;
+        }
+        defined_names.insert(canonical);
+    }
+
+    let defaults: [(&str, &[&str]); 12] = [
+        (
+            "labware",
+            &["LabwareName", "LabwareLable", "RackLabel", "RackType"],
+        ),
+        ("volume_ul", &["Volume"]),
+        (
+            "liquid_class",
+            &["LiquidClassNameBySelection", "LiquidClassName"],
+        ),
+        ("worklist", &["WorklistName", "FileName", "Path"]),
+        ("prompt", &["QueryPrompt", "Comment", "Name"]),
+        ("variable", &["VariableName", "Name"]),
+        ("value", &["Value", "VariableValue", "DefaultValue"]),
+        (
+            "minimum",
+            &["MinimumText", "MinValue", "UnresolvedMinValue"],
+        ),
+        (
+            "maximum",
+            &["MaximumText", "MaxValue", "UnresolvedMaxValue"],
+        ),
+        ("timeout", &["Timeout", "TimeOut", "RUPTimeOut"]),
+        ("device_alias", &["DeviceAlias", "AvailableID", "Name"]),
+        ("comment", &["Comment", "Name"]),
+    ];
+    for (canonical, names) in defaults {
+        if defined_names.contains(canonical) {
+            continue;
+        }
+        let Some(value) = registry_first_field(py, &normalized_fields, names.iter().copied())?
+        else {
+            return Ok(None);
+        };
+        if let Some(value) = value {
+            output.set_item(canonical, value.bind(py))?;
+        } else {
+            output.set_item(canonical, py.None())?;
+        }
+    }
+    Ok(Some(output))
+}
+
+#[pyfunction]
+fn registry_lookup_keys<'py>(
+    py: Python<'py>,
+    candidates: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyList>>> {
+    if !candidates.get_type().is(py.get_type::<PySet>()) {
+        return Ok(None);
+    }
+    let output = PyList::empty(py);
+    for candidate in candidates.cast::<PySet>()?.iter() {
+        if !candidate.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let candidate = candidate.extract::<String>()?;
+        if !candidate.is_ascii() {
+            return Ok(None);
+        }
+        if candidate.is_empty() {
+            continue;
+        }
+        let lowered = candidate.to_ascii_lowercase();
+        let Some(normalized) = ascii_lower_alnum_compact(&lowered) else {
+            return Ok(None);
+        };
+        output.append(normalized)?;
+    }
+    Ok(Some(output))
+}
+
+fn pattern_specification_field<'py>(
+    py: Python<'py>,
+    fields: &Bound<'py, PyDict>,
+    name: &str,
+) -> PyResult<Option<Option<String>>> {
+    let Some(value) = fields.get_item(name)? else {
+        return Ok(Some(None));
+    };
+    if value.is_none() {
+        return Ok(Some(None));
+    }
+    if !value.get_type().is(py.get_type::<PyString>()) {
+        return Ok(None);
+    }
+    let value = value.extract::<String>()?;
+    if !value.is_ascii() {
+        return Ok(None);
+    }
+    Ok(Some(Some(value)))
+}
+
+#[derive(Clone, Default)]
+struct PatternSpecificationFields {
+    labware_name: Option<String>,
+    labware_lable: Option<String>,
+    labware_label: Option<String>,
+    rack_label: Option<String>,
+    rack_type: Option<String>,
+    liquid_class_name: Option<String>,
+    liquid_class_name_by_selection: Option<String>,
+    volume: Option<String>,
+    device_alias: Option<String>,
+    worklist_name: Option<String>,
+    file_name: Option<String>,
+    path: Option<String>,
+    name: Option<String>,
+    loop_variable: Option<String>,
+    condition: Option<String>,
+}
+
+fn pattern_specification_fields<'py>(
+    py: Python<'py>,
+    step: &Bound<'py, PyAny>,
+) -> PyResult<Option<PatternSpecificationFields>> {
+    if !step.get_type().is(py.get_type::<PyDict>()) {
+        return Ok(None);
+    }
+    let step = step.cast::<PyDict>()?;
+    for (key, _) in step.iter() {
+        if !key.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+    }
+    let Some(fields) = step.get_item("fields")? else {
+        return Ok(Some(PatternSpecificationFields::default()));
+    };
+    if !fields.get_type().is(py.get_type::<PyDict>()) {
+        return Ok(None);
+    }
+    let fields = fields.cast::<PyDict>()?;
+    for (key, _) in fields.iter() {
+        if !key.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+    }
+
+    macro_rules! field {
+        ($name:literal) => {
+            match pattern_specification_field(py, fields, $name)? {
+                Some(value) => value,
+                None => return Ok(None),
+            }
+        };
+    }
+
+    Ok(Some(PatternSpecificationFields {
+        labware_name: field!("LabwareName"),
+        labware_lable: field!("LabwareLable"),
+        labware_label: field!("LabwareLabel"),
+        rack_label: field!("RackLabel"),
+        rack_type: field!("RackType"),
+        liquid_class_name: field!("LiquidClassName"),
+        liquid_class_name_by_selection: field!("LiquidClassNameBySelection"),
+        volume: field!("Volume"),
+        device_alias: field!("DeviceAlias"),
+        worklist_name: field!("WorklistName"),
+        file_name: field!("FileName"),
+        path: field!("Path"),
+        name: field!("Name"),
+        loop_variable: field!("LoopVariable"),
+        condition: field!("Condition"),
+    }))
+}
+
+fn add_pattern_specification(
+    groups: &mut [Vec<String>; 9],
+    seen: &mut [HashSet<String>; 9],
+    group: usize,
+    value: Option<&str>,
+) {
+    let Some(value) = value else {
+        return;
+    };
+    let value = trim_python_ascii_whitespace(value);
+    if value.is_empty() {
+        return;
+    }
+    let value = value.to_owned();
+    if seen[group].insert(value.clone()) {
+        groups[group].push(value);
+    }
+}
+
+fn add_pattern_specification_fields(
+    groups: &mut [Vec<String>; 9],
+    seen: &mut [HashSet<String>; 9],
+    fields: &PatternSpecificationFields,
+) {
+    add_pattern_specification(groups, seen, 0, fields.labware_name.as_deref());
+    add_pattern_specification(groups, seen, 0, fields.labware_lable.as_deref());
+    add_pattern_specification(groups, seen, 0, fields.labware_label.as_deref());
+    add_pattern_specification(groups, seen, 0, fields.rack_label.as_deref());
+    add_pattern_specification(groups, seen, 1, fields.rack_label.as_deref());
+    add_pattern_specification(groups, seen, 2, fields.rack_type.as_deref());
+    add_pattern_specification(groups, seen, 3, fields.liquid_class_name.as_deref());
+    add_pattern_specification(
+        groups,
+        seen,
+        3,
+        fields.liquid_class_name_by_selection.as_deref(),
+    );
+    add_pattern_specification(groups, seen, 4, fields.volume.as_deref());
+    add_pattern_specification(groups, seen, 5, fields.device_alias.as_deref());
+    add_pattern_specification(groups, seen, 6, fields.worklist_name.as_deref());
+
+    let worklist_source = fields
+        .file_name
+        .as_deref()
+        .filter(|value| !value.is_empty())
+        .or(fields.path.as_deref());
+    if let Some(value) = worklist_source {
+        if value.to_ascii_lowercase().ends_with(".gwl") {
+            add_pattern_specification(groups, seen, 6, Some(value));
+        }
+    }
+
+    add_pattern_specification(groups, seen, 7, fields.name.as_deref());
+    add_pattern_specification(groups, seen, 7, fields.loop_variable.as_deref());
+    add_pattern_specification(groups, seen, 8, fields.condition.as_deref());
+}
+
+fn pattern_specifications_dict<'py>(
+    py: Python<'py>,
+    groups: [Vec<String>; 9],
+) -> PyResult<Bound<'py, PyDict>> {
+    let group_names = [
+        "labware",
+        "rack_labels",
+        "rack_types",
+        "liquid_classes",
+        "volumes",
+        "device_aliases",
+        "worklists",
+        "variables",
+        "conditions",
+    ];
+    let output = PyDict::new(py);
+    for (index, name) in group_names.iter().enumerate() {
+        if groups[index].is_empty() {
+            continue;
+        }
+        let values = PyList::empty(py);
+        for value in &groups[index] {
+            values.append(value)?;
+        }
+        output.set_item(*name, values)?;
+    }
+    Ok(output)
+}
+
+#[pyfunction]
+fn pattern_collect_specifications<'py>(
+    py: Python<'py>,
+    steps: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyDict>>> {
+    if !steps.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let mut groups: [Vec<String>; 9] = std::array::from_fn(|_| Vec::new());
+    let mut seen: [HashSet<String>; 9] = std::array::from_fn(|_| HashSet::new());
+    for step in steps.cast::<PyList>()?.iter() {
+        let Some(fields) = pattern_specification_fields(py, &step)? else {
+            return Ok(None);
+        };
+        add_pattern_specification_fields(&mut groups, &mut seen, &fields);
+    }
+    Ok(Some(pattern_specifications_dict(py, groups)?))
+}
+
+#[pyfunction]
+fn pattern_collect_specifications_batch<'py>(
+    py: Python<'py>,
+    step_groups: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyList>>> {
+    if !step_groups.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let mut cached_fields = std::collections::HashMap::new();
+    let output = PyList::empty(py);
+    for steps in step_groups.cast::<PyList>()?.iter() {
+        if !steps.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        let mut groups: [Vec<String>; 9] = std::array::from_fn(|_| Vec::new());
+        let mut seen: [HashSet<String>; 9] = std::array::from_fn(|_| HashSet::new());
+        for step in steps.cast::<PyList>()?.iter() {
+            let identity = step.as_ptr() as usize;
+            if let std::collections::hash_map::Entry::Vacant(entry) = cached_fields.entry(identity)
+            {
+                let Some(fields) = pattern_specification_fields(py, &step)? else {
+                    return Ok(None);
+                };
+                entry.insert(fields);
+            }
+            let Some(fields) = cached_fields.get(&identity) else {
+                return Ok(None);
+            };
+            add_pattern_specification_fields(&mut groups, &mut seen, fields);
+        }
+        let specifications = pattern_specifications_dict(py, groups)?;
+        output.append(specifications.into_any())?;
+    }
+    Ok(Some(output))
+}
+
 #[pyfunction]
 fn pattern_specification_groups<'py>(
     py: Python<'py>,
@@ -5968,6 +7765,49 @@ fn project_model_entry_path(py: Python<'_>, record: &Bound<'_, PyAny>) -> PyResu
     Ok(Some(String::new()))
 }
 
+#[pyfunction]
+fn normalize_project_record<'py>(
+    py: Python<'py>,
+    record: &Bound<'py, PyAny>,
+    kind: &str,
+    source_archive: &str,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !record.get_type().is(py.get_type::<PyDict>()) {
+        return Ok(None);
+    }
+    let copied = clone_json_value(py, record, &mut HashMap::new(), &mut HashSet::new(), 0)?;
+    let output = copied.cast::<PyDict>()?;
+    let output_any = output.clone().into_any();
+    let Some(entry) = project_model_entry_path(py, &output_any)? else {
+        return Ok(None);
+    };
+    let Some(identifiers) = project_model_identifiers(py, &output_any)? else {
+        return Ok(None);
+    };
+    let Some(sorted_identifiers) = sort_string_keys(py, &identifiers)? else {
+        return Ok(None);
+    };
+
+    let metadata = output.get_item("source_metadata")?;
+    let metadata = match metadata {
+        Some(value) if value.get_type().is(py.get_type::<PyDict>()) => {
+            clone_json_value(py, &value, &mut HashMap::new(), &mut HashSet::new(), 0)?
+        }
+        _ => PyDict::new(py).into_any(),
+    };
+    output.set_item("kind", kind)?;
+    output.set_item("source", &entry)?;
+    output.set_item("entry", &entry)?;
+    output.set_item("source_metadata", metadata)?;
+
+    let provenance = PyDict::new(py);
+    provenance.set_item("source_archive", source_archive)?;
+    provenance.set_item("entry_path", &entry)?;
+    provenance.set_item("original_identifiers", sorted_identifiers)?;
+    output.set_item("provenance", provenance)?;
+    Ok(Some(output.clone().into_any()))
+}
+
 fn project_record_casefold<'py>(
     py: Python<'py>,
     record: &Bound<'py, PyDict>,
@@ -6170,6 +8010,263 @@ fn project_index_optional_integer<'py>(
         Ok(value) => Ok(Some(Some(value))),
         Err(_) => Ok(None),
     }
+}
+
+struct ProjectIndexSequenceCommand {
+    index: i64,
+    command_type: String,
+    family: String,
+    line_json: String,
+    raw_type_json: String,
+}
+
+fn project_index_sequence_text<'py>(
+    py: Python<'py>,
+    record: &Bound<'py, PyDict>,
+    key: &str,
+) -> PyResult<Option<String>> {
+    let Some(value) = record.get_item(key)? else {
+        return Ok(Some(String::new()));
+    };
+    if value.is_none() {
+        return Ok(Some(String::new()));
+    }
+    if !value.get_type().is(py.get_type::<PyString>()) {
+        return Ok(None);
+    }
+    match value.extract::<String>() {
+        Ok(value) => Ok(Some(value)),
+        Err(_) => Ok(None),
+    }
+}
+
+fn project_index_sequence_index<'py>(
+    py: Python<'py>,
+    record: &Bound<'py, PyDict>,
+) -> PyResult<Option<i64>> {
+    let Some(value) = record.get_item("index")? else {
+        return Ok(Some(0));
+    };
+    if value.is_none() {
+        return Ok(Some(0));
+    }
+    if !value.get_type().is(py.get_type::<PyInt>()) {
+        return Ok(None);
+    }
+    match value.extract::<i64>() {
+        Ok(value) => Ok(Some(value)),
+        Err(_) => Ok(None),
+    }
+}
+
+#[pyfunction]
+fn project_index_command_field_entity_rows<'py>(
+    py: Python<'py>,
+    commands: &Bound<'py, PyAny>,
+    zeia_id: i64,
+    script_id: i64,
+    source_path: &str,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !commands.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let output = PyList::empty(py);
+    for command in commands.try_iter()? {
+        let command = command?;
+        if !command.get_type().is(py.get_type::<PyDict>()) {
+            return Ok(None);
+        }
+        let command = command.cast::<PyDict>()?;
+        let Some(command_index) = project_index_sequence_index(py, command)? else {
+            return Ok(None);
+        };
+        let Some(family) = project_index_sequence_text(py, command, "family")? else {
+            return Ok(None);
+        };
+        let Some(fields) = command.get_item("fields")? else {
+            continue;
+        };
+        if !fields.get_type().is(py.get_type::<PyDict>()) {
+            return Ok(None);
+        }
+        let fields = fields.cast::<PyDict>()?;
+        let family_json = serde_json::to_string(&family)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+
+        for (field_name, kind) in [
+            ("LabwareName", "labware"),
+            ("RackLabel", "labware"),
+            ("RackType", "carrier"),
+            ("LiquidClassName", "liquid_class"),
+            ("LiquidClassNameBySelection", "liquid_class"),
+            ("DeviceAlias", "device_alias"),
+            ("WorklistName", "worklist"),
+        ] {
+            let Some(raw_value) = fields.get_item(field_name)? else {
+                continue;
+            };
+            if raw_value.is_none() {
+                continue;
+            }
+            if !raw_value.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            let raw_value = raw_value.extract::<String>()?;
+            let name = trim_python_whitespace(&raw_value);
+            if name.is_empty() {
+                continue;
+            }
+            let metadata = format!("{{\"family\": {family_json}, \"field\": \"{field_name}\"}}");
+            output.append((
+                zeia_id,
+                script_id,
+                kind,
+                name,
+                field_name,
+                source_path,
+                command_index,
+                metadata,
+            ))?;
+        }
+
+        for field_name in ["FileName", "Path"] {
+            let Some(raw_value) = fields.get_item(field_name)? else {
+                continue;
+            };
+            if raw_value.is_none() {
+                continue;
+            }
+            if !raw_value.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+            let raw_value = raw_value.extract::<String>()?;
+            let name = trim_python_whitespace(&raw_value);
+            if name.is_empty() {
+                continue;
+            }
+            let path_is_worklist = name
+                .get(name.len().saturating_sub(4)..)
+                .is_some_and(|suffix| suffix.eq_ignore_ascii_case(".gwl"));
+            let kind = if family == "Worklist" || path_is_worklist {
+                "worklist"
+            } else {
+                "dependency"
+            };
+            let metadata = format!("{{\"family\": {family_json}, \"field\": \"{field_name}\"}}");
+            output.append((
+                zeia_id,
+                script_id,
+                kind,
+                name,
+                field_name,
+                source_path,
+                command_index,
+                metadata,
+            ))?;
+        }
+    }
+    Ok(Some(output.into_any()))
+}
+
+#[pyfunction]
+fn project_index_command_sequence_rows<'py>(
+    py: Python<'py>,
+    commands: &Bound<'py, PyAny>,
+    zeia_id: i64,
+    script_id: i64,
+    source_path: &str,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !commands.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let mut command_rows = Vec::with_capacity(commands.cast::<PyList>()?.len());
+    for command in commands.try_iter()? {
+        let command = command?;
+        if !command.get_type().is(py.get_type::<PyDict>()) {
+            return Ok(None);
+        }
+        let command = command.cast::<PyDict>()?;
+        let Some(index) = project_index_sequence_index(py, command)? else {
+            return Ok(None);
+        };
+        let Some(command_type) = project_index_sequence_text(py, command, "type")? else {
+            return Ok(None);
+        };
+        let Some(family) = project_index_sequence_text(py, command, "family")? else {
+            return Ok(None);
+        };
+        let Some(line) = project_index_sequence_text(py, command, "line")? else {
+            return Ok(None);
+        };
+        let Some(raw_type) = project_index_sequence_text(py, command, "raw_type")? else {
+            return Ok(None);
+        };
+        let line_json = serde_json::to_string(&line)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        let raw_type_json = serde_json::to_string(&raw_type)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        command_rows.push(ProjectIndexSequenceCommand {
+            index,
+            command_type,
+            family,
+            line_json,
+            raw_type_json,
+        });
+    }
+
+    let output = PyList::empty(py);
+    for window_size in 2..=5 {
+        if command_rows.len() < window_size {
+            continue;
+        }
+        for start in 0..=command_rows.len() - window_size {
+            let window = &command_rows[start..start + window_size];
+            let mut command_names = String::new();
+            let mut command_families = String::new();
+            for (index, command) in window.iter().enumerate() {
+                if index > 0 {
+                    command_names.push_str(" > ");
+                    command_families.push_str(" > ");
+                }
+                command_names.push_str(&command.command_type);
+                command_families.push_str(&command.family);
+            }
+            let mut metadata = Vec::with_capacity(64);
+            metadata.extend_from_slice(br#"{"lines": ["#);
+            for (index, command) in window.iter().enumerate() {
+                if index > 0 {
+                    metadata.extend_from_slice(b", ");
+                }
+                metadata.extend_from_slice(command.line_json.as_bytes());
+            }
+            metadata.extend_from_slice(b"], \"raw_types\": [");
+            for (index, command) in window.iter().enumerate() {
+                if index > 0 {
+                    metadata.extend_from_slice(b", ");
+                }
+                metadata.extend_from_slice(command.raw_type_json.as_bytes());
+            }
+            metadata.extend_from_slice(b"]}");
+            let metadata = String::from_utf8(metadata)
+                .map_err(|error| PyValueError::new_err(error.to_string()))?;
+            let index = if window[0].index == 0 {
+                start as i64 + 1
+            } else {
+                window[0].index
+            };
+            output.append((
+                zeia_id,
+                script_id,
+                index,
+                window_size as i64,
+                command_names,
+                command_families,
+                source_path,
+                metadata,
+            ))?;
+        }
+    }
+    Ok(Some(output.into_any()))
 }
 
 type ProjectIndexDedupeKey = (
@@ -6612,21 +8709,116 @@ fn count_string_groups<'py>(
     Ok(Some(result.into_any()))
 }
 
-#[pyfunction]
-fn command_short_name(type_name: &str) -> Option<String> {
-    if !type_name.is_ascii() {
-        return None;
-    }
+fn command_short_name_for_type(type_name: &str) -> String {
     let short = type_name.rsplit('.').next().unwrap_or(type_name);
     let Some(suffix_start) = short.rfind("DataV") else {
-        return Some(short.to_owned());
+        return short.to_owned();
     };
     let digits = &short[suffix_start + "DataV".len()..];
     if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        Some(short[..suffix_start].to_owned())
+        short[..suffix_start].to_owned()
     } else {
-        Some(short.to_owned())
+        short.to_owned()
     }
+}
+
+#[pyfunction]
+fn command_short_name(type_name: &str) -> Option<String> {
+    type_name
+        .is_ascii()
+        .then(|| command_short_name_for_type(type_name))
+}
+
+fn fallback_command_family(type_name: &str) -> String {
+    let lowered = type_name.to_lowercase();
+    if lowered.contains("touchtools") || lowered.contains(".rup.") {
+        "TouchTools/RUP"
+    } else if lowered.contains("liha") || lowered.contains("fca") {
+        "LiHa/FCA"
+    } else if lowered.contains("mca384") {
+        "MCA384"
+    } else if lowered.contains("mca96") || lowered.contains(".mca.") {
+        "MCA96"
+    } else if lowered.contains("rga") || lowered.contains("cga") || lowered.contains("gripper") {
+        "RGA/CGA"
+    } else if lowered.contains("worklist") {
+        "Worklist"
+    } else if lowered.contains("worktable")
+        || lowered.contains("addlabware")
+        || lowered.contains("removelabware")
+    {
+        "Worktable"
+    } else if lowered.contains("variable") {
+        "Variables"
+    } else if lowered.contains("loopgroup")
+        || lowered.contains("conditionalgroup")
+        || lowered.contains("alternategroup")
+        || lowered.contains("scriptgroup")
+    {
+        "Control flow"
+    } else if lowered.contains("commentstatement")
+        || lowered.contains("userprompt")
+        || lowered.contains("delay")
+        || lowered.contains("waitstatement")
+        || lowered.contains("timer")
+        || lowered.contains("leavestatement")
+    {
+        "User/script flow"
+    } else if lowered.contains("subroutine") {
+        "Subroutine"
+    } else if lowered.contains("applicationdriver")
+        || lowered.contains("executeapplication")
+        || lowered.contains("executevbscript")
+    {
+        "External application"
+    } else if lowered.contains("smartcommands") {
+        "Smart command"
+    } else if lowered.starts_with("system.") {
+        "Internal value"
+    } else {
+        "Other"
+    }
+    .to_owned()
+}
+
+#[pyfunction]
+fn command_classifications(
+    type_names: Vec<String>,
+    registry_families: Vec<Option<String>>,
+) -> Option<Vec<(String, String)>> {
+    if type_names.len() != registry_families.len() {
+        return None;
+    }
+    let mut classifications = Vec::with_capacity(type_names.len());
+    for (type_name, registry_family) in type_names.into_iter().zip(registry_families) {
+        let short_name = command_short_name_for_type(&type_name);
+        let family = registry_family
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| fallback_command_family(&type_name));
+        classifications.push((short_name, family));
+    }
+    Some(classifications)
+}
+#[pyfunction]
+fn xscr_warning_flags(
+    raw_types: Vec<String>,
+    field_values: Vec<String>,
+) -> Option<(Vec<bool>, bool)> {
+    let groups = vec![
+        vec!["subroutine".to_owned()],
+        vec![
+            "executevbscript".to_owned(),
+            "executeapplication".to_owned(),
+        ],
+        vec!["worklist".to_owned()],
+        vec!["touchtools".to_owned(), ".rup.".to_owned()],
+    ];
+    let matches = ascii_case_insensitive_substring_match_groups(&raw_types, &groups)?;
+    let pin_group = vec![vec!["pin".to_owned()]];
+    let pin_match = ascii_case_insensitive_substring_match_groups(&field_values, &pin_group)?
+        .into_iter()
+        .next()?;
+    Some((matches, pin_match))
 }
 
 #[pyfunction]
@@ -6729,6 +8921,75 @@ fn ascii_pin_references(value: &str, output: &mut BTreeSet<String>) {
                 true
             };
             if matched && (end == bytes.len() || !ascii_word_byte(bytes[end])) {
+                output.insert(value[start..end].to_owned());
+            }
+        }
+    }
+}
+
+fn python_unicode_word_char(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
+}
+
+fn python_unicode_word_boundary_after(value: &str, end: usize) -> bool {
+    value
+        .get(end..)
+        .and_then(|tail| tail.chars().next())
+        .map(|character| !python_unicode_word_char(character))
+        .unwrap_or(true)
+}
+
+fn unicode_pin_references(value: &str, output: &mut BTreeSet<String>) {
+    let bytes = value.as_bytes();
+    for (start, character) in value.char_indices() {
+        if !matches!(character, 'G' | 'W') {
+            continue;
+        }
+        if start > 0
+            && value[..start]
+                .chars()
+                .next_back()
+                .is_some_and(python_unicode_word_char)
+        {
+            continue;
+        }
+
+        if value[start..].starts_with("GIO") {
+            let mut position = start + 3;
+            let digits_start = position;
+            while position < bytes.len() && bytes[position].is_ascii_digit() {
+                position += 1;
+            }
+            if position > digits_start && value[position..].starts_with("_Pin") {
+                position += 4;
+                let pin_digits_start = position;
+                while position < bytes.len() && bytes[position].is_ascii_digit() {
+                    position += 1;
+                }
+                if position > pin_digits_start
+                    && python_unicode_word_boundary_after(value, position)
+                {
+                    output.insert(value[start..position].to_owned());
+                }
+            }
+        }
+
+        for prefix in ["Worktable_", "WorktablePin_"] {
+            if !value[start..].starts_with(prefix) {
+                continue;
+            }
+            let body_start = start + prefix.len();
+            let mut end = body_start;
+            while end < bytes.len() && ascii_word_byte(bytes[end]) {
+                end += 1;
+            }
+            let body = &value[body_start..end];
+            let matched = if prefix == "Worktable_" {
+                body.contains("Pin")
+            } else {
+                !body.is_empty()
+            };
+            if matched && python_unicode_word_boundary_after(value, end) {
                 output.insert(value[start..end].to_owned());
             }
         }
@@ -6876,6 +9137,722 @@ fn asset_reference_candidates(values: Vec<String>) -> Option<Vec<String>> {
     )
 }
 
+fn script_dependency_group<'a>(
+    groups: &'a HashMap<String, Vec<String>>,
+    name: &str,
+) -> &'a [String] {
+    groups.get(name).map(Vec::as_slice).unwrap_or(&[])
+}
+
+fn script_sorted_unique(groups: &[&[String]]) -> Vec<String> {
+    let mut values = BTreeSet::new();
+    for group in groups {
+        values.extend(group.iter().cloned());
+    }
+    values.into_iter().collect()
+}
+
+fn set_script_dependency_list<'py>(
+    py: Python<'py>,
+    output: &Bound<'py, PyDict>,
+    name: &str,
+    values: &[String],
+) -> PyResult<()> {
+    let list = PyList::empty(py);
+    for value in values {
+        list.append(value)?;
+    }
+    output.set_item(name, list)?;
+    Ok(())
+}
+
+fn xscr_python_casefold_equals(py: Python<'_>, value: &str, expected: &str) -> PyResult<bool> {
+    if value.is_ascii() {
+        return Ok(value.eq_ignore_ascii_case(expected));
+    }
+    let folded = PyString::new(py, value)
+        .call_method0("casefold")?
+        .extract::<String>()?;
+    Ok(folded == expected)
+}
+
+fn xscr_python_casefold_contains(py: Python<'_>, value: &str, needle: &str) -> PyResult<bool> {
+    if value.is_ascii() {
+        return Ok(value
+            .as_bytes()
+            .windows(needle.len())
+            .any(|window| window.eq_ignore_ascii_case(needle.as_bytes())));
+    }
+    let folded = PyString::new(py, value)
+        .call_method0("casefold")?
+        .extract::<String>()?;
+    Ok(folded.contains(needle))
+}
+
+#[pyfunction]
+fn xscr_dependencies<'py>(
+    py: Python<'py>,
+    root: &Bound<'py, PyAny>,
+    field_names: Vec<String>,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyDict>>> {
+    if !root.get_type().is(element_type) || field_names.iter().any(|name| !name.is_ascii()) {
+        return Ok(None);
+    }
+
+    let mut positions = HashMap::with_capacity(field_names.len());
+    let mut names = Vec::with_capacity(field_names.len());
+    for name in field_names {
+        if !positions.contains_key(&name) {
+            positions.insert(name.clone(), names.len());
+            names.push(name);
+        }
+    }
+    let mut grouped_values = vec![Vec::new(); names.len()];
+    let mut grouped_seen = HashSet::new();
+    let mut all_text_seen = HashSet::new();
+    let iterator = root.call_method0("iter")?;
+    for element in iterator.try_iter()? {
+        let element = element?;
+        if !element.get_type().is(element_type) {
+            return Ok(None);
+        }
+        let tag = element.getattr("tag")?;
+        if !tag.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let tag = tag.extract::<String>()?;
+        let local = tag.rsplit('}').next().unwrap_or(tag.as_str());
+        let text = element.getattr("text")?;
+        if text.is_none() {
+            continue;
+        }
+        if !text.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let text = text.extract::<String>()?;
+        let cleaned = trim_python_whitespace(&text);
+        if cleaned.is_empty() {
+            continue;
+        }
+        all_text_seen.insert(cleaned.to_owned());
+        if let Some(index) = positions.get(local).copied() {
+            if grouped_seen.insert((index, cleaned.to_owned())) {
+                grouped_values[index].push(cleaned.to_owned());
+            }
+        }
+    }
+    let all_text_values = all_text_seen.into_iter().collect::<Vec<_>>();
+    let grouped_values = names
+        .into_iter()
+        .zip(grouped_values)
+        .collect::<HashMap<_, _>>();
+
+    let liquid_classes = script_sorted_unique(&[
+        script_dependency_group(&grouped_values, "LiquidClassName"),
+        script_dependency_group(&grouped_values, "LiquidClassNameBySelection"),
+    ]);
+    let external = script_sorted_unique(&[
+        script_dependency_group(&grouped_values, "ScriptName"),
+        script_dependency_group(&grouped_values, "MethodName"),
+        script_dependency_group(&grouped_values, "ApplicationName"),
+        script_dependency_group(&grouped_values, "FileName"),
+        script_dependency_group(&grouped_values, "Path"),
+        script_dependency_group(&grouped_values, "WorklistName"),
+        script_dependency_group(&grouped_values, "SubRoutine"),
+    ]);
+    let labware_names = script_sorted_unique(&[
+        script_dependency_group(&grouped_values, "LabwareName"),
+        script_dependency_group(&grouped_values, "LabwareLabel"),
+        script_dependency_group(&grouped_values, "LabwareLable"),
+    ]);
+    let rack_types = script_sorted_unique(&[
+        script_dependency_group(&grouped_values, "RackType"),
+        script_dependency_group(&grouped_values, "LabwareType"),
+    ]);
+
+    let locations = script_dependency_group(&grouped_values, "Location");
+    let mut pin_locations = Vec::new();
+    for value in locations {
+        if xscr_python_casefold_contains(py, value, "pin")? {
+            pin_locations.push(value.to_owned());
+        }
+    }
+    let worktable_pin_locations = script_sorted_unique(&[&pin_locations]);
+
+    let custom_asset_sources =
+        script_dependency_group(&grouped_values, "CustomDetailImageFilePath");
+    let custom_asset_names = custom_asset_sources
+        .iter()
+        .filter_map(|value| path_basename(value))
+        .filter(|name| !name.is_empty())
+        .collect::<Vec<_>>();
+    let text_asset_names = all_text_values
+        .iter()
+        .filter(|value| has_supported_asset_extension(value))
+        .filter_map(|value| path_basename(value))
+        .filter(|name| !name.is_empty())
+        .collect::<Vec<_>>();
+    let custom_asset_refs = script_sorted_unique(&[&custom_asset_names, &text_asset_names]);
+
+    let mut pin_reference_set = BTreeSet::new();
+    for value in all_text_values {
+        unicode_pin_references(&value, &mut pin_reference_set);
+    }
+    let pin_references = pin_reference_set.into_iter().collect::<Vec<_>>();
+    let pin_refs = script_sorted_unique(&[
+        script_dependency_group(&grouped_values, "PinNumber"),
+        &pin_references,
+    ]);
+
+    let workspace_guids = script_dependency_group(&grouped_values, "BaseWorkspaceName").to_vec();
+    let rack_labels =
+        script_sorted_unique(&[script_dependency_group(&grouped_values, "RackLabel")]);
+    let device_aliases =
+        script_sorted_unique(&[script_dependency_group(&grouped_values, "DeviceAlias")]);
+    let available_ids =
+        script_sorted_unique(&[script_dependency_group(&grouped_values, "AvailableID")]);
+    let subroutine_refs =
+        script_sorted_unique(&[script_dependency_group(&grouped_values, "SubRoutine")]);
+    let barcode_refs = script_sorted_unique(&[script_dependency_group(&grouped_values, "Barcode")]);
+    let touchtools_titles =
+        script_sorted_unique(&[script_dependency_group(&grouped_values, "RUPScreenTitle")]);
+
+    let output = PyDict::new(py);
+    set_script_dependency_list(py, &output, "workspace_guids", &workspace_guids)?;
+    set_script_dependency_list(py, &output, "labware_names", &labware_names)?;
+    set_script_dependency_list(py, &output, "rack_labels", &rack_labels)?;
+    set_script_dependency_list(py, &output, "rack_types", &rack_types)?;
+    set_script_dependency_list(py, &output, "liquid_classes", &liquid_classes)?;
+    set_script_dependency_list(py, &output, "device_aliases", &device_aliases)?;
+    set_script_dependency_list(py, &output, "available_ids", &available_ids)?;
+    set_script_dependency_list(py, &output, "external_or_worklist_refs", &external)?;
+    set_script_dependency_list(py, &output, "subroutine_refs", &subroutine_refs)?;
+    set_script_dependency_list(py, &output, "barcode_refs", &barcode_refs)?;
+    set_script_dependency_list(py, &output, "custom_asset_refs", &custom_asset_refs)?;
+    set_script_dependency_list(py, &output, "pin_refs", &pin_refs)?;
+    set_script_dependency_list(
+        py,
+        &output,
+        "worktable_pin_locations",
+        &worktable_pin_locations,
+    )?;
+    set_script_dependency_list(py, &output, "touchtools_titles", &touchtools_titles)?;
+    Ok(Some(output))
+}
+
+fn xscr_report_string<'py>(py: Python<'py>, value: &Bound<'py, PyAny>) -> PyResult<Option<String>> {
+    if !value.get_type().is(py.get_type::<PyString>()) {
+        return Ok(None);
+    }
+    Ok(Some(value.extract::<String>()?))
+}
+
+fn xscr_report_string_rows<'py>(
+    py: Python<'py>,
+    value: &Bound<'py, PyAny>,
+    width: usize,
+) -> PyResult<Option<Vec<Vec<String>>>> {
+    if !value.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let mut rows = Vec::new();
+    for row in value.try_iter()? {
+        let row = row?;
+        if !row.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        let row = row.cast::<PyList>()?;
+        if row.len() != width {
+            return Ok(None);
+        }
+        let mut values = Vec::with_capacity(width);
+        for value in row.try_iter()? {
+            let value = value?;
+            let Some(value) = xscr_report_string(py, &value)? else {
+                return Ok(None);
+            };
+            values.push(value);
+        }
+        rows.push(values);
+    }
+    Ok(Some(rows))
+}
+
+fn xscr_report_string_record<'py>(
+    py: Python<'py>,
+    names: &[&str],
+    values: &[String],
+) -> PyResult<Bound<'py, PyDict>> {
+    let output = PyDict::new(py);
+    for (name, value) in names.iter().zip(values) {
+        output.set_item(name, value)?;
+    }
+    Ok(output)
+}
+
+fn xscr_report_first_text<'py>(
+    py: Python<'py>,
+    texts: &Bound<'py, PyDict>,
+    name: &str,
+) -> PyResult<Option<String>> {
+    let Some(value) = texts.get_item(name)? else {
+        return Ok(Some(String::new()));
+    };
+    xscr_report_string(py, &value)
+}
+
+fn xscr_report_ordered_counts<'py>(
+    py: Python<'py>,
+    values: &[String],
+) -> PyResult<Bound<'py, PyDict>> {
+    let mut counts: HashMap<&str, (usize, usize)> = HashMap::with_capacity(values.len());
+    for (index, value) in values.iter().enumerate() {
+        let entry = counts.entry(value.as_str()).or_insert((index, 0));
+        entry.1 += 1;
+    }
+    let mut ordered = counts.into_iter().collect::<Vec<_>>();
+    ordered.sort_by(
+        |(_, (left_index, left_count)), (_, (right_index, right_count))| {
+            right_count
+                .cmp(left_count)
+                .then_with(|| left_index.cmp(right_index))
+        },
+    );
+    let output = PyDict::new(py);
+    for (value, (_, count)) in ordered {
+        output.set_item(value, count)?;
+    }
+    Ok(output)
+}
+
+#[pyfunction]
+fn xscr_report_native<'py>(
+    py: Python<'py>,
+    root: &Bound<'py, PyAny>,
+    source_name: &str,
+    interesting_fields: Vec<String>,
+    dependency_fields: Vec<String>,
+    known_fields: Vec<String>,
+    element_type: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let Some(dependencies) = xscr_dependencies(py, root, dependency_fields, element_type)? else {
+        return Ok(None);
+    };
+
+    if !root.get_type().is(element_type) {
+        return Ok(None);
+    }
+
+    let Some(first_texts) = xml_first_nonempty_texts(py, root, element_type)? else {
+        return Ok(None);
+    };
+    let Ok(first_texts) = first_texts.cast::<PyDict>() else {
+        return Ok(None);
+    };
+    let Some(object_name) = xscr_report_first_text(py, first_texts, "ObjectName")? else {
+        return Ok(None);
+    };
+    let Some(checksum) = xscr_report_first_text(py, first_texts, "Checksum")? else {
+        return Ok(None);
+    };
+    let Some(folder) = xscr_report_first_text(py, first_texts, "ObjectSubfolderPath")? else {
+        return Ok(None);
+    };
+    let Some(base_worktable_name) = xscr_report_first_text(py, first_texts, "BaseWorktableName")?
+    else {
+        return Ok(None);
+    };
+    let Some(base_worktable_guid) = xscr_report_first_text(py, first_texts, "BaseWorktableGuid")?
+    else {
+        return Ok(None);
+    };
+    let Some(script_version) = xml_find_attribute(py, root, "Script", "version", "", element_type)?
+    else {
+        return Ok(None);
+    };
+    let Some(script_version) = xscr_report_string(py, &script_version)? else {
+        return Ok(None);
+    };
+
+    let Some(record_sets) = xscr_record_sets(py, root, element_type)? else {
+        return Ok(None);
+    };
+    if !record_sets.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let record_sets = record_sets.cast::<PyList>()?;
+    if record_sets.len() != 3 {
+        return Ok(None);
+    }
+    let reference_rows = record_sets.get_item(0)?;
+    let Some(reference_rows) = xscr_report_string_rows(py, &reference_rows, 4)? else {
+        return Ok(None);
+    };
+    let prompt_rows = record_sets.get_item(1)?;
+    let Some(prompt_rows) = xscr_report_string_rows(py, &prompt_rows, 5)? else {
+        return Ok(None);
+    };
+    let set_variable_rows = record_sets.get_item(2)?;
+    let Some(set_variable_rows) = xscr_report_string_rows(py, &set_variable_rows, 3)? else {
+        return Ok(None);
+    };
+
+    let references = PyList::empty(py);
+    for row in reference_rows {
+        let reference = PyDict::new(py);
+        reference.set_item("guid", &row[0])?;
+        reference.set_item("type_id", &row[1])?;
+        reference.set_item("object_name", &row[2])?;
+        reference.set_item("object_subfolder_path", &row[3])?;
+        reference.set_item("object_path", &row[3])?;
+        references.append(reference)?;
+    }
+    let prompts = PyList::empty(py);
+    for row in prompt_rows {
+        prompts.append(xscr_report_string_record(
+            py,
+            &["name", "prompt", "minimum", "maximum", "line"],
+            &row,
+        )?)?;
+    }
+    let set_variables = PyList::empty(py);
+    for row in set_variable_rows {
+        set_variables.append(xscr_report_string_record(
+            py,
+            &["name", "value", "line"],
+            &row,
+        )?)?;
+    }
+
+    let Some(variable_rows) = xscr_variable_records(py, root, element_type)? else {
+        return Ok(None);
+    };
+    if !variable_rows.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let variables = PyList::empty(py);
+    let startup_variables = PyList::empty(py);
+    let mut seen_variables = HashSet::new();
+    for row in variable_rows.try_iter()? {
+        let row = row?;
+        if !row.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        let row = row.cast::<PyList>()?;
+        if row.len() != 7 {
+            return Ok(None);
+        }
+        let mut values = Vec::with_capacity(6);
+        for index in 0..6 {
+            let value = row.get_item(index)?;
+            let Some(value) = xscr_report_string(py, &value)? else {
+                return Ok(None);
+            };
+            values.push(value);
+        }
+        let defaults_value = row.get_item(6)?;
+        if !defaults_value.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        for value in defaults_value.try_iter()? {
+            if !value?.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+        }
+        let [name, variable_type, scope, query, prompt, read_only] = values.as_slice() else {
+            return Ok(None);
+        };
+
+        if name.is_empty() {
+            continue;
+        }
+        if seen_variables.insert((name.clone(), scope.clone(), variable_type.clone())) {
+            let variable = PyDict::new(py);
+            variable.set_item("name", name)?;
+            variable.set_item("type", variable_type)?;
+            variable.set_item("scope", scope)?;
+            variable.set_item("query_on_startup", query)?;
+            variable.set_item("read_only", read_only)?;
+            variables.append(variable)?;
+        }
+        let query_on_startup = xscr_python_casefold_equals(py, query, "true")?;
+        let startup = PyDict::new(py);
+        startup.set_item("name", name)?;
+        startup.set_item("scope", scope)?;
+        startup.set_item("type", variable_type)?;
+        startup.set_item("query_on_startup", query_on_startup)?;
+        startup.set_item("prompt", prompt)?;
+        startup.set_item(
+            "read_only",
+            xscr_python_casefold_equals(py, read_only, "true")?,
+        )?;
+        startup.set_item("default_values", defaults_value)?;
+        startup.set_item(
+            "manual_review_required",
+            query_on_startup || !prompt.is_empty(),
+        )?;
+        startup_variables.append(startup)?;
+    }
+
+    let Some(command_rows) = xscr_command_records(py, root, interesting_fields, element_type)?
+    else {
+        return Ok(None);
+    };
+    if !command_rows.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let mut parsed_commands = Vec::new();
+    let mut type_names = Vec::new();
+    let mut seen_types = HashSet::new();
+    let mut raw_types = Vec::new();
+    let mut field_values = Vec::new();
+    for row in command_rows.try_iter()? {
+        let row = row?;
+        if !row.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        let row = row.cast::<PyList>()?;
+        if row.len() != 2 {
+            return Ok(None);
+        }
+        let raw_type_value = row.get_item(0)?;
+        let Some(raw_type) = xscr_report_string(py, &raw_type_value)? else {
+            return Ok(None);
+        };
+        let field_rows = row.get_item(1)?;
+        if !field_rows.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        let mut fields = Vec::new();
+        for field_row in field_rows.try_iter()? {
+            let field_row = field_row?;
+            if !field_row.get_type().is(py.get_type::<PyTuple>()) {
+                return Ok(None);
+            }
+            let field_row = field_row.cast::<PyTuple>()?;
+            if field_row.len() != 2 {
+                return Ok(None);
+            }
+            let field_name_value = field_row.get_item(0)?;
+            let field_value_value = field_row.get_item(1)?;
+            let Some(field_name) = xscr_report_string(py, &field_name_value)? else {
+                return Ok(None);
+            };
+            let Some(field_value) = xscr_report_string(py, &field_value_value)? else {
+                return Ok(None);
+            };
+            field_values.push(field_value.clone());
+            fields.push((field_name, field_value));
+        }
+        if seen_types.insert(raw_type.clone()) {
+            type_names.push(raw_type.clone());
+        }
+        raw_types.push(raw_type.clone());
+        parsed_commands.push((raw_type, fields));
+    }
+
+    let mut registry_families = Vec::with_capacity(type_names.len());
+    if !type_names.is_empty() {
+        let Ok(registry_module) = py.import("tecan_common.command_registry") else {
+            return Ok(None);
+        };
+        let Ok(registry_family) = registry_module.getattr("registry_command_family") else {
+            return Ok(None);
+        };
+        for type_name in &type_names {
+            let Ok(family) = registry_family.call1((type_name.as_str(),)) else {
+                return Ok(None);
+            };
+            if family.is_none() {
+                registry_families.push(None);
+            } else {
+                let Some(family) = xscr_report_string(py, &family)? else {
+                    return Ok(None);
+                };
+                registry_families.push(Some(family));
+            }
+        }
+    }
+    let Some(classification_rows) = command_classifications(type_names.clone(), registry_families)
+    else {
+        return Ok(None);
+    };
+    let classifications: HashMap<String, (String, String)> =
+        type_names.into_iter().zip(classification_rows).collect();
+
+    let commands = PyList::empty(py);
+    let mut command_types = Vec::with_capacity(parsed_commands.len());
+    let mut families = Vec::with_capacity(parsed_commands.len());
+    let mut unknown_count = 0;
+    for (index, (raw_type, fields)) in parsed_commands.into_iter().enumerate() {
+        let Some((short_name, family)) = classifications.get(&raw_type) else {
+            return Ok(None);
+        };
+        let field_map = PyDict::new(py);
+        let mut line = "";
+        let mut name = "";
+        for (field_name, field_value) in &fields {
+            field_map.set_item(field_name, field_value)?;
+            if field_name == "LineNumber" {
+                line = field_value;
+            } else if field_name == "Name" {
+                name = field_value;
+            }
+        }
+        let command = PyDict::new(py);
+        command.set_item("index", index + 1)?;
+        command.set_item("type", short_name)?;
+        command.set_item("raw_type", &raw_type)?;
+        command.set_item("family", family)?;
+        command.set_item("line", line)?;
+        command.set_item("name", name)?;
+        command.set_item("fields", field_map)?;
+        if family == "Other" {
+            unknown_count += 1;
+        }
+        command_types.push(short_name.clone());
+        families.push(family.clone());
+        commands.append(command)?;
+    }
+
+    let command_counts = xscr_report_ordered_counts(py, &command_types)?;
+    let family_counts = xscr_report_ordered_counts(py, &families)?;
+
+    let lowered_types = raw_types
+        .iter()
+        .map(|raw_type| raw_type.to_lowercase())
+        .collect::<Vec<_>>();
+    let matches = [
+        lowered_types
+            .iter()
+            .any(|raw_type| raw_type.contains("subroutine")),
+        lowered_types.iter().any(|raw_type| {
+            raw_type.contains("executevbscript") || raw_type.contains("executeapplication")
+        }),
+        lowered_types
+            .iter()
+            .any(|raw_type| raw_type.contains("worklist")),
+        lowered_types
+            .iter()
+            .any(|raw_type| raw_type.contains("touchtools") || raw_type.contains(".rup.")),
+    ];
+    let contains_pin = field_values
+        .iter()
+        .any(|value| value.to_lowercase().contains("pin"));
+    let warnings = PyList::empty(py);
+    if matches[0] {
+        warnings.append("Contains subroutine calls; inspect referenced scripts before editing.")?;
+    }
+    if matches[1] {
+        warnings.append("Contains external application or VB script calls.")?;
+    }
+    if matches[2] {
+        warnings.append("Contains worklist import/load/execute commands.")?;
+    }
+    if matches[3] {
+        warnings.append("Contains TouchTools/RUP UI workflow commands.")?;
+    }
+    if contains_pin {
+        warnings.append("Contains pin-controlled or pin-located hardware references.")?;
+    }
+    if unknown_count > 0 {
+        warnings.append(format!(
+            "Contains {unknown_count} commands outside the current family classifier."
+        ))?;
+    }
+
+    let Some(comment_values) =
+        xml_unique_texts(py, root, vec!["Comment".to_owned()], 30, element_type)?
+    else {
+        return Ok(None);
+    };
+    if !comment_values.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    for comment in comment_values.try_iter()? {
+        if !comment?.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+    }
+    let comments = comment_values;
+
+    let Some(unknown_rows) = xml_grouped_texts_excluding(py, root, known_fields, 20, element_type)?
+    else {
+        return Ok(None);
+    };
+    if !unknown_rows.get_type().is(py.get_type::<PyList>()) {
+        return Ok(None);
+    }
+    let unknown_fields = PyDict::new(py);
+    for row in unknown_rows.try_iter()? {
+        let row = row?;
+        if !row.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        let row = row.cast::<PyList>()?;
+        if row.len() != 2 {
+            return Ok(None);
+        }
+        let name_value = row.get_item(0)?;
+        let Some(name) = xscr_report_string(py, &name_value)? else {
+            return Ok(None);
+        };
+        let values_value = row.get_item(1)?;
+        if !values_value.get_type().is(py.get_type::<PyList>()) {
+            return Ok(None);
+        }
+        for value in values_value.try_iter()? {
+            if !value?.get_type().is(py.get_type::<PyString>()) {
+                return Ok(None);
+            }
+        }
+        unknown_fields.set_item(name, values_value)?;
+    }
+
+    let Some(operator_prompts) = xscr_operator_prompts(py, root, element_type)? else {
+        return Ok(None);
+    };
+    let script_guid = entry_object_guid(source_name);
+    let guids = PyList::empty(py);
+    if !script_guid.is_empty() {
+        guids.append(&script_guid)?;
+    }
+
+    let report = PyDict::new(py);
+    report.set_item("kind", "xscr")?;
+    report.set_item("source", source_name)?;
+    report.set_item("entry", source_name)?;
+    report.set_item("object_name", object_name)?;
+    report.set_item("guid", &script_guid)?;
+    report.set_item("script_guid", &script_guid)?;
+    report.set_item("guids", guids)?;
+    report.set_item("folder", &folder)?;
+    report.set_item("object_path", &folder)?;
+    report.set_item("object_subfolder_path", &folder)?;
+    report.set_item("script_version", script_version)?;
+    report.set_item("checksum", checksum)?;
+    report.set_item("base_worktable_name", base_worktable_name)?;
+    report.set_item("base_worktable_guid", base_worktable_guid)?;
+    report.set_item("references", references)?;
+    report.set_item("variables", variables)?;
+    report.set_item("startup_variables", startup_variables)?;
+    report.set_item("query_prompts", prompts)?;
+    report.set_item("operator_prompts", operator_prompts)?;
+    report.set_item("set_variables", set_variables)?;
+    report.set_item("command_count", commands.len())?;
+    report.set_item("command_counts", command_counts)?;
+    report.set_item("family_counts", family_counts)?;
+    report.set_item("commands", commands)?;
+    report.set_item("dependencies", dependencies)?;
+    report.set_item("comments", comments)?;
+    report.set_item("warnings", warnings)?;
+    let source_metadata = PyDict::new(py);
+    source_metadata.set_item("unknown_fields", unknown_fields)?;
+    report.set_item("source_metadata", source_metadata)?;
+    Ok(Some(report.into_any()))
+}
+
 #[pyfunction]
 fn compact_list(values: Vec<String>, limit: i64) -> Vec<String> {
     let mut output = Vec::new();
@@ -6911,6 +9888,189 @@ fn path_suffixes(paths: Vec<String>) -> Option<Vec<String>> {
             })
             .collect(),
     )
+}
+#[pyfunction]
+fn path_suffixes_with_fallback(paths: Vec<String>) -> Option<(Vec<String>, bool)> {
+    if paths.iter().any(|path| !path.is_ascii()) {
+        return None;
+    }
+    let mut suffixes = Vec::with_capacity(paths.len());
+    let mut needs_pathlib_fallback = false;
+    for path in paths {
+        let path_ref = Path::new(&path);
+        let filename = path
+            .rsplit('/')
+            .find(|component| !component.is_empty())
+            .unwrap_or("");
+        if filename.starts_with("..") || filename.ends_with('.') {
+            needs_pathlib_fallback = true;
+            suffixes.push(String::new());
+            continue;
+        }
+        let suffix = path_ref
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .filter(|extension| !extension.is_empty())
+            .map(|extension| format!(".{}", extension.to_ascii_lowercase()))
+            .unwrap_or_else(|| "<none>".to_string());
+        suffixes.push(suffix);
+    }
+    Some((suffixes, needs_pathlib_fallback))
+}
+#[pyfunction]
+fn zeia_probe_member_indexes(
+    suffixes: Vec<String>,
+    directories: Vec<bool>,
+) -> Option<(Vec<usize>, Vec<usize>)> {
+    if suffixes.len() != directories.len() {
+        return None;
+    }
+    let mut xml_indexes = Vec::new();
+    let mut worklist_indexes = Vec::new();
+    for (index, (suffix, is_directory)) in suffixes.iter().zip(directories).enumerate() {
+        if is_directory {
+            continue;
+        }
+        if matches!(
+            suffix.as_str(),
+            ".xscr" | ".xcmp" | ".xwsp" | ".xlqc" | ".xlcp" | ".xsit" | ".xcon" | ".xml" | ".twl"
+        ) {
+            xml_indexes.push(index);
+        }
+        if matches!(suffix.as_str(), ".gwl" | ".twl") {
+            worklist_indexes.push(index);
+        }
+    }
+    Some((xml_indexes, worklist_indexes))
+}
+fn normalize_zeia_member_name_ascii(value: &str) -> Option<String> {
+    if !value.is_ascii() || value.contains('\0') {
+        return None;
+    }
+    let normalized = value.replace('\\', "/");
+    if normalized.starts_with('/') {
+        return None;
+    }
+    let bytes = normalized.as_bytes();
+    if bytes.len() >= 2
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes.len() == 2 || bytes[2] == b'/')
+    {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for part in normalized.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => return None,
+            _ => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+#[pyfunction]
+fn zeia_archive_inventory<'py>(
+    py: Python<'py>,
+    infos: &Bound<'py, PyAny>,
+    max_entry_count: i64,
+    max_total_uncompressed_bytes: i64,
+    max_member_uncompressed_bytes: Option<i64>,
+    max_compression_ratio: Option<f64>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if !(infos.get_type().is(py.get_type::<PyTuple>())
+        || infos.get_type().is(py.get_type::<PyList>()))
+    {
+        return Ok(None);
+    }
+    let info_count = infos.len()?;
+    if max_entry_count < 0 || info_count as i128 > max_entry_count as i128 {
+        return Ok(None);
+    }
+
+    let mut seen = HashMap::<String, String>::new();
+    let mut members = Vec::with_capacity(info_count);
+    let mut total_uncompressed_bytes = 0u128;
+    let mut names_unchanged = true;
+    for info in infos.try_iter()? {
+        let info = info?;
+        let Ok(filename) = info.getattr("filename") else {
+            return Ok(None);
+        };
+        if !filename.get_type().is(py.get_type::<PyString>()) {
+            return Ok(None);
+        }
+        let filename = filename.extract::<String>()?;
+        let is_dir = filename.ends_with('/');
+        let Some(name) = normalize_zeia_member_name_ascii(&filename) else {
+            return Ok(None);
+        };
+        names_unchanged &= filename == name;
+        let duplicate_key = name.to_ascii_lowercase();
+        if seen.contains_key(&duplicate_key) {
+            return Ok(None);
+        }
+        seen.insert(duplicate_key, filename);
+
+        let Ok(compressed_value) = info.getattr("compress_size") else {
+            return Ok(None);
+        };
+        let Ok(compressed_value) = compressed_value.extract::<i128>() else {
+            return Ok(None);
+        };
+        let compressed_size = compressed_value.max(0) as u128;
+        let Ok(uncompressed_value) = info.getattr("file_size") else {
+            return Ok(None);
+        };
+        let Ok(uncompressed_value) = uncompressed_value.extract::<i128>() else {
+            return Ok(None);
+        };
+        let uncompressed_size = uncompressed_value.max(0) as u128;
+
+        if max_member_uncompressed_bytes
+            .is_some_and(|limit| uncompressed_size as i128 > limit as i128)
+        {
+            return Ok(None);
+        }
+        if let Some(limit) = max_compression_ratio {
+            if uncompressed_size > 0
+                && uncompressed_size as f64 / compressed_size.max(1) as f64 > limit
+            {
+                return Ok(None);
+            }
+        }
+        total_uncompressed_bytes += uncompressed_size;
+        members.push((info, name, is_dir));
+    }
+    if total_uncompressed_bytes as i128 > max_total_uncompressed_bytes as i128 {
+        return Ok(None);
+    }
+    let Ok(total_uncompressed_bytes) = i64::try_from(total_uncompressed_bytes) else {
+        return Ok(None);
+    };
+
+    let output_members = PyList::empty(py);
+    for (info, name, is_dir) in members {
+        let member = PyTuple::new(
+            py,
+            [
+                info.into_any(),
+                PyString::new(py, &name).into_any(),
+                PyBool::new(py, is_dir).as_any().clone(),
+            ],
+        )?;
+        output_members.append(member)?;
+    }
+    let result = PyTuple::new(
+        py,
+        [
+            output_members.into_any(),
+            PyInt::new(py, total_uncompressed_bytes).into_any(),
+            PyBool::new(py, names_unchanged).as_any().clone(),
+        ],
+    )?;
+    Ok(Some(result.into_any()))
 }
 
 #[pyfunction]
@@ -7927,7 +11087,9 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         xml_indexed_elements_by_folded_name,
         module
     )?)?;
+    module.add_function(wrap_pyfunction!(scheduler_report_native, module)?)?;
     module.add_function(wrap_pyfunction!(xml_variable_definition_elements, module)?)?;
+    module.add_function(wrap_pyfunction!(xscr_variable_records, module)?)?;
     module.add_function(wrap_pyfunction!(xml_direct_child_local_names, module)?)?;
     module.add_function(wrap_pyfunction!(
         xml_runtime_variable_definition_candidates,
@@ -7998,7 +11160,12 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(unique_ascii_tuple_indices, module)?)?;
     module.add_function(wrap_pyfunction!(delimited_row_fields, module)?)?;
     module.add_function(wrap_pyfunction!(delimited_text_rows, module)?)?;
+    module.add_function(wrap_pyfunction!(twl_delimited_report_native, module)?)?;
+    module.add_function(wrap_pyfunction!(twl_xml_report_native, module)?)?;
     module.add_function(wrap_pyfunction!(xscr_command_records, module)?)?;
+    module.add_function(wrap_pyfunction!(xscr_record_sets, module)?)?;
+    module.add_function(wrap_pyfunction!(xscr_operator_prompts, module)?)?;
+    module.add_function(wrap_pyfunction!(xscr_report_native, module)?)?;
     module.add_function(wrap_pyfunction!(render_append_list, module)?)?;
     module.add_function(wrap_pyfunction!(render_append_dict, module)?)?;
     module.add_function(wrap_pyfunction!(render_object_report, module)?)?;
@@ -8006,6 +11173,13 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(render_compare_report, module)?)?;
     module.add_function(wrap_pyfunction!(render_pattern_specs, module)?)?;
     module.add_function(wrap_pyfunction!(append_unique_ascii_string, module)?)?;
+    module.add_function(wrap_pyfunction!(registry_template_values, module)?)?;
+    module.add_function(wrap_pyfunction!(registry_lookup_keys, module)?)?;
+    module.add_function(wrap_pyfunction!(pattern_collect_specifications, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        pattern_collect_specifications_batch,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(pattern_specification_groups, module)?)?;
     module.add_function(wrap_pyfunction!(pattern_join_summary, module)?)?;
     module.add_function(wrap_pyfunction!(pattern_liquid_step, module)?)?;
@@ -8025,14 +11199,25 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(catalog_stat_fingerprint, module)?)?;
     module.add_function(wrap_pyfunction!(source_content_fingerprint, module)?)?;
     module.add_function(wrap_pyfunction!(catalog_content_fingerprints, module)?)?;
+    module.add_function(wrap_pyfunction!(catalog_component_index_metadata, module)?)?;
+    module.add_function(wrap_pyfunction!(infer_component_category, module)?)?;
     module.add_function(wrap_pyfunction!(sha256_text, module)?)?;
     module.add_function(wrap_pyfunction!(sha256_file, module)?)?;
     module.add_function(wrap_pyfunction!(canonical_json, module)?)?;
     module.add_function(wrap_pyfunction!(canonical_json_compact, module)?)?;
     module.add_function(wrap_pyfunction!(project_model_identifiers, module)?)?;
     module.add_function(wrap_pyfunction!(project_model_entry_path, module)?)?;
+    module.add_function(wrap_pyfunction!(normalize_project_record, module)?)?;
     module.add_function(wrap_pyfunction!(project_record_fingerprint, module)?)?;
     module.add_function(wrap_pyfunction!(readiness_candidate, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        project_index_command_field_entity_rows,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        project_index_command_sequence_rows,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(project_index_dedupe_indices, module)?)?;
     module.add_function(wrap_pyfunction!(readiness_kind_token, module)?)?;
     module.add_function(wrap_pyfunction!(diagnostic_sort_indices, module)?)?;
@@ -8050,15 +11235,21 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module
     )?)?;
     module.add_function(wrap_pyfunction!(command_short_name, module)?)?;
+    module.add_function(wrap_pyfunction!(command_classifications, module)?)?;
+    module.add_function(wrap_pyfunction!(xscr_warning_flags, module)?)?;
     module.add_function(wrap_pyfunction!(entry_object_guid, module)?)?;
     module.add_function(wrap_pyfunction!(asset_reference_candidates, module)?)?;
     module.add_function(wrap_pyfunction!(asset_reference_names, module)?)?;
+    module.add_function(wrap_pyfunction!(xscr_dependencies, module)?)?;
     module.add_function(wrap_pyfunction!(xml_asset_reference_names, module)?)?;
     module.add_function(wrap_pyfunction!(collapse_ascii_whitespace, module)?)?;
     module.add_function(wrap_pyfunction!(pin_reference_candidates, module)?)?;
     module.add_function(wrap_pyfunction!(compact_list, module)?)?;
     module.add_function(wrap_pyfunction!(extension_counts, module)?)?;
     module.add_function(wrap_pyfunction!(path_suffixes, module)?)?;
+    module.add_function(wrap_pyfunction!(path_suffixes_with_fallback, module)?)?;
+    module.add_function(wrap_pyfunction!(zeia_probe_member_indexes, module)?)?;
+    module.add_function(wrap_pyfunction!(zeia_archive_inventory, module)?)?;
     module.add_function(wrap_pyfunction!(worklist_parse_contract_tip_mask, module)?)?;
     module.add_function(wrap_pyfunction!(worklist_execution_contract, module)?)?;
     module.add_function(wrap_pyfunction!(worklist_load_contract, module)?)?;

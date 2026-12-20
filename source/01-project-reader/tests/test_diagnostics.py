@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import json
 import random
-from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
-from tecan_common import native_acceleration
 import tecan_reader.diagnostics as diagnostics_module
+from tecan_common import native_acceleration
 from tecan_reader.diagnostics import (
     DiagnosticCode,
     IngestionArchiveError,
@@ -57,14 +57,13 @@ class IngestionDiagnosticTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = sort_diagnostics(tuple(items))
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                diagnostics_module,
-                "_native_diagnostic_sort_indices",
-                wraps=diagnostics_module._native_diagnostic_sort_indices,
-            ) as native_sort:
-                actual = sort_diagnostics(tuple(items))
-                native_sort.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            diagnostics_module,
+            "_native_diagnostic_sort_indices",
+            wraps=diagnostics_module._native_diagnostic_sort_indices,
+        ) as native_sort:
+            actual = sort_diagnostics(tuple(items))
+            native_sort.assert_called_once()
         self.assertEqual(actual, expected)
         tied_indices = [item["index"] for item in actual if all(item[field] == duplicate_key[field] for field in fields)]
         self.assertLess(tied_indices.index(3), tied_indices.index(96))
@@ -82,27 +81,25 @@ class IngestionDiagnosticTests(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [diagnostic_message(item) for item in supported]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                diagnostics_module,
-                "_native_diagnostic_message",
-                wraps=diagnostics_module._native_diagnostic_message,
-            ) as native_message:
-                actual = [diagnostic_message(item) for item in supported]
-                self.assertEqual(native_message.call_count, len(supported))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            diagnostics_module,
+            "_native_diagnostic_message",
+            wraps=diagnostics_module._native_diagnostic_message,
+        ) as native_message:
+            actual = [diagnostic_message(item) for item in supported]
+            self.assertEqual(native_message.call_count, len(supported))
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["specific", "code", "ingestion diagnostic"])
 
         unsupported = {"message": 0, "code": "fallback"}
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                diagnostics_module,
-                "_native_diagnostic_message",
-                wraps=diagnostics_module._native_diagnostic_message,
-            ) as native_message:
-                self.assertEqual(diagnostic_message(unsupported), "fallback")
-                native_message.assert_called_once_with(0, "fallback")
-                self.assertIsNone(native_acceleration.diagnostic_message(0, "fallback"))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            diagnostics_module,
+            "_native_diagnostic_message",
+            wraps=diagnostics_module._native_diagnostic_message,
+        ) as native_message:
+            self.assertEqual(diagnostic_message(unsupported), "fallback")
+            native_message.assert_called_once_with(0, "fallback")
+            self.assertIsNone(native_acceleration.diagnostic_message(0, "fallback"))
 
     def test_native_sort_is_stable_and_keeps_shallow_copy_semantics(self) -> None:
         if not native_acceleration.available() or not hasattr(
@@ -138,14 +135,13 @@ class IngestionDiagnosticTests(unittest.TestCase):
         items = [later, tied_first, tied_second, earlier]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = sort_diagnostics(items)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                diagnostics_module,
-                "_native_diagnostic_sort_indices",
-                wraps=diagnostics_module._native_diagnostic_sort_indices,
-            ) as native_sort:
-                actual = sort_diagnostics(items)
-                native_sort.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            diagnostics_module,
+            "_native_diagnostic_sort_indices",
+            wraps=diagnostics_module._native_diagnostic_sort_indices,
+        ) as native_sort:
+            actual = sort_diagnostics(items)
+            native_sort.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual([item.get("tag") for item in actual[1:3]], ["first", "second"])
         self.assertIsNot(actual[1], tied_first)
@@ -161,14 +157,13 @@ class IngestionDiagnosticTests(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected_fallback = sort_diagnostics(unsupported)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                diagnostics_module,
-                "_native_diagnostic_sort_indices",
-                wraps=diagnostics_module._native_diagnostic_sort_indices,
-            ) as native_sort:
-                actual_fallback = sort_diagnostics(unsupported)
-                native_sort.assert_not_called()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            diagnostics_module,
+            "_native_diagnostic_sort_indices",
+            wraps=diagnostics_module._native_diagnostic_sort_indices,
+        ) as native_sort:
+            actual_fallback = sort_diagnostics(unsupported)
+            native_sort.assert_not_called()
         self.assertEqual(actual_fallback, expected_fallback)
 
     def test_native_diagnostic_redaction_matches_python_for_ascii_text(self) -> None:
@@ -205,14 +200,13 @@ class IngestionDiagnosticTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [diagnostics_module._redact_text(value) for value in samples]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                diagnostics_module,
-                "_native_diagnostic_redact_text",
-                wraps=diagnostics_module._native_diagnostic_redact_text,
-            ) as native_redact:
-                actual = [diagnostics_module._redact_text(value) for value in samples]
-                self.assertEqual(native_redact.call_count, len(samples))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            diagnostics_module,
+            "_native_diagnostic_redact_text",
+            wraps=diagnostics_module._native_diagnostic_redact_text,
+        ) as native_redact:
+            actual = [diagnostics_module._redact_text(value) for value in samples]
+            self.assertEqual(native_redact.call_count, len(samples))
         self.assertEqual(actual, expected)
         self.assertNotIn("secret-value", "\n".join(actual))
 

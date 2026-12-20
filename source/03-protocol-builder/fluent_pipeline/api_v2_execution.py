@@ -9,9 +9,9 @@ FluentControl in a hung execution state.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from typing import Any, Mapping, Protocol
-
+from typing import Any, Protocol
 
 ABORT_REASON_TIMEOUT = "timeout"
 ABORT_REASON_EXTERNAL_TIMEOUT = "external_timeout"
@@ -221,7 +221,7 @@ def abort_execution_channel(channel: ExecutionChannelLike | None) -> tuple[bool,
     try:
         channel.AbortExecution()
         return True, None
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # runtime failures become execution result errors  # noqa: BLE001  # runtime failures are returned in teardown errors
         return False, str(exc)
 
 
@@ -244,7 +244,7 @@ def perform_runtime_teardown(
         try:
             runtime.StopMethod()
             stop_called = True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # runtime failures become execution result errors  # noqa: BLE001  # runtime failures are returned in teardown errors
             errors.append(f"StopMethod failed: {exc}")
 
     close_called = False
@@ -252,7 +252,7 @@ def perform_runtime_teardown(
         try:
             runtime.CloseMethod()
             close_called = True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # runtime failures become execution result errors  # noqa: BLE001  # runtime failures are returned in teardown errors
             errors.append(f"CloseMethod failed: {exc}")
 
     channel_disposed = False
@@ -260,7 +260,7 @@ def perform_runtime_teardown(
         try:
             channel.Dispose()
             channel_disposed = True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # runtime failures become execution result errors  # noqa: BLE001  # runtime failures are returned in teardown errors
             errors.append(f"ExecutionChannel.Dispose failed: {exc}")
 
     return replace(

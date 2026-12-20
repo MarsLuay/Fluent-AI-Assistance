@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-from pathlib import Path
-from unittest import mock
 import tempfile
 import zipfile
+from pathlib import Path
+from unittest import mock
 
 import pytest
-
 from tecan_reader.diagnostics import DiagnosticCode, IngestionArchiveError
 from tecan_reader.zeia_adapters import ingest_zeia, probe_zeia
-
 
 SCRIPT = b'''<?xml version="1.0"?>
 <Root><ObjectName>Bounded</ObjectName><Script version="1.0" /></Root>

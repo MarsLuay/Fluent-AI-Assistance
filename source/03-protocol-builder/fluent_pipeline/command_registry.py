@@ -44,7 +44,8 @@ def validate_command_registry_name_provenance(payload: dict[str, Any]) -> None:
     """Validate FluentControl name provenance metadata for registry v2 payloads."""
     commands = payload.get("commands") if isinstance(payload, dict) else None
     if not isinstance(commands, dict):
-        raise ValueError("command_registry.json must contain a commands object")
+        # Preserve ValueError as the command-registry validation contract.
+        raise ValueError("command_registry.json must contain a commands object")  # noqa: TRY004
 
     missing: list[str] = []
     invalid: list[str] = []

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import os
+import sqlite3
 import tempfile
 import time
 import unittest
@@ -17,15 +18,14 @@ os.environ.setdefault("FLUENTCODER_FC_INSTALL", str(Path(__file__).resolve().par
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder import xml_compat as ET  # noqa: E402
-from tecan_common import native_acceleration  # noqa: E402
-
-from fluentcoder.catalog.indexer import (  # noqa: E402
+from fluentcoder import xml_compat as ET
+from fluentcoder.catalog.indexer import (
+    _relative_install_path,
     _source_content_fingerprint,
     build_index,
     fingerprint_matches,
 )
-from fluentcoder.catalog.xcmp import (  # noqa: E402
+from fluentcoder.catalog.xcmp import (
     XcmpArrangement,
     XcmpComponent,
     XwspWorkspace,
@@ -39,6 +39,7 @@ from fluentcoder.catalog.xcmp import (  # noqa: E402
     _text,
     _vec3,
 )
+from tecan_common import native_acceleration
 
 
 def _make_install(root: Path, *, component_text: str = "<Component/>") -> Path:
@@ -105,8 +106,7 @@ class CatalogIncrementalIndexTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = collect()
             expected_nan = _float_text(nan)
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with ExitStack() as stack:
+        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), ExitStack() as stack:
                 calls = {
                     name: stack.enter_context(
                         mock.patch.object(
@@ -167,8 +167,7 @@ class CatalogIncrementalIndexTests(unittest.TestCase):
 
         with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [_vec3(vector) for vector in vectors]
-        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), mock.patch.object(
                 native_acceleration,
                 "xml_vec3_case_sensitive",
                 wraps=native_acceleration.xml_vec3_case_sensitive,
@@ -273,6 +272,88 @@ class CatalogIncrementalIndexTests(unittest.TestCase):
             second = _source_content_fingerprint(path, install)
             self.assertNotEqual(first, second)
 
+
+    def test_relative_install_path_preserves_pathlib_semantics(self):
+        self.assertEqual(
+            _relative_install_path(Path("/tmp/install/components/item.xcmp"), Path("/tmp/install")),
+            "components/item.xcmp",
+        )
+        self.assertEqual(
+            _relative_install_path(Path("/tmp/file.xcmp"), Path("/")),
+            "tmp/file.xcmp",
+        )
+        self.assertEqual(_relative_install_path(Path("/"), Path("/")), ".")
+        self.assertEqual(
+            _relative_install_path(Path("install/components/item.xcmp"), Path("install")),
+            "components/item.xcmp",
+        )
+        self.assertEqual(_relative_install_path(Path("install"), Path("install")), ".")
+        with self.assertRaises(ValueError):
+            _relative_install_path(Path("/tmp/install-other/item.xcmp"), Path("/tmp/install"))
+
+    def test_native_component_index_matches_python_fallback(self):
+        fixture_install = REPO_ROOT / "tests" / "fixtures" / "synthetic_catalog" / "install"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            python_db = root / "python-index.db"
+            native_db = root / "native-index.db"
+
+            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+                python_counts = build_index(install_path=fixture_install, db_path=python_db)
+            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+                native_counts = build_index(install_path=fixture_install, db_path=native_db)
+
+            def component_rows(db_path: Path):
+                with sqlite3.connect(db_path) as connection:
+                    return connection.execute(
+                        """SELECT guid, name, category, file_path, grid_x, grid_y,
+                                  dim_x_mm, dim_y_mm, dim_z_mm, site_count,
+                                  functional_group, component_kind, component_subtype
+                           FROM components
+                           ORDER BY guid, file_path"""
+                    ).fetchall()
+
+            self.assertEqual(python_counts, native_counts)
+            self.assertEqual(component_rows(python_db), component_rows(native_db))
+
+
+    def test_native_component_index_resolves_component_symlinks(self):
+        fixture_component = (
+            REPO_ROOT
+            / "tests"
+            / "fixtures"
+            / "synthetic_catalog"
+            / "install"
+            / "SystemSpecific"
+            / "Worktable"
+            / "Components"
+            / "282879d2-431a-571f-8cbe-f89a6af9b2b0.xcmp"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            install = root / "install"
+            components = install / "SystemSpecific" / "Worktable" / "Components"
+            components.mkdir(parents=True)
+            linked_component = components / "linked.xcmp"
+            try:
+                linked_component.symlink_to(fixture_component)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"symlinks unavailable: {exc}")
+
+            python_db = root / "python-index.db"
+            native_db = root / "native-index.db"
+            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+                build_index(install_path=install, db_path=python_db)
+            with mock.patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+                build_index(install_path=install, db_path=native_db)
+
+            def component_paths(db_path: Path):
+                with sqlite3.connect(db_path) as connection:
+                    return connection.execute(
+                        "SELECT file_path FROM components ORDER BY file_path"
+                    ).fetchall()
+
+            self.assertEqual(component_paths(python_db), component_paths(native_db))
 
 if __name__ == "__main__":
     unittest.main()

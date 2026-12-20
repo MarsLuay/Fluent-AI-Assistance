@@ -1,14 +1,16 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping, Optional, Union, Any
+from typing import Any
+
 
 @dataclass
 class SimulationOptions:
     fail_on_opaque: bool = False
-    min_coverage: Optional[float] = None
+    min_coverage: float | None = None
     strict: bool = False
     subroutine_registry: Any = None
-    record_snapshots: Union[bool, str] = True
-    snapshot_mode: Optional[str] = None
+    record_snapshots: bool | str = True
+    snapshot_mode: str | None = None
     # Test-only/offline injected outcomes keyed by macro name. Values may be a
     # single outcome or a list consumed once per invocation.
-    driver_outcomes: Optional[Mapping[str, Any]] = None
+    driver_outcomes: Mapping[str, Any] | None = None

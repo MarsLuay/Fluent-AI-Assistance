@@ -2,21 +2,28 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import html
 import json
-from pathlib import Path
 import re
-from typing import Any, Mapping
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
 
-from . import xml_compat as ET
 from tecan_common.native_acceleration import (
     collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
+)
+from tecan_common.native_acceleration import (
     windows_drive_path_prefix as _native_windows_drive_path_prefix,
+)
+from tecan_common.native_acceleration import (
     xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_element_by_name as _native_xml_first_element_by_name,
 )
 
+from . import xml_compat as ET
 from .api_v2.command_validate import validate_compiled_xscr_commands
 from .checksums import entry_checksum_state, recompute_checksum_bytes
 from .prompt_media import ensure_compiled_prompt_media_references
@@ -36,9 +43,11 @@ from .validation import (
     _step_signatures,
 )
 from .variable_namespaces import localize_variable_declaration_namespaces
-from .variable_reconciliation import failures_to_dicts, validate_xscr_variable_declarations
+from .variable_reconciliation import (
+    failures_to_dicts,
+    validate_xscr_variable_declarations,
+)
 from .zeia_filesystem import ensure_script_file_references
-
 
 FINALIZATION_REPORT_VERSION = "tecan.compiled_xscr_finalization.v1"
 _VX_WORKSPACE_DATA_RE = re.compile(
@@ -119,12 +128,12 @@ def derive_protocol_ir_for_finalization(
     if source:
         try:
             return protocol_ir_from_path(Path(str(source))), Path(str(source)).suffix.lstrip(".") or "path"
-        except Exception:
+        except Exception:  # noqa: BLE001, S110  # failed source candidates fall through to another source representation
             pass
     if compiled_xscr:
         try:
             return protocol_ir_from_xscr(Path(str(compiled_xscr))), "compiled_xscr_fallback"
-        except Exception:
+        except Exception:  # noqa: BLE001, S110  # failed source candidates fall through to another source representation
             pass
     return None, "unavailable"
 
@@ -170,7 +179,7 @@ def finalize_compiled_xscr(
                     count=len(reference_fixups),
                     entries=reference_fixups,
                 )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # finalization errors are aggregated in the report
             report.errors.append(f"Subroutine reference finalization failed: {exc}")
 
     if source_ir is not None:
@@ -187,7 +196,7 @@ def finalize_compiled_xscr(
                     count=len(prompt_media_fixups),
                     entries=prompt_media_fixups,
                 )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # finalization errors are aggregated in the report
             report.errors.append(f"Prompt media finalization failed: {exc}")
 
     try:
@@ -199,7 +208,7 @@ def finalize_compiled_xscr(
                 count=1,
                 **workspace_fixup,
             )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # finalization errors are aggregated in the report
         report.errors.append(f"Workspace metadata transplant failed: {exc}")
 
     try:
@@ -211,7 +220,7 @@ def finalize_compiled_xscr(
                 count=1,
                 **workspace_base_fixup,
             )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # finalization errors are aggregated in the report
         report.errors.append(f"Workspace base reference alignment failed: {exc}")
 
     try:
@@ -233,7 +242,7 @@ def finalize_compiled_xscr(
                 count=len(file_reference_fixups),
                 paths=file_reference_fixups,
             )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # finalization errors are aggregated in the report
         report.errors.append(f"Referenced-file inheritance failed: {exc}")
         inherited_file_references = []
     else:
@@ -248,7 +257,7 @@ def finalize_compiled_xscr(
                 count=len(namespace_fixups),
                 entries=namespace_fixups,
             )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # finalization errors are aggregated in the report
         report.errors.append(f"Variable declaration namespace finalization failed: {exc}")
 
     try:
@@ -281,7 +290,7 @@ def finalize_compiled_xscr(
                 report.errors.append(
                     f"Compiled XSCR checksum is not valid after recomputation: {report.checksum_after}"
                 )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # finalization errors are aggregated in the report
         report.errors.append(f"Checksum finalization failed: {exc}")
 
     text_after = _safe_read_text(path)
@@ -400,7 +409,10 @@ def _resolved_source_scripts(
     source_scripts: list[Path | str] | None,
     protocol_ir: Mapping[str, Any] | None,
 ) -> list[Path]:
-    from .project_context import filter_generation_source_script_records, resolve_recorded_script_path
+    from .project_context import (
+        filter_generation_source_script_records,
+        resolve_recorded_script_path,
+    )
 
     resolved: list[Path] = []
     for raw in source_scripts or []:
@@ -703,7 +715,7 @@ def _exclude_source_inherited_command_failures(
             continue
         try:
             baseline_failures.extend(validate_compiled_xscr_commands(source_path).as_dict().get("failures") or [])
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # unreadable source candidate is skipped
             continue
     return _subtract_inherited_validation_failures(compiled_report, baseline_failures)
 
@@ -967,7 +979,7 @@ def _safe_read_bytes(path: Path) -> bytes:
 def _safe_parse_error(path: Path) -> str:
     try:
         ET.parse(path)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # finalization errors are aggregated in the report
         return str(exc)
     return ""
 

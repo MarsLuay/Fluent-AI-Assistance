@@ -10,7 +10,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from fluent_pipeline import project_catalog
-from fluent_pipeline import project_context
 from fluent_pipeline.project_context import ProjectContext
 
 

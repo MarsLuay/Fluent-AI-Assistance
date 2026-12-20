@@ -2,40 +2,39 @@ import copy
 import tempfile
 import unittest
 import zipfile
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
+import fluent_pipeline.ir.rga_move_policy as rga_move_policy_module
 import fluent_pipeline.protocol_ir as protocol_ir_module
 import fluent_pipeline.protocol_ir_compat as protocol_ir_compat_module
-import fluent_pipeline.ir.rga_move_policy as rga_move_policy_module
-from tecan_common import native_acceleration
 from fluent_pipeline.protocol_ir import (
-    CATALOG_DEFAULT_CLASS_NAMES,
     CANONICAL_IR_BUNDLE_VERSION,
     CANONICAL_IR_VERSION,
+    CATALOG_DEFAULT_CLASS_NAMES,
     annotate_verification_prompts_with_media,
     apply_rga_move_pattern_policy,
     apply_touchtools_media_path_map_to_xscr,
     build_media_path_map,
     convert_unsafe_rga_adapter_moves_to_prompts,
-    protocol_ir_bundle_from_zeia,
-    protocol_ir_from_python,
-    protocol_ir_from_xscr,
     load_protocol_ir,
     media_slot_specs,
     normalize_operator_prompt_text,
+    prompt_has_media_boilerplate,
+    prompt_looks_like_external_initialization_check,
     prompt_step_worktable_media_path,
+    protocol_ir_bundle_from_zeia,
+    protocol_ir_from_python,
+    protocol_ir_from_xscr,
     render_gwl,
     render_python_draft,
     render_recreate_markdown,
     required_media_slot_specs,
     sync_verification_prompt_target_labware,
-    prompt_has_media_boilerplate,
-    prompt_looks_like_external_initialization_check,
     write_protocol_ir,
 )
 from fluent_pipeline.protocol_ir_schema import ProtocolIRValidationError
-
+from tecan_common import native_acceleration
 
 PYTHON_DRAFT = """from fluentcoder import MCA100Box, Plate96, Reagent, Worktable
 
@@ -147,8 +146,7 @@ class ProtocolIRTests(unittest.TestCase):
             ]
         self.assertEqual(disabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 rga_move_policy_module,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
@@ -160,8 +158,7 @@ class ProtocolIRTests(unittest.TestCase):
                 self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(enabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 rga_move_policy_module,
                 "_native_ascii_casefold_trim",
                 return_value=None,
@@ -186,8 +183,7 @@ class ProtocolIRTests(unittest.TestCase):
                 }
             ],
         }
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 rga_move_policy_module,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,

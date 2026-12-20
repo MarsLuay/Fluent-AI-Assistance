@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
-import re
 
 from tecan_common.native_acceleration import (
     ascii_case_insensitive_substring_match_values as _native_custom_marker_match,
+)
+from tecan_common.native_acceleration import (
     pin_reference_candidates as _native_pin_reference_candidates,
+)
+from tecan_common.native_acceleration import (
     xml_asset_reference_names as _native_xml_asset_reference_names,
+)
+from tecan_common.native_acceleration import (
     xml_kind_from_suffix as _native_xml_kind_from_suffix,
 )
 from tecan_common.xml_helpers import grouped_texts_excluding, texts_by_name

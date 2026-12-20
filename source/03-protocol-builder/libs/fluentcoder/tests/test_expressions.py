@@ -4,14 +4,12 @@ import zipfile
 from pathlib import Path
 
 import pytest
-
-from fluentcoder import Worktable, xml_compat as ET
+from fluentcoder import Worktable
+from fluentcoder import xml_compat as ET
 from fluentcoder.compiler import render_protocol
 from fluentcoder.decompiler import emit_python, parse_xscr
 from fluentcoder.expressions import (
     EXPRESSION_FIELDS,
-    attribute_conflict_diagnostics,
-    attribute_references_in_expression,
     BinaryExpression,
     BooleanLiteral,
     FunctionCall,
@@ -21,14 +19,16 @@ from fluentcoder.expressions import (
     StringLiteral,
     UnaryExpression,
     VariableReference,
+    attribute_conflict_diagnostics,
+    attribute_references_in_expression,
     check_expression_semantics,
     coerce_literal_expression,
     expression_from_mapping,
-    expression_to_mapping,
     expression_inventory_from_xscr_text,
     expression_inventory_from_zeia,
-    parse_or_preserve_source_expression,
+    expression_to_mapping,
     parse_expression,
+    parse_or_preserve_source_expression,
     render_expression,
     semantic_context_from_variables,
     walk_expression_values,
@@ -202,7 +202,7 @@ def test_legacy_set_variable_strings_render_as_string_literals(legacy_value: str
 
 @pytest.mark.parametrize("source", ['"""50ml Falcon"""', '""50ml Falcon""', '"50ml Falcon', '50ml Falcon"'])
 def test_malformed_expressions_are_rejected(source: str) -> None:
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         parse_expression(source)
 
 
@@ -467,7 +467,7 @@ def test_calculate_variable_operands_are_typed_expressions() -> None:
 
 
 def test_calculate_variable_rejects_unparseable_operands() -> None:
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         CalculateVariableStep(target_variable="Result", operation="add", operand_a="50ml Falcon", operand_b=1)
 
 

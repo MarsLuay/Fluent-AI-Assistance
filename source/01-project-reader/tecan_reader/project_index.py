@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any, Iterable, Mapping
 import dataclasses
 import hashlib
 import json
-import re
 import sqlite3
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 from tecan_common import native_acceleration
+from tecan_common.performance import performance_marker
+
 from .common import (
     _connect,
     _connection_arg,
@@ -21,7 +22,6 @@ from .common import (
     fast_json_dumps,
     to_jsonable,
 )
-from tecan_common.performance import performance_marker
 from .project_model import CanonicalProjectModel
 from .zeia_adapters import ingest_zeia
 
@@ -485,7 +485,7 @@ def _index_archive(
             archive_path,
             zeia_path.name,
             _sha256(zeia_path),
-            datetime.now(timezone.utc).isoformat(),
+            datetime.now(UTC).isoformat(),
             int(view.get("entry_count") or 0),
             int(view.get("script_count_total") or 0),
             int(view.get("script_count_summarized") or 0),
@@ -701,8 +701,6 @@ def _index_commands(
 ) -> None:
     source_path = script.get("source") or ""
     commands = script.get("commands", [])
-    ctx = IndexContext(conn, zeia_id, script_id, source_path)
-
     conn.executemany(
         """
         INSERT INTO commands(
@@ -727,14 +725,30 @@ def _index_commands(
         ),
     )
 
-    for command in commands:
-        command_index = int(command.get("index") or 0)
-        fields = command.get("fields", {})
-        _index_command_field_entities(
-            ctx,
-            command_index,
-            fields,
-            command.get("family") or "",
+    entity_rows = native_acceleration.project_index_command_field_entity_rows(
+        commands, zeia_id, script_id, source_path
+    )
+    if entity_rows is None:
+        ctx = IndexContext(conn, zeia_id, script_id, source_path)
+        for command in commands:
+            command_index = int(command.get("index") or 0)
+            fields = command.get("fields", {})
+            _index_command_field_entities(
+                ctx,
+                command_index,
+                fields,
+                command.get("family") or "",
+            )
+    elif entity_rows:
+        conn.executemany(
+            """
+            INSERT INTO entities(
+                zeia_file_id, script_id, kind, name, value, source_path,
+                command_index, metadata_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            entity_rows,
         )
 
 
@@ -802,31 +816,43 @@ def _index_command_sequences(
 ) -> None:
     commands = script.get("commands", [])
     source_path = script.get("source") or ""
-    sequence_data = []
-
-    for window_size in (2, 3, 4, 5):
-        if len(commands) < window_size:
-            continue
-        for start in range(0, len(commands) - window_size + 1):
-            window = commands[start : start + window_size]
-            command_names = " > ".join(command.get("type") or "" for command in window)
-            command_families = " > ".join(command.get("family") or "" for command in window)
-
-            sequence_data.append((
-                zeia_id,
-                script_id,
-                int(window[0].get("index") or start + 1),
-                window_size,
-                command_names,
-                command_families,
-                source_path,
-                _dump(
-                    {
-                        "lines": [command.get("line") or "" for command in window],
-                        "raw_types": [command.get("raw_type") or "" for command in window],
-                    }
-                ),
-            ))
+    sequence_data = native_acceleration.project_index_command_sequence_rows(
+        commands, zeia_id, script_id, source_path
+    )
+    if sequence_data is None:
+        sequence_data = []
+        for window_size in (2, 3, 4, 5):
+            if len(commands) < window_size:
+                continue
+            for start in range(len(commands) - window_size + 1):
+                window = commands[start : start + window_size]
+                command_names = " > ".join(
+                    command.get("type") or "" for command in window
+                )
+                command_families = " > ".join(
+                    command.get("family") or "" for command in window
+                )
+                sequence_data.append(
+                    (
+                        zeia_id,
+                        script_id,
+                        int(window[0].get("index") or start + 1),
+                        window_size,
+                        command_names,
+                        command_families,
+                        source_path,
+                        _dump(
+                            {
+                                "lines": [
+                                    command.get("line") or "" for command in window
+                                ],
+                                "raw_types": [
+                                    command.get("raw_type") or "" for command in window
+                                ],
+                            }
+                        ),
+                    )
+                )
 
     if sequence_data:
         conn.executemany(
@@ -1307,7 +1333,10 @@ def _sha256(path: Path) -> str:
 
 
 def _dump(value: Any) -> str:
-    return fast_json_dumps(to_jsonable(value))
+    try:
+        return fast_json_dumps(value)
+    except TypeError:
+        return fast_json_dumps(to_jsonable(value))
 
 
 def _loads(value: str) -> Any:

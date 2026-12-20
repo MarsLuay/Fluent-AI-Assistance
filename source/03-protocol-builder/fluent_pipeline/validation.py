@@ -5,23 +5,26 @@ from __future__ import annotations
 import ast
 import json
 import re
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
+from fluentcoder.expressions import expression_inventory_from_xscr_text
 from tecan_common.native_acceleration import (
     ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
 )
 
 from . import xml_compat as ET
-from fluentcoder.expressions import expression_inventory_from_xscr_text
-
+from .aliases import alias_candidates, resolve_alias
 from .api_v2.add_labware_golden import enrich_compiled_inventory_with_golden_compare
 from .api_v2.command_validate import validate_compiled_xscr_commands
 from .api_v2.generic_command_validate import validate_passthrough_commands_from_xscr
 from .api_v2.xml_compare import NON_EXECUTABLE_OBJECT_TYPES
-from .aliases import alias_candidates, resolve_alias
 from .checksums import checksum_bridge_available
-from .command_registry import registry_command_operation, registry_command_support_status
+from .command_registry import (
+    registry_command_operation,
+    registry_command_support_status,
+)
 from .expression_provenance import (
     load_expression_provenance_ledger,
     source_preserved_expression_allowlist_from_verified_ledger,
@@ -31,6 +34,9 @@ from .expression_provenance import (
 from .external_labware_handoff_validation import assess_generated_handoffs
 from .gates import ValidationContext, readiness_evaluator
 from .gates.evaluators import (
+    _norm_name,
+    _number,
+    _registered_step_expression_signatures,
     evaluate_checksums,
     evaluate_command_inventory,
     evaluate_fluent_context_check,
@@ -53,9 +59,6 @@ from .gates.evaluators import (
     evaluate_worklists,
     evaluate_xscr,
     evaluate_xscr_ir_roundtrip,
-    _number,
-    _norm_name,
-    _registered_step_expression_signatures,
 )
 from .gates.ir import a200_adapter_catalog_issues
 from .labware_contracts import (
@@ -78,8 +81,8 @@ from .readiness import (
     ReadinessGateStatus,
     coerce_readiness_gate_status,
     gate_status_in_policy,
-    normalize_readiness_gate_status,
     normalize_readiness_gate_policy,
+    normalize_readiness_gate_status,
     readiness_policy_name,
     readiness_policy_statuses,
 )
@@ -90,13 +93,15 @@ from .readiness_gates import (
     registered_readiness_gate_evaluators,
     required_offline_gate_count,
 )
-from .traceability import annotate_findings_with_trace, annotate_runtime_report_with_trace
+from .traceability import (
+    annotate_findings_with_trace,
+    annotate_runtime_report_with_trace,
+)
 from .variable_namespaces import (
     VARIABLE_HANDLING_NAMESPACE,
     variable_declaration_fragment_error,
 )
 from .worktable_diff import diff_worktable_requirements
-
 
 READY_VALIDATION_VERSION = "tecan.ready_validation.v2"
 
@@ -450,11 +455,11 @@ def render_validation_markdown(report: dict[str, Any]) -> str:
             "",
             "## Not Ready To Import",
             "",
-            "This is an unvalidated scaffold. None of the ready gates have run, so "
+            ("This is an unvalidated scaffold. None of the ready gates have run, so "
             "this bundle MUST NOT be copied into `ready-to-import` or treated as a "
             "validated artifact. Run the final generation pass with compile enabled "
             "(omit `--no-compile`) to produce a real `ready_validation.md` with all "
-            f"{report.get('gate_count', REQUIRED_GATE_COUNT)} required gates.",
+            f"{report.get('gate_count', REQUIRED_GATE_COUNT)} required gates."),
             "",
         ]
         host_config = report.get("host_instrument_configuration") or {}
@@ -569,8 +574,8 @@ def render_validation_markdown(report: dict[str, Any]) -> str:
                 "## Blocking Rule",
                 "",
                 f"This draft must not be copied into `ready-to-import` until every required offline gate is within `{ready_policy}`.",
-                "Optional FluentControl load diagnostics do not make the offline artifact structurally invalid, "
-                "but they do affect whether the bundle can be called load-clean.",
+                ("Optional FluentControl load diagnostics do not make the offline artifact structurally invalid, "
+                "but they do affect whether the bundle can be called load-clean."),
                 "",
             ]
         )
@@ -1193,12 +1198,12 @@ def _load_or_derive_ir(protocol_ir: Path | None, draft_path: Path | None) -> tup
     if protocol_ir is not None and protocol_ir.exists():
         try:
             return load_protocol_ir(protocol_ir), ""
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # parse failures are returned as validation diagnostics
             return None, str(exc)
     if draft_path is not None and draft_path.exists():
         try:
             return protocol_ir_from_python(draft_path), ""
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # parse failures are returned as validation diagnostics
             return None, str(exc)
     return None, "No protocol IR or Python draft was provided."
 
@@ -1217,7 +1222,7 @@ def _inspect_compiled_xscr(
             source_preserved_allowlist=source_preserved_allowlist,
             source_manifest=source_manifest,
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # parse failures are returned as validation diagnostics
         return None, str(exc), _compiled_command_inventory(
             path,
             source_preserved_allowlist=source_preserved_allowlist,
@@ -1279,7 +1284,7 @@ def _compiled_command_inventory(
     namespace_findings = _compiled_xsi_type_namespace_findings(text)
     try:
         root = ET.parse(path).getroot()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # parse failures are returned as validation diagnostics
         return enrich_compiled_inventory_with_golden_compare({
             "command_ids": [],
             "unsupported_commands": [],
@@ -2097,7 +2102,7 @@ def _raw_xml_calls(draft_path: Path | None) -> list[dict[str, Any]]:
     try:
         source = draft_path.read_text(encoding="utf-8")
         tree = ast.parse(source)
-    except Exception:
+    except Exception:  # noqa: BLE001  # non-parseable optional source inputs are omitted
         return []
     calls = []
     for node in ast.walk(tree):
@@ -2187,6 +2192,6 @@ def _source_irs(*, source_xscr: Path | None, source_scripts: list[Path]) -> list
             continue
         try:
             out.append(protocol_ir_from_xscr(source))
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # malformed source candidate is skipped
             continue
     return out

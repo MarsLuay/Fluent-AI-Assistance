@@ -9,34 +9,36 @@ from __future__ import annotations
 import ast
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
-
-from tecan_common.native_acceleration import (
-    ascii_casefold_trim as _native_ascii_casefold_trim,
-    ascii_lower as _native_ascii_lower,
-    ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
-    worklist_row_name_to_index as _native_worklist_row_name_to_index,
-)
+from typing import Any
 
 from fluentcoder.expressions import (
     canonical_expression_key,
     expression_fields_for_command,
     expression_from_mapping,
-    expression_inventory_from_xscr_text,
     parse_or_preserve_source_expression,
     render_expression,
     walk_expression_values,
 )
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
+    ascii_lower as _native_ascii_lower,
+)
+from tecan_common.native_acceleration import (
+    ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
+)
+from tecan_common.native_acceleration import (
+    worklist_row_name_to_index as _native_worklist_row_name_to_index,
+)
 
-from .. import xml_compat as ET
 from ..aliases import alias_candidates, load_alias_maps, resolve_alias
-from ..api_v2.add_labware_golden import enrich_compiled_inventory_with_golden_compare
-from ..api_v2.command_validate import validate_compiled_xscr_commands
-from ..api_v2.generic_command_validate import validate_passthrough_commands_from_xscr
-from ..api_v2.xml_compare import NON_EXECUTABLE_OBJECT_TYPES
 from ..checksums import checksum_bridge_available, entry_checksum_state
-from ..command_registry import registry_command_operation, registry_command_support_status
+from ..command_registry import (
+    registry_command_support_status,
+)
 from ..liquid_classes_export import (
     analyze_liquid_class_use,
     diff_liquid_class_catalogs,
@@ -44,11 +46,8 @@ from ..liquid_classes_export import (
 )
 from ..liquid_state import validate_liquid_state
 from ..protocol_ir import (
-    load_protocol_ir,
     prompt_step_media_path,
     prompt_step_worktable_media_path,
-    protocol_ir_from_python,
-    protocol_ir_from_xscr,
     render_recreate_markdown,
 )
 from ..protocol_ir_schema import (
@@ -1053,7 +1052,7 @@ def _raw_xml_calls(draft_path: Path | None) -> list[dict[str, Any]]:
     try:
         source = draft_path.read_text(encoding="utf-8")
         tree = ast.parse(source)
-    except Exception:
+    except Exception:  # noqa: BLE001  # invalid draft source yields no static call evidence
         return []
     calls = []
     for node in ast.walk(tree):

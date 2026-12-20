@@ -7,7 +7,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
 import fluent_pipeline.fluentcontrol_inventory as inventory_module
 from fluent_pipeline.fluentcontrol_inventory import (
     build_scripts_inventory,
@@ -19,6 +18,7 @@ from fluent_pipeline.fluentcontrol_inventory import (
     rewrite_script_reference_guids,
     write_scripts_inventory,
 )
+from tecan_common import native_acceleration
 
 
 def _write_xscr(root: Path, guid: str, name: str, folder: str) -> None:
@@ -68,14 +68,13 @@ class FluentControlInventoryTests(unittest.TestCase):
                     disabled = inventory_module.fluentcontrol_systemspecific_dirs()
                 with patch.dict(
                     "os.environ", {**env, "TECAN_DISABLE_RUST_ACCELERATION": "0"}
-                ):
-                    with patch.object(
-                        inventory_module,
-                        "_native_ascii_casefold_trim",
-                        wraps=native_acceleration.ascii_casefold_trim,
-                    ) as native_call:
-                        enabled = inventory_module.fluentcontrol_systemspecific_dirs()
-                        self.assertEqual(native_call.call_count, 1)
+                ), patch.object(
+                    inventory_module,
+                    "_native_ascii_casefold_trim",
+                    wraps=native_acceleration.ascii_casefold_trim,
+                ) as native_call:
+                    enabled = inventory_module.fluentcontrol_systemspecific_dirs()
+                    self.assertEqual(native_call.call_count, 1)
                 self.assertEqual(disabled, expected)
                 self.assertEqual(enabled, expected)
 
@@ -90,23 +89,27 @@ class FluentControlInventoryTests(unittest.TestCase):
             disabled = [inventory_module._casefold_key(value) for value in values]
         self.assertEqual(disabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [inventory_module._casefold_key(value) for value in values]
-                self.assertEqual(native_call.call_count, 3)
+            ) as native_call,
+        ):
+            enabled = [inventory_module._casefold_key(value) for value in values]
+            self.assertEqual(native_call.call_count, 3)
         self.assertEqual(enabled, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = [inventory_module._casefold_key(value) for value in values]
+            ),
+        ):
+            fallback = [inventory_module._casefold_key(value) for value in values]
         self.assertEqual(fallback, expected)
 
         inventory = {
@@ -132,27 +135,31 @@ class FluentControlInventoryTests(unittest.TestCase):
             ("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "folder_unique"),
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled_resolution = inventory_module.resolve_local_script_guid_for_name(
-                    inventory, "StraSSe", preferred_folder="east"
-                )
-                self.assertGreater(native_call.call_count, 0)
+            ) as native_call,
+        ):
+            enabled_resolution = inventory_module.resolve_local_script_guid_for_name(
+                inventory, "StraSSe", preferred_folder="east"
+            )
+            self.assertGreater(native_call.call_count, 0)
         self.assertEqual(enabled_resolution, disabled_resolution)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback_resolution = inventory_module.resolve_local_script_guid_for_name(
-                    inventory, "StraSSe", preferred_folder="east"
-                )
+            ),
+        ):
+            fallback_resolution = inventory_module.resolve_local_script_guid_for_name(
+                inventory, "StraSSe", preferred_folder="east"
+            )
         self.assertEqual(fallback_resolution, disabled_resolution)
 
     def test_guid_collision_lookups_use_native_casefold_fallback(self) -> None:
@@ -180,23 +187,27 @@ class FluentControlInventoryTests(unittest.TestCase):
             },
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = lookup()
-                self.assertGreater(native_call.call_count, 0)
+            ) as native_call,
+        ):
+            enabled = lookup()
+            self.assertGreater(native_call.call_count, 0)
         self.assertEqual(enabled, disabled)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = lookup()
+            ),
+        ):
+            fallback = lookup()
         self.assertEqual(fallback, disabled)
 
     def test_first_xml_text_uses_rust_whitespace_collapse_with_fallback(self) -> None:
@@ -213,24 +224,28 @@ class FluentControlInventoryTests(unittest.TestCase):
             calls.append(value)
             return native_collapse(value)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_collapse_ascii_whitespace",
                 side_effect=track_collapse,
-            ):
-                self.assertEqual(
+            ),
+        ):
+            self.assertEqual(
                     inventory_module._first_xml_text(text, "ObjectName"), expected
                 )
         self.assertEqual(calls, ["\x1cExample\u2003 Item \t\x1f"])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_collapse_ascii_whitespace",
                 return_value=None,
-            ):
-                self.assertEqual(
+            ),
+        ):
+            self.assertEqual(
                     inventory_module._first_xml_text(text, "ObjectName"), expected
                 )
 
@@ -267,23 +282,27 @@ class FluentControlInventoryTests(unittest.TestCase):
         self.assertEqual(disabled[0][1][0]["folder"], "Demo")
         self.assertEqual(disabled[1], (payloads[1], []))
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = rewrite_all()
-                self.assertGreater(native_call.call_count, 0)
+            ) as native_call,
+        ):
+            enabled = rewrite_all()
+            self.assertGreater(native_call.call_count, 0)
         self.assertEqual(enabled, disabled)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = rewrite_all()
+            ),
+        ):
+            fallback = rewrite_all()
         self.assertEqual(fallback, disabled)
 
     def test_target_profile_script_inventory_uses_native_casefold_sort_keys(self) -> None:
@@ -336,23 +355,27 @@ class FluentControlInventoryTests(unittest.TestCase):
             ["Alpha", "Alpha", "Straße"],
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = build_scripts_inventory_from_target_profile(profile)
-                self.assertGreater(native_call.call_count, 0)
+            ) as native_call,
+        ):
+            enabled = build_scripts_inventory_from_target_profile(profile)
+            self.assertGreater(native_call.call_count, 0)
         self.assertEqual(enabled, disabled)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 inventory_module,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = build_scripts_inventory_from_target_profile(profile)
+            ),
+        ):
+            fallback = build_scripts_inventory_from_target_profile(profile)
         self.assertEqual(fallback, disabled)
 
     def test_inventory_unique_collision_and_roundtrip(self) -> None:
@@ -498,23 +521,27 @@ class FluentControlInventoryTests(unittest.TestCase):
             self.assertEqual(disabled[0]["missing_count"], 0)
             self.assertEqual(disabled[1]["missing_count"], 0)
 
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
+            with (
+                patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                patch.object(
                     inventory_module,
                     "_native_ascii_casefold_trim",
                     wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_call:
-                    enabled = collect_reports()
-                    self.assertGreater(native_call.call_count, 0)
+                ) as native_call,
+            ):
+                enabled = collect_reports()
+                self.assertGreater(native_call.call_count, 0)
             self.assertEqual(enabled, disabled)
 
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
+            with (
+                patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                patch.object(
                     inventory_module,
                     "_native_ascii_casefold_trim",
                     return_value=None,
-                ):
-                    fallback = collect_reports()
+                ),
+            ):
+                fallback = collect_reports()
             self.assertEqual(fallback, disabled)
 
     def test_missing_system_dependency_report(self) -> None:

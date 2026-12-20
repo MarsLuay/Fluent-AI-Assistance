@@ -9,7 +9,11 @@ from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_lower as _native_ascii_lower,
+)
+from tecan_common.native_acceleration import (
     strip_fluent_instance_suffix,
 )
 
@@ -129,7 +133,10 @@ def load_alias_maps_with_context_catalog(
     """Load shipped alias YAML, then overlay ZEIA-derived catalogs."""
     maps = load_alias_maps(alias_dir)
     if labware_catalog_path is not None:
-        from .labware_catalog_export import alias_maps_from_labware_catalog, load_labware_catalog
+        from .labware_catalog_export import (
+            alias_maps_from_labware_catalog,
+            load_labware_catalog,
+        )
 
         catalog = load_labware_catalog(labware_catalog_path)
         if catalog:

@@ -3,156 +3,69 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
-import os
-import shutil
-import sqlite3
-import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
 
-from ...aliases import alias_records, load_alias_maps, normalize_protocol_ir_aliases, resolve_alias
-from ...bundle_lifecycle import (
-    DEFAULT_PROBE_ROOT,
-    archive_recommended_bundles,
-    render_bundle_index,
-    scan_bundle_lifecycle,
+from ...aliases import (
+    alias_records,
+    load_alias_maps,
+    normalize_protocol_ir_aliases,
+    resolve_alias,
 )
-from ... import bootstrap
+from ...application_services import (
+    ExpressionSymbolQueryRequest,
+    InputInspectionRequest,
+    ProjectImportRequest,  # noqa: F401
+    explain_expression_symbol,
+)
+from ...application_services import (
+    import_project as import_project_service,  # noqa: F401
+)
+from ...application_services import (
+    inspect_input as inspect_input_service,
+)
 from ...config import (
-    DEFAULT_FLUENTCODER_PYTHON,
-    PROJECT_DIR,
-    READY_TO_IMPORT_DIR,
-    TECAN_AI_DIR,
-    fluentcoder_python,
-    fluentcoder_root,
     resolve_user_path,
-    workflow_event_log_path,
 )
-from ...compatibility import (
-    TargetSetup,
-    build_compatibility_report,
-    current_manual_target,
-    render_compatibility_markdown,
-)
-from ...bundle_media import process_prompt_media_captures
-from ...determinism import compare_run_dirs, render_determinism_report
-from ...diagnostics import diagnose_input
 from ...external_commands import (
     inspect_external_command,
     render_external_command_contract_markdown,
     write_external_command_contract,
 )
-from ...application_services import (
-    ExpressionSymbolQueryRequest,
-    InputInspectionRequest,
-    ProjectImportRequest,
-    explain_expression_symbol,
-    import_project as import_project_service,
-    inspect_input as inspect_input_service,
-)
-from ...exports import export_ready_to_import
-from ...fluent_library import resolve_local_fluent_script, stage_local_fluent_script
-from ...mcp_gateway import resolve_process_media_ir_path
-from ...fluent_log_parser import (
-    build_fluent_log_report,
-    build_latest_fluent_log_report,
-    render_fluent_log_report_markdown,
-    report_to_json,
-)
-from ...generation_workflow import run_generation_workflow
-from ...project_catalog import ensure_project_catalog
-from ...protocol_ir import (
-    CANONICAL_IR_BUNDLE_VERSION,
-    CANONICAL_IR_VERSION,
-    apply_touchtools_media_path_map_to_xscr,
-    build_media_path_map,
-    build_media_path_map_from_placeholder_rows,
-    is_ir_bundle,
-    load_ir_payload,
-    load_protocol_ir,
-    migrate_protocol_ir,
-    migrate_protocol_ir_bundle,
-    protocol_filename,
-    protocol_ir_bundle_json_schema,
-    protocol_ir_json_schema,
-    protocol_ir_schema_markdown,
-    protocol_ir_schema_versions,
-    protocol_ir_from_path,
-    render_gwl,
-    render_media_path_map_markdown,
-    render_python_draft,
-    render_recreate_markdown,
-    resolve_touchtools_media_subfolder,
-    touchtools_media_subfolder,
-    validate_protocol_ir,
-    validate_protocol_ir_bundle,
-    validate_protocol_ir_document,
-    validate_protocol_ir_bundle_document,
-    write_ir_payload,
-    write_protocol_ir,
-)
-from ...request_spec import (
-    build_request_spec,
-    load_request_spec,
-    request_spec_generation_defaults,
-    write_request_spec,
-)
 from ...project_context import (
-    ProjectContext,
-    ProjectLike,
     active_project_name,
     clear_active_project,
     create_project_collection,
-    is_context_archive,
     list_project_collections,
     list_projects,
     load_project,
     load_project_collection,
     resolve_context_path,
-    resolve_context_script,
     set_active_project,
 )
-from ...reports import (
-    compact_simulation,
-    render_compile_markdown,
-    render_doctor_markdown,
-    render_roundtrip_markdown,
-    render_simulation_markdown,
+from ...protocol_ir import (
+    is_ir_bundle,
+    load_ir_payload,
+    migrate_protocol_ir,
+    migrate_protocol_ir_bundle,
+    write_ir_payload,
 )
-from ...repair import apply_repair_plan, build_repair_plan, render_repair_markdown
 from ...runner import (
     PipelineError,
-    ensure_parent,
-    parse_json_stdout,
     run_fluentcoder,
-    run_fluentcoder_with_log_watch,
-    run_python,
-    write_json,
-)
-from ..runtime import _command_context, _print_process
-from ..rendering import normalize_progress_mode, progress_callback_from_mode
-from ...runtime_bridge import (
-    FluentContextCheckConfig,
-    render_fluent_context_check_markdown,
-    run_fluent_context_check,
 )
 from ...script_analysis import analyze_script, render_script_analysis_markdown
-from ...spec_lint import lint_request_spec_file, render_lint_report
-from ...template_library import list_templates, template_info
-from ...worktable_diff import (
-    diff_worktable_requirements,
-    render_worktable_changes_markdown,
-    render_worktable_patch_json,
-)
+from ..rendering import normalize_progress_mode, progress_callback_from_mode
+from ..runtime import _command_context, _print_process
+
 ANALYSIS_REPORT_VERSION = "tecan.analysis_report.v1"
 
 
 
 from ..runtime import cli_module
+
 
 def _cmd_import_project(args: argparse.Namespace) -> int:
     cli = cli_module()
@@ -327,7 +240,7 @@ def _cmd_create_collection(args: argparse.Namespace) -> int:
 
 
 def _format_collection_elapsed(seconds: float) -> str:
-    total_seconds = max(0, int(round(seconds)))
+    total_seconds = max(0, round(seconds))
     minutes, remaining_seconds = divmod(total_seconds, 60)
     hours, minutes = divmod(minutes, 60)
     if hours:

@@ -8,9 +8,13 @@ patch points used by downstream callers and tests.
 from __future__ import annotations
 
 from functools import wraps
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .workflows.generation import workflow as _implementation
+
+if TYPE_CHECKING:
+    from .progress import ProgressCallback
+    from .workflows.generation.workflow import GenerationRequest
 
 
 _MISSING = object()

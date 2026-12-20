@@ -5,7 +5,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.aliases as aliases_module
-from tecan_common import native_acceleration
 from fluent_pipeline.aliases import (
     DEFAULT_ALIAS_DIR,
     load_alias_maps,
@@ -13,6 +12,7 @@ from fluent_pipeline.aliases import (
     normalize_protocol_ir_aliases,
     resolve_alias,
 )
+from tecan_common import native_acceleration
 
 
 class AliasTests(unittest.TestCase):
@@ -41,21 +41,23 @@ class AliasTests(unittest.TestCase):
             [("catalog_aliases",), ("catalog_aliases",), ("straße",), ("ſcript",)],
         )
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                aliases_module,
-                "_native_ascii_lower",
-                wraps=native_acceleration.ascii_lower,
-            ) as native_call:
-                actual = [aliases_module._map_keys(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            aliases_module,
+            "_native_ascii_lower",
+            wraps=native_acceleration.ascii_lower,
+        ) as native_call:
+            actual = [aliases_module._map_keys(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
             self.assertIsNone(native_acceleration.ascii_lower("STRAẞE"))
             self.assertIsNone(native_acceleration.ascii_lower("ſCRIPT"))
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(aliases_module, "_native_ascii_lower", return_value=None):
-                forced_fallback = [aliases_module._map_keys(value) for value in values]
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(aliases_module, "_native_ascii_lower", return_value=None):
+            forced_fallback = [aliases_module._map_keys(value) for value in values]
         self.assertEqual(forced_fallback, expected)
 
     def test_dependency_kind_normalization_uses_native_lower_and_fallback(self):
@@ -67,20 +69,22 @@ class AliasTests(unittest.TestCase):
             expected = normalize_protocol_ir_aliases(protocol_ir, alias_maps)
         self.assertEqual(expected["dependencies"][0]["name"], "Demo")
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                aliases_module,
-                "_native_ascii_lower",
-                wraps=native_acceleration.ascii_lower,
-            ) as native_call:
-                actual = normalize_protocol_ir_aliases(protocol_ir, alias_maps)
-                self.assertEqual(native_call.call_count, 2)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            aliases_module,
+            "_native_ascii_lower",
+            wraps=native_acceleration.ascii_lower,
+        ) as native_call:
+            actual = normalize_protocol_ir_aliases(protocol_ir, alias_maps)
+            self.assertEqual(native_call.call_count, 2)
             native_call.assert_any_call("DEVICE_ALIAS")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(aliases_module, "_native_ascii_lower", return_value=None):
-                forced_fallback = normalize_protocol_ir_aliases(protocol_ir, alias_maps)
+        with patch.dict(
+            "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(aliases_module, "_native_ascii_lower", return_value=None):
+            forced_fallback = normalize_protocol_ir_aliases(protocol_ir, alias_maps)
         self.assertEqual(forced_fallback, expected)
 
     def test_repo_alias_yaml_has_no_falcon_or_capholder_defaults(self):

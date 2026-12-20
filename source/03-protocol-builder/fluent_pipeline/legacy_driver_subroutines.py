@@ -10,14 +10,13 @@ hand-build device-specific fallback variants (for example NoBCR prompt-only path
 from __future__ import annotations
 
 import json
-
-from . import xml_compat as ET
 from pathlib import Path
 from typing import Any
 
-from tecan_common.native_acceleration import xml_local_name as _native_xml_local_name
 from fluentcoder.ir.driver_recovery import parse_driver_recovery_policy
+from tecan_common.native_acceleration import xml_local_name as _native_xml_local_name
 
+from . import xml_compat as ET
 from .api_v2.command_summary import enrich_subroutine_load_review_record
 from .subroutine_dependencies import (
     clean_subroutine_reference,
@@ -58,7 +57,7 @@ def legacy_driver_macros_in_subroutines(
                 continue
             try:
                 root = ET.parse(path).getroot()
-            except Exception:
+            except Exception:  # noqa: BLE001, S112  # malformed optional source file is skipped
                 continue
             actual_ref = clean_subroutine_reference(current.get("ref") or current.get("object_name"))
             for macro in root.iter():

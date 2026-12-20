@@ -4,7 +4,6 @@ form synthesis, and execute_vb_script."""
 from __future__ import annotations
 
 from fluent_pipeline import xml_compat as ET
-
 from fluent_pipeline.generation_options import GenerationOptions
 from fluent_pipeline.generation_workflow import (
     _annotate_explicit_recipe_prompt_media,

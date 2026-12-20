@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from ..expressions.ast import NumberLiteral
 from ..ir.schema import PickUpTipsStep
@@ -206,8 +207,13 @@ def _range_exceeds_grid(step: PickUpTipsStep | Mapping[str, Any], loop_bounds: M
         for value in (low, high):
             if value < 0 or value >= rows or value >= columns:
                 return True
-            if str(_read(step, "row")) == name or str(_read(step, "column")) == name:
-                if value < 0 or value >= (rows if str(_read(step, "row")) == name else columns):
+            if (
+                (str(_read(step, "row")) == name or str(_read(step, "column")) == name)
+                and (
+                    value < 0
+                    or value >= (rows if str(_read(step, "row")) == name else columns)
+                )
+            ):
                     return True
     return False
 

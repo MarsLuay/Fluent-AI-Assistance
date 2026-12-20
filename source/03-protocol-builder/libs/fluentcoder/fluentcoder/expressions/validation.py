@@ -2,26 +2,30 @@
 
 from __future__ import annotations
 
-import zipfile
-import re
 import hashlib
 import json
+import re
+import zipfile
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from tecan_common import native_acceleration
 
 from .. import xml_compat as ET
 from .ast import expression_kind
-from .attributes import attribute_conflict_diagnostics, attribute_references_in_expression
+from .attributes import (
+    attribute_conflict_diagnostics,
+    attribute_references_in_expression,
+)
+from .catalog import ExpressionSymbolCatalog
 from .fields import (
     canonical_expression_command_id,
     expression_fields_for_command,
 )
-from .parser import ExpressionParseError, parse_expression
 from .migration import extract_opaque_expression_references
-from .catalog import ExpressionSymbolCatalog
+from .parser import ExpressionParseError, parse_expression
 from .semantics import (
     FunctionResolution,
     SemanticIssue,
@@ -65,7 +69,7 @@ def expression_inventory_from_xscr_text(
     attribute_references = []
     try:
         root = _parse_xscr_text(text)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # parser failure becomes a validation failure result
         failure = {
             "script": script,
             "entry": entry,

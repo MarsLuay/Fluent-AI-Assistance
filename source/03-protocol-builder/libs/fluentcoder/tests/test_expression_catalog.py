@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from fluentcoder.expressions import (
     CatalogValidationError,
     check_expression_semantics,

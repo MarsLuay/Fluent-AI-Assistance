@@ -111,17 +111,18 @@ def _read_overrides_file(path: Path) -> Any:
 
 
 def _normalize_overrides(raw: Any, *, source: str) -> dict[str, str]:
+    # Keep malformed file-backed overrides on the public ValueError contract.
     if not isinstance(raw, dict):
-        raise ValueError(f"Category overrides in {source} must be a mapping")
+        raise ValueError(f"Category overrides in {source} must be a mapping")  # noqa: TRY004
 
     items = raw.get("overrides", raw) if isinstance(raw.get("overrides"), dict) else raw
     if not isinstance(items, dict):
-        raise ValueError(f"Category overrides in {source} must be a mapping")
+        raise ValueError(f"Category overrides in {source} must be a mapping")  # noqa: TRY004
 
     normalized: dict[str, str] = {}
     for key, value in items.items():
         if not isinstance(key, str) or not isinstance(value, str):
-            raise ValueError(
+            raise ValueError(  # noqa: TRY004
                 f"Category overrides in {source} must map catalog name strings to category strings"
             )
         category = value.strip()

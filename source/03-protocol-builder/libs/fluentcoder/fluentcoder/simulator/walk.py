@@ -6,13 +6,12 @@ import copy
 import logging
 import math
 import re
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, Literal
 
 from tecan_common import native_acceleration
 
 from .. import xml_compat as ET
-from typing import TYPE_CHECKING, Any, Literal, Mapping, Optional
-
-from ..fc_variables import decode_fc_variable
 from ..expressions import (
     BinaryExpression,
     BooleanLiteral,
@@ -24,50 +23,88 @@ from ..expressions import (
     StringLiteral,
     UnaryExpression,
     VariableReference,
-    coerce_source_expression,
     attribute_reference_from_call,
+    coerce_source_expression,
     evaluate_binary_operator,
     expression_python_value,
     render_expression,
 )
+from ..fc_variables import decode_fc_variable
 from ..heads.mca96 import Tip
 from ..ir.schema import (
-    AddLabwareStep, RemoveLabwareStep,
-    GetHeadAdapterStep, DropHeadAdapterStep,
-    PickUpTipsStep, SetTipsBackStep,
-    AspirateStep, DispenseStep,
-    RgaTransferLabwareStep, CgaGetFingersStep, CgaDropFingersStep,
-    LoopStep, ConditionalStep, Mca384EmptyTipsStep, Mca384MixStep,
-    SetLocationStep, SetVariableStep, SubRoutineStep, VariableMapping,
-    CommentStep, DelayStep, ExecuteApplicationStep, ExportVariableStep,
-    GenericStep, ImportVariableStep, InitializeDeviceStep, LihaAspirateStep, LihaDispenseStep,
-    LihaDetectLiquidStep, GenerateReportStep,
+    AddLabwareStep,
     ApplicationDriverMacroStep,
+    AspirateStep,
+    CgaDropFingersStep,
+    CgaGetFingersStep,
+    CommentStep,
+    ConditionalStep,
+    DelayStep,
+    DispenseStep,
+    DropHeadAdapterStep,
+    EndScriptStep,
+    ExecuteApplicationStep,
+    ExecuteVbScriptStep,
+    ExportVariableStep,
+    GenerateReportStep,
+    GenericStep,
+    GetHeadAdapterStep,
+    ImportVariableStep,
+    InitializeDeviceStep,
+    LeaveStep,
+    LihaAspirateStep,
+    LihaDetectLiquidStep,
+    LihaDispenseStep,
+    LihaDropTipsStep,
+    LihaEmptyTipsStep,
+    LihaGetTipsStep,
+    LihaMixStep,
+    LoopStep,
+    Mca384DropTipsStep,
+    Mca384EmptyTipsStep,
+    Mca384GetTipsStep,
+    Mca384MixStep,
+    Mca384MoveArmStep,
     MoveAxisCommandStep,
+    PickUpTipsStep,
+    QueryVariableStep,
+    RemoveLabwareStep,
+    RgaTransferLabwareStep,
+    ScriptGroupStep,
+    SetLocationStep,
+    SetTipsBackStep,
+    SetVariableStep,
     StartMoveCommandStep,
+    StartTimerStep,
+    SubRoutineStep,
+    TeGioSetPwmOutputStep,
+    UserPromptStep,
+    VariableMapping,
     WaitForAsyncResponseStep,
-    EndScriptStep, ExecuteVbScriptStep, TeGioSetPwmOutputStep, LeaveStep,
-    LihaDropTipsStep, LihaEmptyTipsStep, LihaGetTipsStep, LihaMixStep,
-    Mca384DropTipsStep, Mca384GetTipsStep, Mca384MoveArmStep,
-    QueryVariableStep, ScriptGroupStep, StartTimerStep, UserPromptStep,
-    WaitForTimerStep, WaitStep,
+    WaitForTimerStep,
+    WaitStep,
 )
 from ..labware.base import Labware, Layer
 from ..labware.tipboxes import TipBox
 from .invariants import (
-    CannotAspirateError, InsufficientVolumeError,
-    InvalidSlotError, MissingAdapterError, MissingSimValueError,
-    MissingTipsError, OccupiedSlotError, OverdrawError,
+    CannotAspirateError,
+    InsufficientVolumeError,
+    InvalidSlotError,
+    MissingAdapterError,
+    MissingSimValueError,
+    MissingTipsError,
+    OccupiedSlotError,
+    OverdrawError,
+    SimulationError,
 )
+from .report import EffectKind, SimulationFailure, SimulationReport, StepCoverage
 from .snapshots import (
     capture_state_fingerprint,
     compute_state_delta,
     take_delta_snapshot,
     take_snapshot,
 )
-from .report import EffectKind, SimulationFailure, SimulationReport, StepCoverage
 from .subroutine_lifecycle import analyze_subroutine_lifecycle
-from .invariants import SimulationError
 
 logger = logging.getLogger(__name__)
 
@@ -87,9 +124,9 @@ class Simulator:
 
     def __init__(
         self,
-        worktable: "Worktable",
+        worktable: Worktable,
         *,
-        subroutine_registry: "SubroutineRegistry | None" = None,
+        subroutine_registry: SubroutineRegistry | None = None,
         max_subroutine_depth: int = 8,
         snapshot_mode: Literal["full", "final_only", "delta"] = "full",
         driver_outcomes: Mapping[str, Any] | None = None,
@@ -112,12 +149,12 @@ class Simulator:
         # Maps catalog label → twin Labware copy.
         self._twin: dict[str, Labware] = {}
         # MCA-96 head state.
-        self._mca_adapter_label: Optional[str] = None
+        self._mca_adapter_label: str | None = None
         self._mca_tips: list[Tip] = []
-        self._mca_tip_box_label: Optional[str] = None
+        self._mca_tip_box_label: str | None = None
         # LiHa/FCA state: eight independent channels.
         self._liha_tips: list[Tip | None] = [None] * 8
-        self._liha_tip_box_label: Optional[str] = None
+        self._liha_tip_box_label: str | None = None
         # A raw source command can be structurally preserved while its deck
         # target is unavailable locally. Do not use the incomplete twin state
         # to model subsequent raw LiHa liquid actions as if they were proven.
@@ -270,12 +307,9 @@ class Simulator:
         elif isinstance(step, SetLocationStep):
             self._on_set_location(step)
             effect = EffectKind.LABWARE_MOVEMENT
-        elif isinstance(step, CgaGetFingersStep):
+        elif isinstance(step, (CgaGetFingersStep, CgaDropFingersStep)):
             effect = EffectKind.VALIDATION_ONLY
-            pass  # gripper-finger-pickup is a no-op in the twin
-        elif isinstance(step, CgaDropFingersStep):
-            effect = EffectKind.VALIDATION_ONLY
-            pass  # gripper-finger-drop is a no-op in the twin
+            # gripper-finger-drop is a no-op in the twin
         elif isinstance(step, RgaTransferLabwareStep):
             self._validate_rga_evidence(step)
             self._on_gripper_move(step)
@@ -986,7 +1020,7 @@ class Simulator:
         dest = (step.location, self._resolve_sim_int(step.site))
         if self._strict:
             self._validate_workspace_slot(dest, action=f"SetLocation({step.labware!r})")
-            if dest in self._slot_map and self._slot_map[dest]:
+            if self._slot_map.get(dest):
                 raise _with_sim_details(
                     OccupiedSlotError(
                         f"SetLocation({step.labware!r}) targets occupied slot {dest!r}."
@@ -1737,7 +1771,7 @@ class Simulator:
     def _resolve_runtime_location(self, location: str) -> str:
         try:
             expression = coerce_source_expression(location)
-        except Exception:
+        except Exception:  # noqa: BLE001  # simulator preserves the source value when coercion fails
             return location
         if not isinstance(expression, FunctionCall):
             return location
@@ -1953,7 +1987,7 @@ class Simulator:
                 else None
             )
             wells_drawn_full = dict(self._source_requested_by_well_ul.get(label, {}))
-            sample_wells_drawn = dict(list(sorted(wells_drawn_full.items()))[:12])
+            sample_wells_drawn = dict(sorted(wells_drawn_full.items())[:12])
             max_per_well = max(wells_drawn_full.values()) if wells_drawn_full else 0.0
             sources[label] = {
                 "total_requested_ul": total,
@@ -2006,7 +2040,7 @@ class Simulator:
         raw_source = source
         try:
             expression = coerce_source_expression(source)
-        except Exception:
+        except Exception:  # noqa: BLE001  # simulator preserves the source value when coercion fails
             expression = StringLiteral(value=str(source or ""))
         if isinstance(expression, VariableReference):
             source = expression.name
@@ -2352,8 +2386,8 @@ class Simulator:
 
 
 def _with_sim_details(exc: Exception, *, category: str, **details):
-    setattr(exc, "sim_category", category)
-    setattr(exc, "sim_details", {key: value for key, value in details.items() if value is not None})
+    exc.sim_category = category
+    exc.sim_details = {key: value for key, value in details.items() if value is not None}
     return exc
 
 

@@ -5,15 +5,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.traceability as traceability_module
-from tecan_common import native_acceleration
-from fluent_pipeline.protocol_ir import protocol_ir_from_xscr, render_python_draft, write_protocol_ir
+from fluent_pipeline.protocol_ir import (
+    protocol_ir_from_xscr,
+    render_python_draft,
+    write_protocol_ir,
+)
 from fluent_pipeline.traceability import (
     build_traceability_map,
     render_traceability_markdown,
     trace_reference_for_error,
 )
 from fluent_pipeline.validation import validate_ready_to_import
-
+from tecan_common import native_acceleration
 
 XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <VxData>
@@ -76,12 +79,14 @@ class TraceabilityTests(unittest.TestCase):
         tag = "{urn:example}ObjectName"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = traceability_module._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 traceability_module,
                 "_native_xml_local_name",
                 wraps=native_acceleration.xml_local_name,
-            ) as native_call:
+            ) as native_call,
+        ):
                 actual = traceability_module._local_name(tag)
                 self.assertEqual(native_call.call_count, 1)
         self.assertEqual(actual, expected)

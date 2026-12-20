@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import asdict, dataclass, field
-from typing import Any, Literal, TypeAlias, Union
+from typing import Any, Literal, TypeAlias
 
 
 @dataclass(frozen=True, eq=False)
@@ -29,10 +29,11 @@ class NumberLiteral:
     kind: Literal["number_literal"] = field(default="number_literal", init=False)
 
     def __post_init__(self) -> None:
+        # Invalid literal values use the public AST validation error contract.
         if isinstance(self.value, bool):
-            raise ValueError("number_literal value cannot be boolean")
+            raise ValueError("number_literal value cannot be boolean")  # noqa: TRY004
         if not isinstance(self.value, (int, float)):
-            raise ValueError("number_literal value must be int or float")
+            raise ValueError("number_literal value must be int or float")  # noqa: TRY004
         if isinstance(self.value, float) and not math.isfinite(self.value):
             raise ValueError("number_literal value must be finite")
 
@@ -55,8 +56,9 @@ class BooleanLiteral:
     kind: Literal["boolean_literal"] = field(default="boolean_literal", init=False)
 
     def __post_init__(self) -> None:
+        # Invalid literal values use the public AST validation error contract.
         if not isinstance(self.value, bool):
-            raise ValueError("boolean_literal value must be boolean")
+            raise ValueError("boolean_literal value must be boolean")  # noqa: TRY004
 
     def __str__(self) -> str:
         return "True" if self.value else "False"
@@ -205,18 +207,7 @@ class ReviewedRawExpression:
         return self.source
 
 
-Expression: TypeAlias = Union[
-    StringLiteral,
-    NumberLiteral,
-    BooleanLiteral,
-    VariableReference,
-    IndexExpression,
-    FunctionCall,
-    UnaryExpression,
-    BinaryExpression,
-    SourcePreservedExpression,
-    ReviewedRawExpression,
-]
+Expression: TypeAlias = StringLiteral | NumberLiteral | BooleanLiteral | VariableReference | IndexExpression | FunctionCall | UnaryExpression | BinaryExpression | SourcePreservedExpression | ReviewedRawExpression
 
 
 _EXPRESSION_TYPES = (
@@ -335,7 +326,7 @@ def expression_from_mapping(value: dict[str, Any]) -> Expression:
                 migrated = parse_expression(name)
                 if isinstance(migrated, IndexExpression):
                     return migrated
-            except Exception:
+            except Exception:  # noqa: BLE001, S110  # preserve variable fallback when parsing fails
                 pass
         return VariableReference(name=name)
     if kind == "index_expression":
@@ -354,7 +345,8 @@ def expression_from_mapping(value: dict[str, Any]) -> Expression:
         arguments = []
         for item in raw_arguments:
             if not isinstance(item, dict):
-                raise ValueError("function_call arguments must be expression mappings")
+                # Preserve ValueError for malformed expression mappings.
+                raise ValueError("function_call arguments must be expression mappings")  # noqa: TRY004
             arguments.append(expression_from_mapping(item))
         return FunctionCall(
             name=str(value.get("name") or ""),

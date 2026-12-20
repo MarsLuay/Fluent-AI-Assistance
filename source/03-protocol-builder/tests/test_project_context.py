@@ -1,5 +1,5 @@
-import os
 import json
+import os
 import tempfile
 import unittest
 import zipfile
@@ -7,9 +7,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fluent_pipeline.project_context as pc
-from tecan_common import native_acceleration
 from fluent_pipeline.import_identity import build_source_import_identity
 from fluent_pipeline.provenance import policy_profile_sha256s, sha256_path
+from tecan_common import native_acceleration
 from tecan_common.command_registry import command_registry_sha256
 from tecan_reader.zeia_adapters import ingest_zeia
 
@@ -19,8 +19,7 @@ class ProjectContextTests(unittest.TestCase):
         tag = "{urn:example}Workspace"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = pc._local_name(tag)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 pc,
                 "_native_xml_local_name",
                 wraps=native_acceleration.xml_local_name,
@@ -1043,7 +1042,7 @@ def _write_snapshot_archive(
     with zipfile.ZipFile(path, "w") as zf:
         zf.writestr(
             "Instrument/system.config",
-            """<?xml version="1.0"?>
+            f"""<?xml version="1.0"?>
 <SystemConfiguration>
   <InstrumentSerialNumber>{instrument_serial}</InstrumentSerialNumber>
   <InstrumentSize>Fluent 780</InstrumentSize>
@@ -1053,7 +1052,7 @@ def _write_snapshot_archive(
   <FirmwareVersion>1.2.3</FirmwareVersion>
   <DriverVersion>4.5.6</DriverVersion>
 </SystemConfiguration>
-""".format(instrument_serial=instrument_serial),
+""",
         )
         zf.writestr("Firmware/FirmwareVersions.txt", "FirmwareVersion: 1.2.3\nDriverVersion: 4.5.6\n")
         zf.writestr("Issue/User Description.txt", issue_text)

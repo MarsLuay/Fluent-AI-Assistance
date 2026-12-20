@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
+from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_profile_slug as _native_ascii_profile_slug,
@@ -28,7 +29,6 @@ from .runtime_variable_audit import (
     render_runtime_variable_audit_markdown,
     validation_diff_check_for_runtime_audit,
 )
-
 
 REQUEST_SPEC_VERSION = "tecan.request_spec.v1"
 REQUEST_VALIDATION_DIFF_VERSION = "tecan.request_validation_diff.v1"
@@ -66,17 +66,17 @@ RECIPE_STEP_TYPES = (
     "application_driver_macro",
 )
 _META_GROUP_COMMENT_PATTERNS = (
-    re.compile(r"^\s*verification\s+script\s+for\b", re.I),
-    re.compile(r"\busing\s+script\s+\d", re.I),
-    re.compile(r"\bworktable\s+\S+", re.I),
-    re.compile(r"^\s*generated\s+artifacts\b", re.I),
-    re.compile(r"^\s*this\s+ir\s+entered\b", re.I),
+    re.compile(r"^\s*verification\s+script\s+for\b", re.IGNORECASE),
+    re.compile(r"\busing\s+script\s+\d", re.IGNORECASE),
+    re.compile(r"\bworktable\s+\S+", re.IGNORECASE),
+    re.compile(r"^\s*generated\s+artifacts\b", re.IGNORECASE),
+    re.compile(r"^\s*this\s+ir\s+entered\b", re.IGNORECASE),
     # Variable / setup bookkeeping belongs in ready-to-import notes, not XSCR.
-    re.compile(r"^\s*always-run\s+setup\b", re.I),
-    re.compile(r"\bfinal\s+sign-off\s+based\s+on\s+setup\s+variables\b", re.I),
-    re.compile(r"^\s*variable\s+group\b", re.I),
-    re.compile(r"^\s*subgroup:\s*", re.I),
-    re.compile(r"\bsetup\s+variables\s*:", re.I),
+    re.compile(r"^\s*always-run\s+setup\b", re.IGNORECASE),
+    re.compile(r"\bfinal\s+sign-off\s+based\s+on\s+setup\s+variables\b", re.IGNORECASE),
+    re.compile(r"^\s*variable\s+group\b", re.IGNORECASE),
+    re.compile(r"^\s*subgroup:\s*", re.IGNORECASE),
+    re.compile(r"\bsetup\s+variables\s*:", re.IGNORECASE),
 )
 
 
@@ -186,7 +186,7 @@ def build_request_spec(
                 "original_user_prompt": intent,
                 "protocol_name": protocol_name,
                 "status": status,
-                "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
             },
             "source": {
                 "context": context,
@@ -255,7 +255,8 @@ def load_request_spec(path: Path) -> dict[str, Any]:
     else:
         payload = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
-        raise ValueError("request spec must be a mapping")
+        # Malformed request specs keep the loader's ValueError contract.
+        raise ValueError("request spec must be a mapping")  # noqa: TRY004
     return normalize_request_spec(payload)
 
 
@@ -295,7 +296,7 @@ def normalize_request_spec(spec: dict[str, Any]) -> dict[str, Any]:
     request.setdefault("original_user_prompt", request.get("verbatim_prompt"))
     request.setdefault("protocol_name", None)
     request.setdefault("status", "draft")
-    request.setdefault("created_at", datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    request.setdefault("created_at", datetime.now(UTC).isoformat(timespec="seconds"))
     payload["request"] = request
 
     source = _mapping(payload.setdefault("source", {}))
@@ -642,7 +643,7 @@ def _normalize_pre_movement_prompt_text(prompt: str) -> str:
     arm_prefix = "the arm will "
     if lowered.startswith(arm_prefix):
         action = body[len(arm_prefix) :].strip()
-        action = re.sub(r"\bto its home nest\b", "to its original position", action, flags=re.I)
+        action = re.sub(r"\bto its home nest\b", "to its original position", action, flags=re.IGNORECASE)
         return f"Next: the arm will {action}"
     rga_prefix = "the rga arm will "
     if lowered.startswith(rga_prefix):

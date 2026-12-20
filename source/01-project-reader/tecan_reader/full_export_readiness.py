@@ -7,14 +7,20 @@ contains the dependencies requested by its scripts.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
 from tecan_common import native_acceleration
 
-from .diagnostics import DiagnosticCode, IngestionArchiveError, make_diagnostic, sort_diagnostics
+from .diagnostics import (
+    DiagnosticCode,
+    IngestionArchiveError,
+    make_diagnostic,
+    sort_diagnostics,
+)
 from .project_index import discover_zeia_paths
 from .project_model import CanonicalProjectModel
 from .zeia_adapters import ZeiaFormatError, ingest_zeia
@@ -263,7 +269,8 @@ def _models_from_inputs(
                 )
             except IngestionArchiveError as exc:
                 diagnostics.append(dict(exc.diagnostic))
-            except Exception as exc:  # parser errors are factual corruption
+            # Keep arbitrary parser failures as readiness diagnostics, not aborts.
+            except Exception as exc:  # noqa: BLE001
                 diagnostics.append(
                     make_diagnostic(
                         DiagnosticCode.PARSER_FAILED,
@@ -427,11 +434,7 @@ def _resolve_records(
         status = ReadinessStatus.CORRUPT
     elif conflicts:
         status = ReadinessStatus.AMBIGUOUS
-    elif structural:
-        status = ReadinessStatus.PARTIAL
-    elif incomplete:
-        status = ReadinessStatus.PARTIAL
-    elif unresolved:
+    elif structural or incomplete or unresolved:
         status = ReadinessStatus.PARTIAL
     elif warnings:
         status = ReadinessStatus.COMPLETE_WITH_WARNINGS

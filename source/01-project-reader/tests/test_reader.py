@@ -1,19 +1,24 @@
 from __future__ import annotations
 
-from collections import Counter, OrderedDict, defaultdict
 import json
 import random
 import shutil
+import sqlite3
 import sys
 import tempfile
 import unittest
 import zipfile
+from collections import Counter, OrderedDict, defaultdict
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
-from tecan_common import native_acceleration
-from tecan_common import xml_compat as ET
-import tecan_common.xml_helpers as xml_helpers
 import tecan_reader.common as reader_common
+import tecan_reader.gwl as reader_gwl
+import tecan_reader.script as reader_script
+import tecan_reader.xmlobj as reader_xmlobj
+from tecan_common import native_acceleration, xml_helpers
+from tecan_common import xml_compat as ET
+from tecan_reader import pattern_library
 from tecan_reader.archive import inspect_archive
 from tecan_reader.common import (
     command_short_name,
@@ -23,18 +28,19 @@ from tecan_reader.common import (
     read_text,
     to_jsonable,
 )
-import tecan_reader.gwl as reader_gwl
-import tecan_reader.xmlobj as reader_xmlobj
-import tecan_reader.script as reader_script
-import tecan_reader.pattern_library as pattern_library
 from tecan_reader.gwl import inspect_gwl, inspect_gwl_lines
-from tecan_reader.pattern_library import mine_script_patterns, search_script_patterns, summarize_script_patterns
-import sqlite3
-from unittest.mock import patch, MagicMock
-
-from tecan_reader.project_index import build_project_index, search_project_index, summarize_project_index, _initialize_database
+from tecan_reader.pattern_library import (
+    mine_script_patterns,
+    search_script_patterns,
+    summarize_script_patterns,
+)
+from tecan_reader.project_index import (
+    _initialize_database,
+    build_project_index,
+    search_project_index,
+    summarize_project_index,
+)
 from tecan_reader.script import inspect_xscr_text
-
 
 SAMPLE_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <sd:VxData xmlns:sd="http://www.tecan.com/TSCC/VisionX/VX/DataStore/VxData" dataStoreVersion="3">
@@ -212,13 +218,12 @@ class ReaderTests(unittest.TestCase):
         ]
         for type_name, expected in cases:
             with self.subTest(type_name=type_name):
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration,
-                        "command_short_name_required",
-                        return_value=None,
-                    ):
-                        python_result = command_short_name(type_name)
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration,
+                    "command_short_name_required",
+                    return_value=None,
+                ):
+                    python_result = command_short_name(type_name)
                 with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                     if type_name.isascii():
                         with patch.object(
@@ -252,39 +257,33 @@ class ReaderTests(unittest.TestCase):
             (" Worktable ", "Worktable"),
             ("UnknownSyntheticType", "Other"),
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(reader_common, "registry_command_family", return_value=None):
-                with patch.object(
-                    native_acceleration,
-                    "ascii_casefold_trim_required",
-                    return_value=None,
-                ):
-                    expected = [reader_common.command_family(value) for value, _ in cases]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(reader_common, "registry_command_family", return_value=None):
-                with patch.object(
-                    reader_common,
-                    "_native_ascii_casefold_trim",
-                    wraps=native_acceleration.ascii_casefold_trim_required,
-                ) as native_call, patch.object(
-                    native_acceleration._native,
-                    "ascii_casefold_trim",
-                    wraps=native_acceleration._native.ascii_casefold_trim,
-                ) as rust_call:
-                    actual = [reader_common.command_family(value) for value, _ in cases]
-                    self.assertEqual(native_call.call_count, 3)
-                    self.assertEqual(rust_call.call_count, 2)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(reader_common, "registry_command_family", return_value=None), patch.object(
+            native_acceleration,
+            "ascii_casefold_trim_required",
+            return_value=None,
+        ):
+            expected = [reader_common.command_family(value) for value, _ in cases]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(reader_common, "registry_command_family", return_value=None), patch.object(
+            reader_common,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim_required,
+        ) as native_call, patch.object(
+            native_acceleration._native,
+            "ascii_casefold_trim",
+            wraps=native_acceleration._native.ascii_casefold_trim,
+        ) as rust_call:
+            actual = [reader_common.command_family(value) for value, _ in cases]
+            self.assertEqual(native_call.call_count, 3)
+            self.assertEqual(rust_call.call_count, 2)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [expected_family for _, expected_family in cases])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(reader_common, "registry_command_family", return_value=None):
-                with patch.object(
-                    reader_common, "_native_ascii_casefold_trim", return_value=None
-                ):
-                    fallback = [
-                        reader_common.command_family(value) for value, _ in cases
-                    ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(reader_common, "registry_command_family", return_value=None), patch.object(
+            reader_common, "_native_ascii_casefold_trim", return_value=None
+        ):
+            fallback = [
+                reader_common.command_family(value) for value, _ in cases
+            ]
         self.assertEqual(fallback, expected)
 
     def test_required_rust_compact_list_matches_python_order_and_limits(self) -> None:
@@ -302,26 +301,24 @@ class ReaderTests(unittest.TestCase):
         ]
         for values, limit, expected in cases:
             with self.subTest(limit=limit, count=len(values)):
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration,
-                        "compact_list_required",
-                        return_value=None,
-                    ):
-                        python_result = compact_list(values, limit=limit)
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        reader_common,
-                        "_native_compact_list",
-                        wraps=native_acceleration.compact_list_required,
-                    ) as native_call, patch.object(
-                        native_acceleration._native,
-                        "compact_list",
-                        wraps=native_acceleration._native.compact_list,
-                    ) as rust_call:
-                        actual = compact_list(values, limit=limit)
-                        native_call.assert_called_once()
-                        rust_call.assert_called_once()
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration,
+                    "compact_list_required",
+                    return_value=None,
+                ):
+                    python_result = compact_list(values, limit=limit)
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    reader_common,
+                    "_native_compact_list",
+                    wraps=native_acceleration.compact_list_required,
+                ) as native_call, patch.object(
+                    native_acceleration._native,
+                    "compact_list",
+                    wraps=native_acceleration._native.compact_list,
+                ) as rust_call:
+                    actual = compact_list(values, limit=limit)
+                    native_call.assert_called_once()
+                    rust_call.assert_called_once()
                 self.assertEqual(python_result, expected)
                 self.assertEqual(actual, expected)
 
@@ -356,14 +353,13 @@ class ReaderTests(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [reader_xmlobj._kind_from_suffix(suffix) for suffix, _ in cases]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                reader_xmlobj,
-                "_native_xml_kind_from_suffix",
-                wraps=reader_xmlobj._native_xml_kind_from_suffix,
-            ) as native_call:
-                actual = [reader_xmlobj._kind_from_suffix(suffix) for suffix, _ in cases]
-                self.assertEqual(native_call.call_count, len(cases))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            reader_xmlobj,
+            "_native_xml_kind_from_suffix",
+            wraps=reader_xmlobj._native_xml_kind_from_suffix,
+        ) as native_call:
+            actual = [reader_xmlobj._kind_from_suffix(suffix) for suffix, _ in cases]
+            self.assertEqual(native_call.call_count, len(cases))
         self.assertEqual(expected, [value for _, value in cases])
         self.assertEqual(actual, expected)
 
@@ -384,14 +380,13 @@ class ReaderTests(unittest.TestCase):
         tags = ["tag", "{namespace}tag", "{one}{two}last", "}", "{}", "", "µ标签"]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [xml_helpers.local_name(tag) for tag in tags]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_helpers,
-                "_native_xml_local_name",
-                wraps=xml_helpers._native_xml_local_name,
-            ) as native_call:
-                actual = [xml_helpers.local_name(tag) for tag in tags]
-                self.assertEqual(native_call.call_count, len(tags))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            xml_helpers,
+            "_native_xml_local_name",
+            wraps=xml_helpers._native_xml_local_name,
+        ) as native_call:
+            actual = [xml_helpers.local_name(tag) for tag in tags]
+            self.assertEqual(native_call.call_count, len(tags))
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["tag", "tag", "last", "", "", "", "µ标签"])
 
@@ -426,14 +421,13 @@ class ReaderTests(unittest.TestCase):
         )
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [xml_helpers._clean_text(value) for value in values]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_helpers,
-                "_native_xml_clean_text",
-                wraps=xml_helpers._native_xml_clean_text,
-            ) as native_call:
-                actual = [xml_helpers._clean_text(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            xml_helpers,
+            "_native_xml_clean_text",
+            wraps=xml_helpers._native_xml_clean_text,
+        ) as native_call:
+            actual = [xml_helpers._clean_text(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
         self.assertEqual(actual[:7], ["", "", "", "value", "plain", "value", "µ"])
         self.assertEqual(
@@ -1148,6 +1142,15 @@ class ReaderTests(unittest.TestCase):
         ET.SubElement(values, f"{namespace}Value").text = "1"
         ET.SubElement(values, f"{namespace}Value").text = "2"
 
+        duplicate = ET.SubElement(root, f"{namespace}VariableDefinitionHelper")
+        ET.SubElement(duplicate, f"{namespace}Name").text = "Volume"
+        ET.SubElement(duplicate, f"{namespace}TypeName").text = "Float"
+        ET.SubElement(duplicate, f"{namespace}Scope").text = "Script"
+        ET.SubElement(duplicate, f"{namespace}QueryOnStartup").text = "false"
+        ET.SubElement(duplicate, f"{namespace}QueryOnStartupString").text = (
+            "Use saved volume"
+        )
+
         hinted = ET.SubElement(
             root,
             f"{namespace}Other",
@@ -1165,19 +1168,26 @@ class ReaderTests(unittest.TestCase):
             expected_declarations = reader_script._variable_declarations(root)
             expected_startup = reader_script._startup_variables(root)
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                reader_script.native_acceleration,
-                "xml_variable_definition_elements",
-                wraps=native_acceleration.xml_variable_definition_elements,
-            ) as native_call:
-                declarations = reader_script._variable_declarations(root)
-                startup = reader_script._startup_variables(root)
-                self.assertEqual(native_call.call_count, 2)
+            native_records = native_acceleration.xscr_variable_records(
+                root, ET.Element
+            )
+            self.assertIsNotNone(native_records)
+            declarations, startup = reader_script._variable_reports_from_records(
+                native_records
+            )
+            self.assertEqual(
+                reader_script._xscr_variable_reports(root),
+                (expected_declarations, expected_startup),
+            )
         self.assertEqual(declarations, expected_declarations)
         self.assertEqual(startup, expected_startup)
         self.assertEqual([item["name"] for item in declarations], ["Volume", "Operator"])
-        self.assertEqual([item["name"] for item in startup], ["Volume", "Operator"])
+        self.assertEqual(
+            [item["name"] for item in startup], ["Volume", "Volume", "Operator"]
+        )
         self.assertEqual(startup[0]["default_values"], ["1", "2"])
+        self.assertFalse(startup[1]["query_on_startup"])
+        self.assertEqual(startup[1]["prompt"], "Use saved volume")
 
         ET.SubElement(root, f"{namespace}Café", {"metadata": "résumé"}).text = (
             "unrelated unicode element"
@@ -1204,6 +1214,9 @@ class ReaderTests(unittest.TestCase):
             self.assertEqual(
                 reader_script._variable_declarations(root), fallback_declarations
             )
+            self.assertIsNone(
+                native_acceleration.xscr_variable_records(root, ET.Element)
+            )
 
     def test_xml_custom_part_detection_uses_native_ascii_with_unicode_fallback(self) -> None:
         if not native_acceleration.available() or not hasattr(
@@ -1225,22 +1238,20 @@ class ReaderTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = detect()
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                reader_xmlobj,
-                "_native_custom_marker_match",
-                wraps=native_acceleration.ascii_case_insensitive_substring_match_values,
-            ) as native_call:
-                actual = detect()
-                self.assertEqual(native_call.call_count, len(names))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            reader_xmlobj,
+            "_native_custom_marker_match",
+            wraps=native_acceleration.ascii_case_insensitive_substring_match_values,
+        ) as native_call:
+            actual = detect()
+            self.assertEqual(native_call.call_count, len(names))
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [True, True, False, True])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                reader_xmlobj, "_native_custom_marker_match", return_value=None
-            ):
-                fallback = detect()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            reader_xmlobj, "_native_custom_marker_match", return_value=None
+        ):
+            fallback = detect()
         self.assertEqual(fallback, expected)
 
     def test_xml_object_fields_reuse_grouped_xml_scan(self) -> None:
@@ -1268,22 +1279,20 @@ class ReaderTests(unittest.TestCase):
             expected = reader_xmlobj.inspect_xml_object_text(
                 xml_text, source_name="fixture.xwsp", suffix=".XWSP"
             )
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                reader_xmlobj,
-                "texts_by_name",
-                wraps=reader_xmlobj.texts_by_name,
-            ) as grouped_call:
-                with patch.object(
-                    xml_helpers,
-                    "_native_xml_texts_by_name",
-                    wraps=xml_helpers._native_xml_texts_by_name,
-                ) as native_grouped_call:
-                    actual = reader_xmlobj.inspect_xml_object_text(
-                        xml_text, source_name="fixture.xwsp", suffix=".XWSP"
-                    )
-                    grouped_call.assert_called_once()
-                    native_grouped_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            reader_xmlobj,
+            "texts_by_name",
+            wraps=reader_xmlobj.texts_by_name,
+        ) as grouped_call, patch.object(
+            xml_helpers,
+            "_native_xml_texts_by_name",
+            wraps=xml_helpers._native_xml_texts_by_name,
+        ) as native_grouped_call:
+            actual = reader_xmlobj.inspect_xml_object_text(
+                xml_text, source_name="fixture.xwsp", suffix=".XWSP"
+            )
+            grouped_call.assert_called_once()
+            native_grouped_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(actual["kind"], "workspace")
         self.assertEqual(actual["object_name"], "Selected Object")
@@ -1314,14 +1323,13 @@ class ReaderTests(unittest.TestCase):
         }
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             self.assertEqual(reader_xmlobj._unknown_fields(root), expected)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_helpers,
-                "_native_xml_grouped_texts_excluding",
-                wraps=xml_helpers._native_xml_grouped_texts_excluding,
-            ) as native_call:
-                actual = reader_xmlobj._unknown_fields(root)
-                native_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            xml_helpers,
+            "_native_xml_grouped_texts_excluding",
+            wraps=xml_helpers._native_xml_grouped_texts_excluding,
+        ) as native_call:
+            actual = reader_xmlobj._unknown_fields(root)
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
 
     def test_xml_object_asset_reference_filter_matches_legacy_regex(self) -> None:
@@ -1379,14 +1387,13 @@ class ReaderTests(unittest.TestCase):
         text = "GIO1_Pin2 Worktable_Pin Worktable_xPin_3 GIO1_Pin2"
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = reader_xmlobj._pin_refs(text)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                reader_xmlobj,
-                "_native_pin_reference_candidates",
-                wraps=native_acceleration.pin_reference_candidates,
-            ) as native_call:
-                actual = reader_xmlobj._pin_refs(text)
-                native_call.assert_called_once_with([text])
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            reader_xmlobj,
+            "_native_pin_reference_candidates",
+            wraps=native_acceleration.pin_reference_candidates,
+        ) as native_call:
+            actual = reader_xmlobj._pin_refs(text)
+            native_call.assert_called_once_with([text])
         self.assertEqual(actual, expected)
 
         unicode_text = "éGIO1_Pin2 GIO3_Pin4"
@@ -1473,17 +1480,15 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [guid, guid, guid, guid, "", "", "", "", "", "", "", ""])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(native_acceleration, "entry_object_guid", return_value=None):
-                with patch.object(
-                    native_acceleration,
-                    "ascii_lower_required",
-                    wraps=native_acceleration.ascii_lower_required,
-                ) as native_lower:
-                    fallback_guid = reader_script._entry_object_guid(
-                        f"C:\\Data\\{guid.upper()}.XSCR"
-                    )
-                    native_lower.assert_called_once_with(guid.upper())
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(native_acceleration, "entry_object_guid", return_value=None), patch.object(
+            native_acceleration,
+            "ascii_lower_required",
+            wraps=native_acceleration.ascii_lower_required,
+        ) as native_lower:
+            fallback_guid = reader_script._entry_object_guid(
+                f"C:\\Data\\{guid.upper()}.XSCR"
+            )
+            native_lower.assert_called_once_with(guid.upper())
         self.assertEqual(fallback_guid, guid)
 
     def test_native_xscr_command_records_preserve_fields_and_python_classification(self) -> None:
@@ -1509,6 +1514,10 @@ class ReaderTests(unittest.TestCase):
         ET.SubElement(nested, "Name").text = "nested-x"
         second = ET.SubElement(root, "Object", {"Type": "Namespace.OtherCommand"})
         ET.SubElement(second, "Value").text = "2"
+        untyped_container = ET.SubElement(root, "Object")
+        ET.SubElement(
+            untyped_container, "Object", {"Type": "Namespace.UnnestedCommand"}
+        )
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = reader_script._commands(root)
@@ -1533,8 +1542,10 @@ class ReaderTests(unittest.TestCase):
                         {"Name": "nested-x"},
                     ),
                     ("Namespace.OtherCommand", {"Value": "2"}),
+                    ("Namespace.UnnestedCommand", {}),
                 ],
             )
+
             with patch.object(
                 reader_script.native_acceleration,
                 "xscr_command_records",
@@ -1543,7 +1554,7 @@ class ReaderTests(unittest.TestCase):
                 actual = reader_script._commands(root)
                 native_call.assert_called_once()
         self.assertEqual(actual, expected)
-        self.assertEqual([command["index"] for command in actual], [1, 2, 3])
+        self.assertEqual([command["index"] for command in actual], [1, 2, 3, 4])
         self.assertEqual(actual[0]["type"], "SampleCommand")
         self.assertEqual(actual[0]["family"], "Other")
         self.assertEqual(actual[0]["line"], "9")
@@ -1603,10 +1614,12 @@ class ReaderTests(unittest.TestCase):
             )
 
     def test_native_operator_prompt_element_selection_preserves_document_order(self) -> None:
-        if not native_acceleration.available() or not hasattr(
-            native_acceleration._native, "xml_elements_by_name"
+        if (
+            not native_acceleration.available()
+            or not hasattr(native_acceleration._native, "xml_elements_by_name")
+            or not hasattr(native_acceleration._native, "xscr_operator_prompts")
         ):
-            self.skipTest("optional Rust XML element selector is not built")
+            self.skipTest("optional Rust operator prompt extractor is not built")
         root = ET.Element("Root")
         first = ET.SubElement(root, "{urn:test}RUPVariableStatement")
         ET.SubElement(first, "RUPScreenTitle").text = " title-1 "
@@ -1614,6 +1627,10 @@ class ReaderTests(unittest.TestCase):
         variable = ET.SubElement(first, "RupVariableItem")
         ET.SubElement(variable, "VariableName").text = "variable-x"
         ET.SubElement(variable, "DisplayText").text = "display-x"
+        second_variable = ET.SubElement(first, "RupVariableItem")
+        ET.SubElement(second_variable, "VariableName").text = "variable-y"
+        ET.SubElement(second_variable, "IsEnabled").text = "false"
+        ET.SubElement(first, "RupVariableItem")
         second = ET.SubElement(root, "RUPStandardStatement")
         ET.SubElement(second, "Instructions").text = " instructions-2 "
         ET.SubElement(root, "RUPWorktableStatement")
@@ -1642,15 +1659,18 @@ class ReaderTests(unittest.TestCase):
                 ],
             )
             with patch.object(
-                xml_helpers,
-                "_native_xml_elements_by_name",
-                wraps=xml_helpers._native_xml_elements_by_name,
+                native_acceleration,
+                "xscr_operator_prompts",
+                wraps=native_acceleration.xscr_operator_prompts,
             ) as native_call:
                 actual = reader_script._operator_prompts(root)
-                native_call.assert_called_once()
+                native_call.assert_called_once_with(root, ET.Element)
         self.assertEqual(actual, expected)
         self.assertEqual([prompt["kind"] for prompt in actual], ["RUPVariableStatement", "RUPStandardStatement", "RUPStandardStatement"])
-        self.assertEqual(actual[0]["variables"][0]["name"], "variable-x")
+        self.assertEqual(
+            [item["name"] for item in actual[0]["variables"]],
+            ["variable-x", "variable-y"],
+        )
         self.assertEqual(actual[1]["instructions"], "instructions-2")
         self.assertEqual(actual[2]["title"], "title-5")
 
@@ -1663,6 +1683,9 @@ class ReaderTests(unittest.TestCase):
                 native_acceleration.xml_elements_by_name(
                     comment_root, {"RUPStandardStatement"}, ET.Element
                 )
+            )
+            self.assertIsNone(
+                native_acceleration.xscr_operator_prompts(comment_root, ET.Element)
             )
             self.assertEqual(
                 reader_script._operator_prompts(comment_root)[0]["instructions"],
@@ -1684,14 +1707,13 @@ class ReaderTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = reader_script._unknown_fields(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_helpers,
-                "_native_xml_grouped_texts_excluding",
-                wraps=xml_helpers._native_xml_grouped_texts_excluding,
-            ) as native_call:
-                actual = reader_script._unknown_fields(root)
-                native_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            xml_helpers,
+            "_native_xml_grouped_texts_excluding",
+            wraps=xml_helpers._native_xml_grouped_texts_excluding,
+        ) as native_call:
+            actual = reader_script._unknown_fields(root)
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(list(actual), ["UnknownA", "UnknownZ"])
         self.assertEqual(actual["UnknownA"], ["first-a", "second-a"])
@@ -1768,14 +1790,13 @@ class ReaderTests(unittest.TestCase):
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = reader_script._rup_variable_items(root)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                xml_helpers,
-                "_native_xml_records_by_name",
-                wraps=xml_helpers._native_xml_records_by_name,
-            ) as native_call:
-                actual = reader_script._rup_variable_items(root)
-                native_call.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            xml_helpers,
+            "_native_xml_records_by_name",
+            wraps=xml_helpers._native_xml_records_by_name,
+        ) as native_call:
+            actual = reader_script._rup_variable_items(root)
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual,
@@ -1882,44 +1903,42 @@ class ReaderTests(unittest.TestCase):
             "C:relative.png",
             Path("C:\\"),
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "path_suffixes_required",
-                return_value=None,
-            ), patch.object(
-                native_acceleration,
-                "extension_counts_required",
-                return_value=None,
-            ), patch.object(
-                native_acceleration,
-                "ascii_lower_required",
-                return_value=None,
-            ):
-                expected = extension_counts(names)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                reader_common,
-                "_native_path_suffixes",
-                wraps=native_acceleration.path_suffixes_required,
-            ) as suffix_call, patch.object(
-                reader_common,
-                "_native_extension_counts",
-                wraps=native_acceleration.extension_counts_required,
-            ) as count_call, patch.object(
-                native_acceleration._native,
-                "path_suffixes",
-                wraps=native_acceleration._native.path_suffixes,
-            ) as rust_suffixes, patch.object(
-                native_acceleration._native,
-                "extension_counts",
-                wraps=native_acceleration._native.extension_counts,
-            ) as rust_counter:
-                actual = extension_counts(names)
-                suffix_call.assert_called_once_with(names)
-                count_call.assert_called_once()
-                rust_suffixes.assert_called_once()
-                rust_counter.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "path_suffixes_required",
+            return_value=None,
+        ), patch.object(
+            native_acceleration,
+            "extension_counts_required",
+            return_value=None,
+        ), patch.object(
+            native_acceleration,
+            "ascii_lower_required",
+            return_value=None,
+        ):
+            expected = extension_counts(names)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            reader_common,
+            "_native_path_suffixes",
+            wraps=native_acceleration.path_suffixes_required,
+        ) as suffix_call, patch.object(
+            reader_common,
+            "_native_extension_counts",
+            wraps=native_acceleration.extension_counts_required,
+        ) as count_call, patch.object(
+            native_acceleration._native,
+            "path_suffixes",
+            wraps=native_acceleration._native.path_suffixes,
+        ) as rust_suffixes, patch.object(
+            native_acceleration._native,
+            "extension_counts",
+            wraps=native_acceleration._native.extension_counts,
+        ) as rust_counter:
+            actual = extension_counts(names)
+            suffix_call.assert_called_once_with(names)
+            count_call.assert_called_once()
+            rust_suffixes.assert_called_once()
+            rust_counter.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(
             list(actual.items()),
@@ -1985,7 +2004,7 @@ class ReaderTests(unittest.TestCase):
             b"",
             b"plain ASCII",
             b"\xef\xbb\xbfUTF-8 BOM",
-            "naïve café".encode("utf-8"),
+            "naïve café".encode(),
             "αβ".encode("utf-16"),
             "αβ".encode(native_endian),
             b"\xfe\xff\x00a",
@@ -2016,32 +2035,28 @@ class ReaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw_directory:
             path = Path(raw_directory) / "utf16.txt"
             path.write_bytes("native reader ✓".encode("utf-16"))
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                with patch.object(
-                    Path,
-                    "read_bytes",
-                    side_effect=AssertionError("native file reader should avoid Python byte reads"),
-                ), patch.object(
-                    native_acceleration._native,
-                    "read_text_file",
-                    wraps=native_acceleration._native.read_text_file,
-                ) as rust_reader:
-                    self.assertEqual(read_text(path), "native reader ✓")
-                    rust_reader.assert_called_once()
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                with patch.object(reader_common, "_native_read_text_file", return_value=None):
-                    with patch.object(
-                        native_acceleration._native,
-                        "decode_text_bytes",
-                        wraps=native_acceleration._native.decode_text_bytes,
-                    ) as rust_decoder:
-                        self.assertEqual(read_text(path), "native reader ✓")
-                        rust_decoder.assert_called_once()
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                Path,
+                "read_bytes",
+                side_effect=AssertionError("native file reader should avoid Python byte reads"),
+            ), patch.object(
+                native_acceleration._native,
+                "read_text_file",
+                wraps=native_acceleration._native.read_text_file,
+            ) as rust_reader:
+                self.assertEqual(read_text(path), "native reader ✓")
+                rust_reader.assert_called_once()
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(reader_common, "_native_read_text_file", return_value=None), patch.object(
+                native_acceleration._native,
+                "decode_text_bytes",
+                wraps=native_acceleration._native.decode_text_bytes,
+            ) as rust_decoder:
+                self.assertEqual(read_text(path), "native reader ✓")
+                rust_decoder.assert_called_once()
             with patch.object(native_acceleration, "_native", None):
                 self.assertEqual(read_text(path), "native reader ✓")
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                with self.assertRaises(FileNotFoundError):
-                    read_text(Path(raw_directory) / "missing.txt")
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), self.assertRaises(FileNotFoundError):
+                read_text(Path(raw_directory) / "missing.txt")
 
     def test_native_jsonable_containers_match_python_recursive_conversion(self) -> None:
         if not native_acceleration.available() or not hasattr(
@@ -2130,13 +2145,12 @@ class ReaderTests(unittest.TestCase):
             with self.subTest(value_type=type(value).__name__):
                 with patch.dict(
                     "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}
+                ), patch.object(
+                    reader_common,
+                    "_native_to_jsonable_containers",
+                    return_value=None,
                 ):
-                    with patch.object(
-                        reader_common,
-                        "_native_to_jsonable_containers",
-                        return_value=None,
-                    ):
-                        python_result = to_jsonable(value)
+                    python_result = to_jsonable(value)
                 with patch.dict(
                     "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
                 ):
@@ -2144,14 +2158,13 @@ class ReaderTests(unittest.TestCase):
                     self.assertIsNotNone(native)
                 with patch.dict(
                     "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}
-                ):
-                    with patch.object(
-                        native_acceleration._native,
-                        "to_jsonable_containers",
-                        wraps=native_acceleration._native.to_jsonable_containers,
-                    ) as rust_call:
-                        actual = to_jsonable(value)
-                        rust_call.assert_called_once()
+                ), patch.object(
+                    native_acceleration._native,
+                    "to_jsonable_containers",
+                    wraps=native_acceleration._native.to_jsonable_containers,
+                ) as rust_call:
+                    actual = to_jsonable(value)
+                    rust_call.assert_called_once()
                 self.assertEqual(python_result, expected)
                 self.assertEqual(actual, expected)
         self.assertEqual(default_factory_calls, 0)
@@ -2279,6 +2292,68 @@ class ReaderTests(unittest.TestCase):
         self.assertIn("Water Free Single", report["dependencies"]["liquid_classes"])
         self.assertIn("SourcePlate", report["dependencies"]["labware_names"])
 
+    def test_native_xscr_report_matches_python_fallback(self) -> None:
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "xscr_report_native"
+        ):
+            self.skipTest("optional Rust XSCR report builder is not built")
+        root = parse_xml_text(SAMPLE_XSCR, use_native=False)
+        ET.SubElement(root, "Comment").text = "Café ☕ Worktable_Pin2;éWorktable_Pin3"
+        ET.SubElement(root, "CustomDetailImageFilePath").text = "Assets/café.png"
+        ET.SubElement(root, "Location").text = "Worktable_PIN café"
+        unicode_command = ET.SubElement(
+            root, "Object", {"Type": "Técan.LiHa.CustomUnicodeCommandDataV5"}
+        )
+        ET.SubElement(unicode_command, "Name").text = "Unicode command"
+        ET.SubElement(unicode_command, "LineNumber").text = "9"
+        ET.SubElement(unicode_command, "Location").text = "Worktable_PIN café"
+        for element in root.iter():
+            if element.tag.endswith("QueryOnStartup"):
+                element.text = "TİUE"
+                break
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+            expected = inspect_xscr_text(
+                SAMPLE_XSCR, source_name="sample.xscr", root=root
+            )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            native_report = native_acceleration.xscr_report(
+                root,
+                "sample.xscr",
+                reader_script.INTERESTING_FIELDS,
+                reader_script.DEPENDENCY_FIELDS,
+                reader_script.UNKNOWN_XSCR_FIELDS,
+                ET.Element,
+            )
+            self.assertIsNotNone(native_report)
+            actual = inspect_xscr_text(
+                SAMPLE_XSCR, source_name="sample.xscr", root=root
+            )
+        self.assertEqual(native_report, expected)
+        self.assertEqual(actual, expected)
+        self.assertEqual(
+            list(actual["command_counts"].items()),
+            list(expected["command_counts"].items()),
+        )
+        self.assertEqual(
+            list(actual["family_counts"].items()),
+            list(expected["family_counts"].items()),
+        )
+        self.assertIn("Café ☕ Worktable_Pin2;éWorktable_Pin3", actual["comments"])
+        self.assertIn("café.png", actual["dependencies"]["custom_asset_refs"])
+        self.assertIn("Worktable_Pin2", actual["dependencies"]["pin_refs"])
+        self.assertNotIn("Worktable_Pin3", actual["dependencies"]["pin_refs"])
+        self.assertIn(
+            "Worktable_PIN café", actual["dependencies"]["worktable_pin_locations"]
+        )
+        unicode_commands = [
+            command
+            for command in actual["commands"]
+            if command["raw_type"] == "Técan.LiHa.CustomUnicodeCommandDataV5"
+        ]
+        self.assertEqual(len(unicode_commands), 1)
+        self.assertEqual(unicode_commands[0]["type"], "CustomUnicodeCommand")
+        self.assertEqual(unicode_commands[0]["family"], "LiHa/FCA")
+
     def test_parse_xml_text_rejects_malformed_xml(self) -> None:
         with self.assertRaises(ET.ParseError):
             parse_xml_text("<root>")
@@ -2335,26 +2410,24 @@ class ReaderTests(unittest.TestCase):
             "D;Dest;;96 Well Flat;1;;20;Water Free Single;;;",
             "C;comment;é",
         ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "worklist_count_record_types_required",
-                return_value=None,
-            ):
-                expected = inspect_gwl_lines(lines, source_name="sample.gwl")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                reader_gwl,
-                "_native_worklist_count_record_types",
-                wraps=reader_gwl._native_worklist_count_record_types,
-            ) as native_counter, patch.object(
-                native_acceleration._native,
-                "worklist_count_record_types",
-                wraps=native_acceleration._native.worklist_count_record_types,
-            ) as rust_counter:
-                actual = inspect_gwl_lines(lines, source_name="sample.gwl")
-                native_counter.assert_called_once_with(["C", "A", "D", "C"])
-                rust_counter.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "worklist_count_record_types_required",
+            return_value=None,
+        ):
+            expected = inspect_gwl_lines(lines, source_name="sample.gwl")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            reader_gwl,
+            "_native_worklist_count_record_types",
+            wraps=reader_gwl._native_worklist_count_record_types,
+        ) as native_counter, patch.object(
+            native_acceleration._native,
+            "worklist_count_record_types",
+            wraps=native_acceleration._native.worklist_count_record_types,
+        ) as rust_counter:
+            actual = inspect_gwl_lines(lines, source_name="sample.gwl")
+            native_counter.assert_called_once_with(["C", "A", "D", "C"])
+            rust_counter.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(actual["record_counts"], {"C": 2, "A": 1, "D": 1})
 
@@ -2392,18 +2465,17 @@ class ReaderTests(unittest.TestCase):
                     return_value=None,
                 ):
                     expected = inspect_gwl(path, source_name="fixture.gwl")
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                with patch.object(
-                    Path,
-                    "read_text",
-                    side_effect=AssertionError("native file reader should be used"),
-                ), patch.object(
-                    native_acceleration._native,
-                    "read_utf8_sig_file",
-                    wraps=native_acceleration._native.read_utf8_sig_file,
-                ) as rust_reader:
-                    actual = inspect_gwl(path, source_name="fixture.gwl")
-                    rust_reader.assert_called_once()
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                Path,
+                "read_text",
+                side_effect=AssertionError("native file reader should be used"),
+            ), patch.object(
+                native_acceleration._native,
+                "read_utf8_sig_file",
+                wraps=native_acceleration._native.read_utf8_sig_file,
+            ) as rust_reader:
+                actual = inspect_gwl(path, source_name="fixture.gwl")
+                rust_reader.assert_called_once()
             self.assertEqual(actual, expected)
             self.assertEqual(actual["line_count"], 4)
 
@@ -2436,26 +2508,24 @@ class ReaderTests(unittest.TestCase):
             for index in range(13)
         )
         lines.append("D;Destination;;Plate;1;;20;Water;;;")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "worklist_inspect_gwl_lines_required",
-                return_value=None,
-            ):
-                expected = inspect_gwl_lines(lines, source_name="sample.gwl")
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                reader_gwl,
-                "_native_worklist_inspect_gwl_lines",
-                wraps=reader_gwl._native_worklist_inspect_gwl_lines,
-            ) as native_parser, patch.object(
-                native_acceleration._native,
-                "worklist_inspect_gwl_lines",
-                wraps=native_acceleration._native.worklist_inspect_gwl_lines,
-            ) as rust_summary:
-                actual = inspect_gwl_lines(lines, source_name="sample.gwl")
-                native_parser.assert_called_once()
-                rust_summary.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "worklist_inspect_gwl_lines_required",
+            return_value=None,
+        ):
+            expected = inspect_gwl_lines(lines, source_name="sample.gwl")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            reader_gwl,
+            "_native_worklist_inspect_gwl_lines",
+            wraps=reader_gwl._native_worklist_inspect_gwl_lines,
+        ) as native_parser, patch.object(
+            native_acceleration._native,
+            "worklist_inspect_gwl_lines",
+            wraps=native_acceleration._native.worklist_inspect_gwl_lines,
+        ) as rust_summary:
+            actual = inspect_gwl_lines(lines, source_name="sample.gwl")
+            native_parser.assert_called_once()
+            rust_summary.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual["record_counts"],
@@ -2473,23 +2543,21 @@ class ReaderTests(unittest.TestCase):
 
     def test_inspect_gwl_lines_falls_back_for_unsupported_unicode(self) -> None:
         lines = ["\x1c", "C;µ", "A;Räck;;Plate;1;;20;Water;;;"]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "worklist_inspect_gwl_lines_required",
-                return_value=None,
-            ):
-                expected = inspect_gwl_lines(lines, source_name="unicode.gwl")
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "worklist_inspect_gwl_lines_required",
+            return_value=None,
+        ):
+            expected = inspect_gwl_lines(lines, source_name="unicode.gwl")
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             self.assertIsNone(native_acceleration.worklist_inspect_gwl_lines(lines))
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                reader_gwl,
-                "_native_worklist_inspect_gwl_lines",
-                wraps=reader_gwl._native_worklist_inspect_gwl_lines,
-            ) as native_summary:
-                actual = inspect_gwl_lines(lines, source_name="unicode.gwl")
-                native_summary.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            reader_gwl,
+            "_native_worklist_inspect_gwl_lines",
+            wraps=reader_gwl._native_worklist_inspect_gwl_lines,
+        ) as native_summary:
+            actual = inspect_gwl_lines(lines, source_name="unicode.gwl")
+            native_summary.assert_called_once()
         self.assertEqual(actual, expected)
 
     def test_inspect_archive_collects_errors(self) -> None:
@@ -2716,21 +2784,20 @@ class ReaderTests(unittest.TestCase):
                     pattern_type="Pick-Up Tips",
                     source_script="MCA384PATTERNSCRIPT",
                 )
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
-                    pattern_library,
-                    "_native_ascii_casefold_trim",
-                    wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_lower:
-                    actual_filtered_hits = search_script_patterns(
-                        db_path,
-                        "MCA384TIPBOX",
-                        pattern_type="Pick-Up Tips",
-                        source_script="MCA384PATTERNSCRIPT",
-                    )
-                    native_lower.assert_any_call("MCA384TIPBOX")
-                    native_lower.assert_any_call("MCA384PATTERNSCRIPT")
-                    native_lower.assert_any_call("Pick-Up Tips")
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+                pattern_library,
+                "_native_ascii_casefold_trim",
+                wraps=native_acceleration.ascii_casefold_trim,
+            ) as native_lower:
+                actual_filtered_hits = search_script_patterns(
+                    db_path,
+                    "MCA384TIPBOX",
+                    pattern_type="Pick-Up Tips",
+                    source_script="MCA384PATTERNSCRIPT",
+                )
+                native_lower.assert_any_call("MCA384TIPBOX")
+                native_lower.assert_any_call("MCA384PATTERNSCRIPT")
+                native_lower.assert_any_call("Pick-Up Tips")
             drop_hits = search_script_patterns(db_path, "Waste", pattern_type="drop_tips")
             gripper_hits = search_script_patterns(db_path, "AdapterA200", pattern_type="gripper")
 
@@ -2872,12 +2939,8 @@ def _write_sample_archive(path: Path, script: str) -> Path:
         zf.writestr("DataStore/LiquidClasses/water.xlqc", LIQUID_CLASS_XML)
         zf.writestr(
             "Worklists/sample.gwl",
-            "\n".join(
-                [
-                    "A;SourcePlate;;Plate Carrier 1;1;;10;Water Free Single",
-                    "D;DestinationPlate;;Plate Carrier 1;1;;10;Water Free Single",
-                ]
-            ),
+            "A;SourcePlate;;Plate Carrier 1;1;;10;Water Free Single\n"
+            "D;DestinationPlate;;Plate Carrier 1;1;;10;Water Free Single",
         )
     return path
 

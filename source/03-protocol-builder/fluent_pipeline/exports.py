@@ -11,58 +11,69 @@ import shutil
 import subprocess
 import tempfile
 import time
-from . import xml_compat as ET
 import uuid
 import zipfile
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from fluentcoder.expressions import (
     expression_inventory_from_xscr_text,
 )
 from tecan_common.native_acceleration import (
-    ascii_casefold_equals as _native_ascii_casefold_equals,
-    ascii_casefold_trim as _native_ascii_casefold_trim,
-    collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
     ascii_case_insensitive_substring_match_groups as _native_ascii_substring_match_groups,
+)
+from tecan_common.native_acceleration import (
+    ascii_casefold_equals as _native_ascii_casefold_equals,
+)
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
+)
+from tecan_common.native_acceleration import (
+    collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
+)
+from tecan_common.native_acceleration import (
     xml_clean_text as _native_xml_clean_text,
+)
+from tecan_common.native_acceleration import (
     xml_direct_elements_by_name as _native_xml_direct_elements_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_elements_by_name as _native_xml_elements_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_first_element_by_name as _native_xml_first_element_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
 )
 
-from .checksums import (
-    audit_archive_checksums,
-    entry_checksum_state,
-    recompute_checksum_bytes,
-)
-from .fluentcontrol_inventory import (
-    build_scripts_inventory,
-    build_scripts_inventory_from_target_profile,
-    collision_preflight,
-    empty_scripts_inventory,
-    find_local_script_guid,
-    report_missing_system_dependencies,
-    rewrite_script_reference_guids,
-)
-from .target_datastore import load_target_datastore_profile
-from .bundle_media import (
-    SOURCE_MEDIA_ORIGINALS_DIR,
-    assign_step_label_media_to_final_prompts,
-    organize_bundle_touchtools_media,
-)
-from .compiled_xscr_finalizer import finalize_compiled_xscr
+from . import xml_compat as ET
 from .bundle_lifecycle import (
     created_from_record,
     lifecycle_metadata,
     source_export_kind,
     verification_state_from_readiness,
 )
+from .bundle_media import (
+    SOURCE_MEDIA_ORIGINALS_DIR,
+    assign_step_label_media_to_final_prompts,
+    organize_bundle_touchtools_media,
+)
+from .checksums import (
+    audit_archive_checksums,
+    entry_checksum_state,
+    recompute_checksum_bytes,
+)
+from .compiled_xscr_finalizer import finalize_compiled_xscr
 from .config import FAILED_PACKAGES_DIR, PACKAGE_STAGING_DIR, READY_TO_IMPORT_DIR
 from .delivery_bundle import (
     DELIVERY_MANIFEST_SCHEMA_VERSION,
@@ -74,31 +85,45 @@ from .expression_provenance import (
     EXPRESSION_PROVENANCE_FILENAME,
     source_preserved_expression_context_from_bundle,
 )
-from .protocol_ir import load_protocol_ir, protocol_ir_from_python, render_recreate_markdown, write_protocol_ir
-from .protocol_ir import (
-    apply_touchtools_media_path_map_to_xscr,
-    build_media_path_map,
-    render_media_path_map_markdown,
-    resolve_touchtools_images_dir,
-    resolve_touchtools_media_subfolder,
-)
-from .readiness import (
-    build_canonical_readiness,
-    embed_readiness,
-    readiness_status_from_readiness,
+from .fluentcontrol_inventory import (
+    build_scripts_inventory_from_target_profile,
+    collision_preflight,
+    empty_scripts_inventory,
+    find_local_script_guid,
+    report_missing_system_dependencies,
+    rewrite_script_reference_guids,
 )
 from .physical_readiness import (
     PHYSICAL_VERIFICATION_FILENAME,
     build_physical_verification,
     write_physical_verification,
 )
+from .protocol_ir import (
+    apply_touchtools_media_path_map_to_xscr,
+    build_media_path_map,
+    load_protocol_ir,
+    protocol_ir_from_python,
+    render_media_path_map_markdown,
+    render_recreate_markdown,
+    resolve_touchtools_images_dir,
+    resolve_touchtools_media_subfolder,
+    write_protocol_ir,
+)
+from .readiness import (
+    build_canonical_readiness,
+    embed_readiness,
+    readiness_status_from_readiness,
+)
 from .request_spec_resolver import normalize_protocol_stem, split_version_suffix
 from .runner import PipelineError, ensure_parent, write_json
 from .subroutine_dependencies import (
     find_subroutine_record as _resolve_subroutine_record,
+)
+from .subroutine_dependencies import (
     norm_subroutine_key,
     subroutine_dependency_records_from_artifacts,
 )
+from .target_datastore import load_target_datastore_profile
 from .validation import (
     render_validation_markdown,
     validate_ready_to_import,
@@ -121,7 +146,6 @@ from .zeia_filesystem import (
     plan_fs_embed,
     strip_orphan_touchtools_media_file_references,
 )
-
 
 BUNDLE_SCHEMA_VERSION = READY_BUNDLE_SCHEMA_VERSION
 STRICT_REPORT_FILENAMES = {
@@ -393,7 +417,7 @@ def export_ready_to_import(
             destination = original_sources_dir / _original_source_name(source, kind, source_counters[kind])
             try:
                 _copy_record(source, destination, kind, exports, copied_files, bundle_root=bundle_root)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001  # export errors become stage failures or unavailable artifacts
                 _raise_bundle_transaction_error(
                     "archive_copying",
                     exc,
@@ -445,7 +469,7 @@ def export_ready_to_import(
             ensure_parent(manifest_dest)
             try:
                 manifest_dest.write_text(_render_subroutine_manifest(subroutine_records), encoding="utf-8")
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001  # export errors become stage failures or unavailable artifacts
                 _raise_bundle_transaction_error(
                     "manifest_construction",
                     exc,
@@ -544,7 +568,7 @@ def export_ready_to_import(
 
         try:
             packaged_ir = load_protocol_ir(protocol_ir_dest)
-        except Exception:
+        except Exception:  # noqa: BLE001  # unreadable optional export inputs use empty or unavailable results
             packaged_ir = {}
         physical_verification = build_physical_verification(
             packaged_ir,
@@ -601,7 +625,7 @@ def export_ready_to_import(
                 exc,
                 detail="Could not extract the source ZEIA archive while building the staged generated project",
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # export errors become stage failures or unavailable artifacts
             _raise_bundle_transaction_error(
                 "generated_zeia_creation",
                 exc,
@@ -637,7 +661,7 @@ def export_ready_to_import(
                     recreate_guide=recreate_guide,
                     validation_context=post_package_context,
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001  # export errors become stage failures or unavailable artifacts
                 _raise_bundle_transaction_error(
                     "post_package_validation",
                     exc,
@@ -841,7 +865,7 @@ def export_ready_to_import(
             "target_datastore": target_datastore_report,
             "script_name": script_name,
             "context_name": context_name,
-            "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "exported_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "bundle_role": lifecycle["bundle_role"],
             "ready_to_import": bool(validation_report.get("ready")),
             "source_export_kind": lifecycle["source_export_kind"],
@@ -992,7 +1016,7 @@ def export_ready_to_import(
         ensure_parent(metadata_dest)
         try:
             metadata_dest.write_text(json.dumps(metadata, indent=2, sort_keys=True), encoding="utf-8")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # export errors become stage failures or unavailable artifacts
             _raise_bundle_transaction_error(
                 "metadata_generation",
                 exc,
@@ -1129,7 +1153,7 @@ def _write_bundle_transaction_failure_metadata(
         or metadata.get("source_export_kind")
         or "unknown"
     )
-    exported_at = metadata.get("exported_at") or datetime.now(timezone.utc).isoformat(timespec="seconds")
+    exported_at = metadata.get("exported_at") or datetime.now(UTC).isoformat(timespec="seconds")
     readiness = metadata.get("readiness") if isinstance(metadata.get("readiness"), dict) else {}
     layout = metadata.get("layout") if isinstance(metadata.get("layout"), dict) else {}
     layout.setdefault("source", "source/")
@@ -1139,7 +1163,7 @@ def _write_bundle_transaction_failure_metadata(
         "stage": failure_point,
         "error_type": error.__class__.__name__,
         "message": str(error),
-        "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "quarantine_destination": str(failed_bundle_dir),
     }
     failure_history = metadata.get("transaction_failures")
@@ -1679,7 +1703,7 @@ def _delivery_artifact_kind(relative: str) -> str:
         return "delivery-report-json"
     if name.endswith(".md"):
         return "delivery-report"
-    if name.endswith(".yaml") or name.endswith(".yml"):
+    if name.endswith((".yaml", ".yml")):
         return "request-spec"
     if name.endswith(".py"):
         return "generated-python"
@@ -2245,7 +2269,7 @@ def _split_versioned_folder_label(label: str) -> tuple[str, int | None]:
 
 
 def _package_run_id() -> str:
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     return f"{timestamp}-{uuid.uuid4().hex[:8]}"
 
 
@@ -2417,7 +2441,7 @@ def _prepare_generated_touchtools_media(
         return None, None
     try:
         ir = load_protocol_ir(protocol_ir_path)
-    except Exception:
+    except Exception:  # noqa: BLE001  # unreadable optional export inputs use empty or unavailable results
         return None, None
     path_map = build_media_path_map(
         ir,
@@ -4246,8 +4270,8 @@ def _render_project_import_report(records: list[dict[str, Any]]) -> str:
                 f"- Main script entry: `{main.get('replaced_entry')}`",
                 f"- Main script object: `{main.get('object_name')}`",
                 f"- Zip readable: `{record.get('zip_valid')}`",
-                "- Readiness boundary: this report covers generated ZEIA import health only; "
-                "Script Editor load-clean requires the optional Gate 27 FluentControl import/load diagnostic or a manual open/load check, and hardware-run-ready requires operator validation on the target instrument.",
+                ("- Readiness boundary: this report covers generated ZEIA import health only; "
+                "Script Editor load-clean requires the optional Gate 27 FluentControl import/load diagnostic or a manual open/load check, and hardware-run-ready requires operator validation on the target instrument."),
             ]
         )
         base = record.get("base_reuse") or {}
@@ -5017,9 +5041,7 @@ def _restore_windows_datastore_zip_names(archive_path: Path) -> None:
                         is_valid_eocd = False
                         if cd_offset_candidate <= i:
                             # A real central directory should have PK\x01\x02 at the offset, or be empty
-                            if cd_offset_candidate == i:
-                                is_valid_eocd = True
-                            elif data[cd_offset_candidate : cd_offset_candidate + 4] == b"PK\x01\x02":
+                            if cd_offset_candidate == i or data[cd_offset_candidate : cd_offset_candidate + 4] == b"PK\x01\x02":
                                 is_valid_eocd = True
                         elif cd_offset_candidate == 0xFFFFFFFF:
                             is_valid_eocd = True
@@ -5063,7 +5085,7 @@ def _restore_windows_datastore_zip_names(archive_path: Path) -> None:
 def _windows_datastore_zip_filename(filename: bytes) -> bytes | None:
     normalized = filename.replace(b"\\", b"/")
     lowered = normalized.lower()
-    if lowered.startswith(b"datastore/") or lowered.startswith(b"meta/"):
+    if lowered.startswith((b"datastore/", b"meta/")):
         return normalized.replace(b"/", b"\\")
     return None
 
@@ -5462,7 +5484,7 @@ def _build_portable_content_xml(datastore_entries: list[str]) -> bytes:
 
 
 def _build_portable_sysinfo_xml() -> bytes:
-    export_date = datetime.now(timezone.utc).isoformat()
+    export_date = datetime.now(UTC).isoformat()
     text = (
         '<?xml version="1.0" encoding="utf-8"?>\r\n'
         "<SystemInfo>\r\n"
@@ -5582,8 +5604,7 @@ def _run_fluent_archive_writer(
                 "-MetadataJson",
                 str(metadata_json),
             ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             text=True,
             check=False,
             timeout=timeout_seconds,
@@ -5890,9 +5911,9 @@ def _render_subroutine_manifest(records: list[dict[str, Any]]) -> str:
     if any(record.get("ambiguous") for record in records):
         lines.extend(
             [
-                "> Some references below matched more than one source script. The most "
+                ("> Some references below matched more than one source script. The most "
                 "likely match was packaged, but verify the ambiguous entries against the "
-                "source project before import.",
+                "source project before import."),
                 "",
             ]
         )
@@ -6096,7 +6117,10 @@ def _write_connector_coverage_artifact(
     copied_files: list[dict[str, str]],
 ) -> Path | None:
     """Persist ZEIA-derived connector coverage (name profiles → resolved GUIDs/counts)."""
-    from .connector_coverage_export import CONNECTOR_COVERAGE_FILENAME, write_connector_coverage
+    from .connector_coverage_export import (
+        CONNECTOR_COVERAGE_FILENAME,
+        write_connector_coverage,
+    )
 
     geometry = (source_manifest or {}).get("worktable_geometry") if isinstance(source_manifest, dict) else None
     if not isinstance(geometry, dict) or not geometry.get("components"):
@@ -6157,7 +6181,10 @@ def _write_liquid_classes_artifact(
     copied_files: list[dict[str, str]],
 ) -> Path | None:
     """Persist ZEIA-derived liquid class catalog (``*.xlqc``) into the bundle source tree."""
-    from .liquid_classes_export import LIQUID_CLASSES_FILENAME, write_liquid_classes_catalog
+    from .liquid_classes_export import (
+        LIQUID_CLASSES_FILENAME,
+        write_liquid_classes_catalog,
+    )
 
     manifest = source_manifest if isinstance(source_manifest, dict) else {}
     context_root = None
@@ -6189,7 +6216,10 @@ def _write_driver_macros_artifact(
     copied_files: list[dict[str, str]],
 ) -> Path | None:
     """Persist ZEIA-mined Legacy/Application driver macro inventory (soft-empty OK)."""
-    from .driver_macros_export import DRIVER_MACROS_FILENAME, write_driver_macros_catalog
+    from .driver_macros_export import (
+        DRIVER_MACROS_FILENAME,
+        write_driver_macros_catalog,
+    )
 
     manifest = source_manifest if isinstance(source_manifest, dict) else {}
     context_root = None
@@ -6331,7 +6361,7 @@ def _write_hardware_artifacts(
             if bundle_path:
                 artifact["bundle_path"] = bundle_path
 
-    report["generated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    report["generated_at"] = datetime.now(UTC).isoformat(timespec="seconds")
     report["summary"] = _hardware_summary(report)
 
     manifest_dest = hardware_dir / "hardware_manifest.json"
@@ -6687,7 +6717,7 @@ def _method_touchtools_readiness_report(
     report = {
         "schema_version": METHOD_TOUCHTOOLS_SCHEMA_VERSION,
         "status": status,
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "output": {
             "path": str(compiled_xscr),
             "filename": compiled_xscr.name,
@@ -7185,7 +7215,7 @@ def _yes_no(value: object) -> str:
 def _write_protocol_ir_from_draft(draft_path: Path, destination: Path) -> None:
     try:
         ir = protocol_ir_from_python(draft_path)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # export errors become stage failures or unavailable artifacts
         _write_unavailable_json(destination, f"failed to derive canonical IR from draft: {exc}")
         return
     write_protocol_ir(ir, destination)
@@ -7198,7 +7228,7 @@ def _write_unavailable_json(destination: Path, reason: str) -> None:
             {
                 "ir_version": "unavailable",
                 "reason": reason,
-                "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
             },
             indent=2,
             sort_keys=True,
@@ -7217,7 +7247,7 @@ def _write_recreate_from_ir(
 ) -> bool:
     try:
         ir = load_protocol_ir(protocol_ir_path)
-    except Exception:
+    except Exception:  # noqa: BLE001  # unreadable optional export inputs use empty or unavailable results
         return False
     generated_files = {
         "ir": "source/protocol.ir.json",
@@ -7307,7 +7337,7 @@ def _worktable_diff_from_ir(
 ) -> dict[str, Any] | None:
     try:
         ir = load_protocol_ir(protocol_ir_path)
-    except Exception:
+    except Exception:  # noqa: BLE001  # unreadable optional export inputs use empty or unavailable results
         return None
 
     source_irs = []
@@ -7318,7 +7348,7 @@ def _worktable_diff_from_ir(
             from .protocol_ir import protocol_ir_from_xscr
 
             source_irs.append(protocol_ir_from_xscr(source))
-        except Exception:
+        except Exception:  # noqa: BLE001, S112  # unreadable source IR is skipped
             continue
 
     return diff_worktable_requirements(
@@ -7745,8 +7775,9 @@ def _extract_draft_manual_details(draft_path: Path | None) -> dict[str, object]:
         command = _draft_runtime_command(call, draft_path.name, current_group, source, reagents_by_var, labware_by_var)
         if command:
             commands.append(command)
-            for item in _draft_command_selected_items(call, draft_path.name, current_group, source):
-                selected_items.append(item)
+            selected_items.extend(
+                _draft_command_selected_items(call, draft_path.name, current_group, source)
+            )
 
     return {
         "worktable": worktable,
@@ -8124,9 +8155,13 @@ def _value_label(
         if node.id in labware_by_var:
             return str(labware_by_var[node.id].get("label") or node.id)
         return reagents_by_var.get(node.id, node.id)
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        if node.func.attr == "labware_by_label" and node.args:
-            return str(_literal_text(node.args[0]) or "")
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "labware_by_label"
+        and node.args
+    ):
+        return str(_literal_text(node.args[0]) or "")
     if isinstance(node, ast.Attribute):
         return node.attr
     return ast.unparse(node) if hasattr(ast, "unparse") else ""

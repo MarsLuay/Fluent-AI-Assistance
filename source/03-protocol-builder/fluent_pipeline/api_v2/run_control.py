@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from types import TracebackType
+from typing import Any, Protocol, Self
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
@@ -76,7 +78,7 @@ def pause_run_if_enabled(
     try:
         pause()
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001  # runtime failures are converted to control status
         return False
 
 
@@ -191,7 +193,7 @@ def call_resume_run(runtime: Any) -> tuple[bool, str | None]:
     try:
         resume()
         return True, None
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # runtime failures are converted to control status
         return False, str(exc)
 
 
@@ -414,7 +416,7 @@ def close_method_guarded(
         return replace(base, skip_reason="close_method_unavailable")
     try:
         close()
-    except Exception:
+    except Exception:  # noqa: BLE001  # runtime failures are converted to control status
         return replace(base, skip_reason="close_method_failed")
     return CloseMethodResult(
         called=True,
@@ -434,7 +436,7 @@ def _call_stop(runtime: Any) -> bool:
     try:
         stop()
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001  # runtime failures are converted to control status
         return False
 
 
@@ -463,10 +465,15 @@ class MethodTeardown:
         self.closed = False
         self.close_result: CloseMethodResult | None = None
 
-    def __enter__(self) -> "MethodTeardown":
+    def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, _exc_type: Any, _exc: Any, _tb: Any) -> bool:
+    def __exit__(
+        self,
+        _exc_type: type[BaseException] | None,
+        _exc: BaseException | None,
+        _tb: TracebackType | None,
+    ) -> bool:
         self.run()
         return False
 

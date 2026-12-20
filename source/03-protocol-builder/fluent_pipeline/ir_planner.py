@@ -14,7 +14,11 @@ from typing import Any
 
 from tecan_common.native_acceleration import ascii_lower as _native_ascii_lower
 
-from .command_registry import registry_command_operation, registry_field_value, registry_requires
+from .command_registry import (
+    registry_command_operation,
+    registry_field_value,
+    registry_requires,
+)
 from .inference import (
     InferenceCandidate,
     InferenceOrigin,
@@ -28,7 +32,6 @@ from .protocol_ir_schema import (
     Operation,
     operation_name,
 )
-
 
 LABWARE_FIELDS = (
     "LabwareName",
@@ -223,7 +226,7 @@ def _load_selected_source_ir(script: dict[str, Any], warnings: list[dict[str, An
         from .protocol_ir import protocol_ir_from_path
 
         return protocol_ir_from_path(path)
-    except Exception as exc:  # pragma: no cover - exact parser failures vary by source file
+    except Exception as exc:  # noqa: BLE001  # source parse failures are recorded as planner warnings
         warnings.append(
             {
                 "kind": "source_ir_parse_failed",
@@ -628,7 +631,7 @@ def _infer_operation(window: dict[str, Any], step: dict[str, Any], fields: dict[
                 step.get("command_name"),
                 step.get("command_family"),
                 step.get("summary"),
-                " ".join(str(key) for key in fields.keys()),
+                " ".join(str(key) for key in fields),
             )
             if value
         )

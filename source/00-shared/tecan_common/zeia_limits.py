@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
-from pathlib import PurePosixPath
 import unicodedata
 import zipfile
+from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from .native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from .native_acceleration import (
     windows_drive_path_is_qualified as _native_windows_drive_path_is_qualified,
+)
+from .native_acceleration import (
+    zeia_archive_inventory as _native_zeia_archive_inventory,
 )
 
 MAX_ZEIA_ENTRY_COUNT = 25_000
@@ -35,7 +40,7 @@ class ZeiaArchiveValidationError(zipfile.BadZipFile):
         previous_entry_name: str | None = None,
         compressed_size: int | None = None,
         uncompressed_size: int | None = None,
-        limit: int | float | None = None,
+        limit: float | None = None,
         normalized_name: str | None = None,
     ) -> None:
         super().__init__(message)
@@ -54,6 +59,7 @@ class ZeiaArchiveMember:
 
     info: zipfile.ZipInfo
     name: str
+    is_dir: bool
 
 
 @dataclass(frozen=True)
@@ -62,6 +68,7 @@ class ZeiaArchiveInventory:
 
     members: tuple[ZeiaArchiveMember, ...]
     total_uncompressed_bytes: int
+    names_unchanged: bool = True
 
     @property
     def infos(self) -> tuple[zipfile.ZipInfo, ...]:
@@ -128,7 +135,30 @@ def build_zeia_archive_inventory(
             uncompressed_size=len(infos),
         )
 
+    native_inventory = _native_zeia_archive_inventory(
+        infos,
+        max_entry_count,
+        max_total_uncompressed_bytes,
+        max_member_uncompressed_bytes,
+        max_compression_ratio,
+    )
+    if native_inventory is not None:
+        native_members, total_uncompressed_bytes, names_unchanged = native_inventory
+        return ZeiaArchiveInventory(
+            tuple(
+                ZeiaArchiveMember(
+                    info=info,
+                    name=name,
+                    is_dir=is_dir,
+                )
+                for info, name, is_dir in native_members
+            ),
+            total_uncompressed_bytes,
+            names_unchanged,
+        )
+
     members: list[ZeiaArchiveMember] = []
+    names_unchanged = True
     seen: dict[str, str] = {}
     total_uncompressed = 0
     for info in infos:
@@ -143,6 +173,7 @@ def build_zeia_archive_inventory(
                 uncompressed_size=max(int(info.file_size), 0),
             ) from exc
 
+        names_unchanged &= info.filename == name
         duplicate_key = _casefold_member_name(name)
         previous = seen.get(duplicate_key)
         if previous is not None:
@@ -193,7 +224,13 @@ def build_zeia_archive_inventory(
                 normalized_name=name,
             )
         total_uncompressed += uncompressed_size
-        members.append(ZeiaArchiveMember(info=info, name=name))
+        members.append(
+            ZeiaArchiveMember(
+                info=info,
+                name=name,
+                is_dir=info.filename.endswith("/"),
+            )
+        )
 
     if total_uncompressed > max_total_uncompressed_bytes:
         raise ZeiaArchiveValidationError(
@@ -203,7 +240,7 @@ def build_zeia_archive_inventory(
             limit=max_total_uncompressed_bytes,
             uncompressed_size=total_uncompressed,
         )
-    return ZeiaArchiveInventory(tuple(members), total_uncompressed)
+    return ZeiaArchiveInventory(tuple(members), total_uncompressed, names_unchanged)
 
 
 def validate_zeia_archive_limits(

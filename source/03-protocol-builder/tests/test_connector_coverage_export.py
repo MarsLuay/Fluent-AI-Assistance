@@ -6,11 +6,11 @@ import unittest
 from unittest.mock import patch
 
 import fluent_pipeline.connector_coverage_export as connector_coverage_export_module
-from tecan_common import native_acceleration
 from fluent_pipeline.connector_coverage_export import (
     CONNECTOR_COUNT_PROFILES,
     build_connector_coverage_from_geometry,
 )
+from tecan_common import native_acceleration
 
 
 class ConnectorCoverageExportTests(unittest.TestCase):

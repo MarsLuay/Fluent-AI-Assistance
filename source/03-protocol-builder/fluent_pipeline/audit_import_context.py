@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-import re
-from typing import Iterable
 
 from tecan_common.native_acceleration import (
     ascii_case_insensitive_substring_match_groups as _native_ascii_substring_match_groups,
+)
+from tecan_common.native_acceleration import (
     ascii_lower as _native_ascii_lower,
 )
-
 
 AUDIT_IMPORT_RE = re.compile(
     r"^(?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?);.*?"

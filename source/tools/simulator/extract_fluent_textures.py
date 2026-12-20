@@ -12,10 +12,12 @@ import base64
 import json
 import re
 import struct
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
+
 from tecan_common import xml_compat as ET
 
 SCRIPT_PATH = Path(__file__).resolve()
@@ -32,7 +34,7 @@ TRACKED_TEXTURES_ROOT = DEFAULT_FLUENT_MODELS / "textures"
 
 GUID_RE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-    re.I,
+    re.IGNORECASE,
 )
 
 TEXTURE_MANIFEST_KIND = "fluent-texture-manifest"
@@ -40,9 +42,9 @@ TEXTURE_MANIFEST_SCHEMA_VERSION = 1
 LOCAL_PRESERVE_PINLIST_NAME = "preserve-texture-guids.json"
 
 PRIORITY_PATTERNS = (
-    re.compile(r"diti", re.I),
-    re.compile(r"barcode", re.I),
-    re.compile(r"reference\s*plate", re.I),
+    re.compile(r"diti", re.IGNORECASE),
+    re.compile(r"barcode", re.IGNORECASE),
+    re.compile(r"reference\s*plate", re.IGNORECASE),
 )
 
 JPEG_MAGIC = b"\xff\xd8\xff"
@@ -303,7 +305,7 @@ def _build_manifest(
     return {
         "schemaVersion": TEXTURE_MANIFEST_SCHEMA_VERSION,
         "kind": TEXTURE_MANIFEST_KIND,
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "generatedAt": datetime.now(UTC).isoformat(),
         "productAuthority": False,
         "localRebuildOnly": True,
         "assetBasePath": FLUENT_TEXTURE_ASSET_PREFIX,
@@ -506,9 +508,10 @@ def apply_registry_texture_links(
                 if overwrite or not beside_path.exists():
                     beside_path.write_bytes(image_path.read_bytes())
                     beside_glb_count += 1
-            if attach_glbs:
-                if attach_texture_to_glb(glb_path, image_path, position=position, overwrite=overwrite):
-                    glb_attached += 1
+            if attach_glbs and attach_texture_to_glb(
+                glb_path, image_path, position=position, overwrite=overwrite
+            ):
+                glb_attached += 1
     return glb_attached, beside_glb_count
 
 
@@ -698,7 +701,7 @@ def add_planar_texcoords(gltf: dict[str, Any], binary: bytearray, bounds: dict[s
     view_index = gltf["accessors"][position_accessor_index]["bufferView"]
     view = gltf["bufferViews"][view_index]
     start = int(view.get("byteOffset") or 0)
-    min_x, min_y, min_z = bounds["min"]
+    min_x, _, min_z = bounds["min"]
     max_x, _, max_z = bounds["max"]
     span_x = max(max_x - min_x, 1e-6)
     span_z = max(max_z - min_z, 1e-6)

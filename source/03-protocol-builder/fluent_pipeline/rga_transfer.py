@@ -7,12 +7,12 @@ turning vectors, grips, or storage details into FluentControl parameters.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
-from typing import Any, Mapping
+from typing import Any
 
 from .rga_routing import DIRECT_SUPPORTED, REGRIP_RESOLVED, analyze_rga_route
 from .rga_topology import analyze_storage_transition, normalize_rga_topology
-
 
 RGA_TRANSFER_SCHEMA_VERSION = "tecan.rga_transfer_assessment.v1"
 _ROUTE_OK = {DIRECT_SUPPORTED, REGRIP_RESOLVED}

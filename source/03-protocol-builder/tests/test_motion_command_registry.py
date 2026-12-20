@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from tecan_common.command_registry import (
+    lookup_command,
     registry_command_approved_passthrough,
     registry_command_operation,
     registry_command_support_status,
     registry_field_value,
-    lookup_command,
 )
 
 

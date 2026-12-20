@@ -7,26 +7,26 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
+import fluent_pipeline.gates.evaluators as gate_evaluators
+import fluent_pipeline.validation as validation_module
 from fluent_pipeline.expression_provenance import (
     bind_protocol_ir_expression_provenance,
     build_expression_provenance_ledger,
     write_expression_provenance_ledger,
 )
-import fluent_pipeline.gates.evaluators as gate_evaluators
-import fluent_pipeline.validation as validation_module
 from fluent_pipeline.gates import ValidationContext, readiness_evaluator
-from tecan_common import native_acceleration
-from fluent_pipeline.protocol_ir import protocol_ir_from_python, write_protocol_ir
-from fluent_pipeline.readiness import REVIEWABLE_READY, STRICT_READY
-from fluent_pipeline.readiness_gates import readiness_gate, readiness_gates
 from fluent_pipeline.generation_workflow import (
     _copy_source_workspace_data,
     _ensure_compiled_subroutine_references,
     _normalize_compiled_variable_declaration_namespaces,
 )
+from fluent_pipeline.protocol_ir import protocol_ir_from_python, write_protocol_ir
+from fluent_pipeline.readiness import REVIEWABLE_READY, STRICT_READY
+from fluent_pipeline.readiness_gates import readiness_gate, readiness_gates
 from fluent_pipeline.validation import (
     REQUIRED_GATE_COUNT,
     _compiled_command_inventory,
+    _gate,
     _gate_carriers,
     _gate_checksums,
     _gate_command_inventory,
@@ -34,14 +34,13 @@ from fluent_pipeline.validation import (
     _gate_device_aliases,
     _gate_generated_zeia,
     _gate_ir_schema,
-    _gate_zeia,
-    _gate_subroutine_additions,
-    _gate_subroutine_dependencies,
     _gate_liquid_class_compatibility,
     _gate_no_unapproved_raw_xml,
-    _gate,
+    _gate_subroutine_additions,
+    _gate_subroutine_dependencies,
     _gate_tip_boxes,
     _gate_xscr_ir_roundtrip,
+    _gate_zeia,
     _registered_step_expression_signatures,
     _supported_compiled_operation,
     render_validation_markdown,
@@ -49,7 +48,7 @@ from fluent_pipeline.validation import (
     validate_ready_to_import,
     validation_failure_message,
 )
-
+from tecan_common import native_acceleration
 
 DRAFT = """from fluentcoder import Plate96, Reagent, Worktable
 
@@ -296,12 +295,15 @@ class GateEvaluatorNativeNormalizationTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["", "", "name01", "strasse", "istanbul", "", "abc", "ss"])
 
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 gate_evaluators, "_native_ascii_lower_alnum_compact", return_value=None
-            ), mock.patch.object(
+            ),
+            mock.patch.object(
                 gate_evaluators, "_native_ascii_casefold_trim", return_value=None
-            ):
+            ),
+        ):
                 forced_fallback = [
                     gate_evaluators._norm_subroutine_dependency_key(value)
                     for value in values
@@ -324,13 +326,15 @@ class GateEvaluatorNativeNormalizationTests(unittest.TestCase):
             self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
 
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 gate_evaluators, "_native_ascii_lower", return_value=None
-            ):
-                forced_fallback = [
-                    gate_evaluators._lower_text(value) for value in values
-                ]
+            ),
+        ):
+            forced_fallback = [
+                gate_evaluators._lower_text(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
         for status, expected_status in (("PASSED", "passed"), (" PASSED ", "failed")):
@@ -405,11 +409,13 @@ class GateEvaluatorNativeNormalizationTests(unittest.TestCase):
                 native_call.assert_any_call(".ZEIA")
             self.assertEqual(actual, expected)
 
-            with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with mock.patch.object(
+            with (
+                mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+                mock.patch.object(
                     gate_evaluators, "_native_ascii_lower", return_value=None
-                ):
-                    forced_fallback = evaluate_all()
+                ),
+            ):
+                forced_fallback = evaluate_all()
             self.assertEqual(forced_fallback, expected)
 
     def test_mca_step_detection_uses_native_lower_with_unicode_fallback(self):
@@ -435,13 +441,15 @@ class GateEvaluatorNativeNormalizationTests(unittest.TestCase):
             native_call.assert_any_call("Straße/MCA.py")
         self.assertEqual(actual, expected)
 
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 gate_evaluators, "_native_ascii_lower", return_value=None
-            ):
-                forced_fallback = [
-                    gate_evaluators._is_mca_step(step) for step in steps
-                ]
+            ),
+        ):
+            forced_fallback = [
+                gate_evaluators._is_mca_step(step) for step in steps
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_name_normalization_uses_native_casefold_with_unicode_fallback(self):
@@ -465,15 +473,17 @@ class GateEvaluatorNativeNormalizationTests(unittest.TestCase):
             native_call.assert_any_call("Name")
         self.assertEqual(actual, expected)
 
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 gate_evaluators,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                forced_fallback = [
-                    gate_evaluators._norm_name(value) for value in values
-                ]
+            ),
+        ):
+            forced_fallback = [
+                gate_evaluators._norm_name(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_media_step_label_uses_native_lower_with_unicode_casefold_fallback(self):
@@ -500,15 +510,17 @@ class GateEvaluatorNativeNormalizationTests(unittest.TestCase):
             native_call.assert_any_call("ſtep_03")
         self.assertEqual(actual, expected)
 
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 gate_evaluators,
                 "_native_ascii_lower",
                 return_value=None,
-            ):
-                forced_fallback = [
-                    gate_evaluators._media_step_label(value) for value in values
-                ]
+            ),
+        ):
+            forced_fallback = [
+                gate_evaluators._media_step_label(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_gate_well_row_uses_native_with_python_fallback(self):
@@ -527,15 +539,17 @@ class GateEvaluatorNativeNormalizationTests(unittest.TestCase):
             self.assertEqual(native_call.call_count, 4)
         self.assertEqual(actual, expected)
 
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 gate_evaluators,
                 "_native_worklist_row_name_to_index",
                 return_value=None,
-            ):
-                forced_fallback = [
-                    gate_evaluators._parse_well(value) for value in values
-                ]
+            ),
+        ):
+            forced_fallback = [
+                gate_evaluators._parse_well(value) for value in values
+            ]
         self.assertEqual(forced_fallback, expected)
 
     def test_compatibility_facade_dependency_key_uses_native_compaction(self):
@@ -545,17 +559,19 @@ class GateEvaluatorNativeNormalizationTests(unittest.TestCase):
                 validation_module._norm_subroutine_dependency_key(value)
                 for value in values
             ]
-        with mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with mock.patch.object(
+        with (
+            mock.patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            mock.patch.object(
                 validation_module,
                 "_native_ascii_lower_alnum_compact",
                 wraps=native_acceleration.ascii_lower_alnum_compact,
-            ) as native_call:
-                actual = [
-                    validation_module._norm_subroutine_dependency_key(value)
-                    for value in values
-                ]
-                self.assertEqual(native_call.call_count, len(values))
+            ) as native_call,
+        ):
+            actual = [
+                validation_module._norm_subroutine_dependency_key(value)
+                for value in values
+            ]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(actual, expected)
 
 
@@ -2562,19 +2578,22 @@ if __name__ == "__main__":
 
 class TestRawXmlCallCommandId(unittest.TestCase):
     def test_raw_xml_call_command_id_constant(self):
-        from fluent_pipeline.validation import _raw_xml_call_command_id
         import ast
+
+        from fluent_pipeline.validation import _raw_xml_call_command_id
         node = ast.parse('raw_xml_step("my_command_id", 123)').body[0].value
         self.assertEqual(_raw_xml_call_command_id(node), "my_command_id")
 
     def test_raw_xml_call_command_id_non_constant(self):
-        from fluent_pipeline.validation import _raw_xml_call_command_id
         import ast
+
+        from fluent_pipeline.validation import _raw_xml_call_command_id
         node = ast.parse('raw_xml_step(variable_name)').body[0].value
         self.assertIsNone(_raw_xml_call_command_id(node))
 
     def test_raw_xml_call_command_id_complex_call(self):
-        from fluent_pipeline.validation import _raw_xml_call_command_id
         import ast
+
+        from fluent_pipeline.validation import _raw_xml_call_command_id
         node = ast.parse('raw_xml_step(get_cmd())').body[0].value
         self.assertIsNone(_raw_xml_call_command_id(node))

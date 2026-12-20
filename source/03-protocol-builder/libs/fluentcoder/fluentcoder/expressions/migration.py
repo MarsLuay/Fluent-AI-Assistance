@@ -7,8 +7,8 @@ from typing import Any
 
 from .ast import (
     BooleanLiteral,
-    FunctionCall,
     Expression,
+    FunctionCall,
     NumberLiteral,
     SourcePreservedExpression,
     StringLiteral,

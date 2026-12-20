@@ -7,8 +7,9 @@ catalog mined from the full export. Without that map, checks are no-ops.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
@@ -158,7 +159,7 @@ def resolve_preferred_label_catalogs(
         from .project_context import load_project
 
         loaded = load_project(context_name)
-    except Exception:
+    except Exception:  # noqa: BLE001  # unavailable project catalog falls back to no preferred labels
         return {}
     return preferred_label_catalogs_from_manifest(
         getattr(loaded, "manifest", None),

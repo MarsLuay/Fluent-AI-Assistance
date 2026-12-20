@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .command_registry import registry_command_support_status
 from .api_v2.command_summary import enrich_simulation_subroutine_traces
+from .command_registry import registry_command_support_status
 from .runner import CommandResult
 
 
@@ -48,7 +48,7 @@ def render_simulation_markdown(
     *,
     protocol_ir: dict[str, Any] | None = None,
 ) -> str:
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     lines = [
         "# Fluent Simulation Report",
         "",
@@ -152,7 +152,7 @@ def render_simulation_markdown(
 
 
 def render_roundtrip_markdown(source: Path, stages: list[dict[str, Any]]) -> str:
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     lines = [
         "# Fluent Roundtrip Report",
         "",
@@ -193,7 +193,7 @@ def render_roundtrip_markdown(source: Path, stages: list[dict[str, Any]]) -> str
 
 
 def render_compile_markdown(protocol: Path, output: Path, result: CommandResult) -> str:
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     status = "passed" if result.ok else "failed"
     lines = [
         "# Fluent Compile Report",
@@ -231,7 +231,7 @@ def _classify_opaque_commands(command_counts: dict[str, Any]) -> tuple[dict[str,
 
 
 def render_doctor_markdown(checks: list[dict[str, Any]]) -> str:
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     lines = ["# Protocol Builder Doctor", "", f"- Generated at: `{now}`", ""]
     for check in checks:
         status = "passed" if check["ok"] else "failed"

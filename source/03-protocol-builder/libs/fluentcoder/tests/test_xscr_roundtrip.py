@@ -16,21 +16,20 @@ The normalisation strips:
 """
 
 from __future__ import annotations
-from fluentcoder.simulator.options import SimulationOptions
-
 
 import re
 from pathlib import Path
 
 import pytest
+from fluentcoder.simulator.options import SimulationOptions
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.cli import main as cli_main  # noqa: E402
-from fluentcoder.decompiler import emit_python, parse_xscr  # noqa: E402
-from fluentcoder.subroutines import SubroutineRegistry  # noqa: E402
-from tests._module_loader import load_module  # noqa: E402
+from fluentcoder.cli import main as cli_main
+from fluentcoder.decompiler import emit_python, parse_xscr
+from fluentcoder.subroutines import SubroutineRegistry
 
+from tests._module_loader import load_module
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 SUBROUTINE_CALL_XSCR = FIXTURES / "subroutine_call.xscr"
@@ -124,8 +123,8 @@ def test_roundtrip_subroutine_call_simulates_with_registry(
 def test_native_xscr_object_index_matches_python_whitespace_trimming() -> None:
     from unittest.mock import patch
 
-    from tecan_common import native_acceleration
     from fluentcoder.decompiler import xscr_parser
+    from tecan_common import native_acceleration
 
     if not native_acceleration.available() or not hasattr(
         native_acceleration._native, "xscr_object_fields"

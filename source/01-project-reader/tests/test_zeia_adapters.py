@@ -16,7 +16,6 @@ from tecan_reader.zeia_adapters import (
     probe_zeia,
 )
 
-
 LEGACY_SCRIPT = """<?xml version="1.0"?>
 <Root>
   <ObjectName>LegacyScript</ObjectName>
@@ -56,14 +55,13 @@ class TestObjectKindClassification(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [zeia_adapters_module._object_kind(suffix) for suffix in suffixes]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                zeia_adapters_module,
-                "_native_zeia_object_kind_from_suffix",
-                wraps=native_acceleration.zeia_object_kind_from_suffix,
-            ) as native_call:
-                actual = [zeia_adapters_module._object_kind(suffix) for suffix in suffixes]
-                self.assertEqual(native_call.call_count, len(suffixes))
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            zeia_adapters_module,
+            "_native_zeia_object_kind_from_suffix",
+            wraps=native_acceleration.zeia_object_kind_from_suffix,
+        ) as native_call:
+            actual = [zeia_adapters_module._object_kind(suffix) for suffix in suffixes]
+            self.assertEqual(native_call.call_count, len(suffixes))
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual,
@@ -118,20 +116,13 @@ class TestEligibleMemberCounts(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = zeia_adapters_module._eligible_member_counts(entries)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                zeia_adapters_module,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as casefold_call:
-                with patch.object(
-                    zeia_adapters_module,
-                    "_native_count_string_groups",
-                    wraps=native_acceleration.count_string_groups,
-                ) as native_call:
-                    actual = zeia_adapters_module._eligible_member_counts(entries)
-                    native_call.assert_called_once()
-                self.assertEqual(casefold_call.call_count, len(entries) - 1)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            zeia_adapters_module,
+            "_native_count_string_groups",
+            wraps=native_acceleration.count_string_groups,
+        ) as native_call:
+            actual = zeia_adapters_module._eligible_member_counts(entries)
+            native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(
             actual,
@@ -140,7 +131,7 @@ class TestEligibleMemberCounts(unittest.TestCase):
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             with patch.object(
                 zeia_adapters_module,
-                "_native_ascii_casefold_trim",
+                "_native_count_string_groups",
                 return_value=None,
             ):
                 self.assertEqual(zeia_adapters_module._eligible_member_counts(entries), expected)
@@ -152,22 +143,63 @@ class TestEligibleMemberCounts(unittest.TestCase):
                 {"scripts": 2, "assets": 1},
             )
 
+    def test_probe_candidate_indexes_match_archive_order(self) -> None:
+        if not native_acceleration.available() or not hasattr(
+            native_acceleration._native, "zeia_probe_member_indexes"
+        ):
+            self.skipTest("optional Rust ZEIA probe selector is not built")
+        suffixes = [".xscr", ".gwl", ".twl", ".xml", ".xcmp", ".txt"]
+        directories = [False, False, True, False, False, False]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            actual = native_acceleration.zeia_probe_member_indexes(
+                suffixes, directories
+            )
+        self.assertEqual(actual, ([0, 3, 4], [1]))
+
+    def test_batched_path_suffixes_match_pathlib_for_edge_names(self) -> None:
+        paths = [
+            "Assets/main.XSCR",
+            "Assets/....jpg",
+            "Assets/trailing.",
+            "Assets/folder/..",
+            "README",
+        ]
+        expected = [Path(path).suffix.casefold() for path in paths]
+        expected[-1] = "<none>"
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            actual = zeia_adapters_module._archive_path_suffixes(paths)
+        self.assertEqual(actual, expected)
+
+    def test_eligible_member_counts_preserves_pathlib_edge_suffixes(self) -> None:
+        entries = [
+            "Assets/....jpg",
+            "Assets/image.jpg.",
+            "Scripts/.xscr",
+            "Scripts/..xscr",
+            "Scripts/trailing.",
+            "Assets/image.JPG",
+        ]
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+            expected = zeia_adapters_module._eligible_member_counts(entries)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+            actual = zeia_adapters_module._eligible_member_counts(entries)
+        self.assertEqual(actual, expected)
+
     def test_subclass_inputs_keep_python_iteration_behavior(self) -> None:
         class EntryList(list):
             pass
 
         entries = EntryList(["file.xscr", "file.gwl"])
         expected = {"scripts": 1, "objects": 0, "worklists": 1, "task_inputs": 0}
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                zeia_adapters_module,
-                "_native_count_string_groups",
-                wraps=native_acceleration.count_string_groups,
-            ) as native_call:
-                self.assertEqual(
-                    zeia_adapters_module._eligible_member_counts(entries), expected
-                )
-                native_call.assert_not_called()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            zeia_adapters_module,
+            "_native_count_string_groups",
+            wraps=native_acceleration.count_string_groups,
+        ) as native_call:
+            self.assertEqual(
+                zeia_adapters_module._eligible_member_counts(entries), expected
+            )
+            native_call.assert_not_called()
 
 
 class ZeiaAdapterTests(unittest.TestCase):
@@ -201,6 +233,37 @@ class ZeiaAdapterTests(unittest.TestCase):
             legacy_model.scripts[0]["provenance"]["entry_path"],
             "Scripts/main.xscr",
         )
+
+    def test_ingest_extension_counts_reuse_inventory_suffixes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ascii_archive = self._archive(
+                root,
+                "ascii.zeia",
+                {
+                    "Scripts/main.xscr": LEGACY_SCRIPT,
+                    "Assets/data.TXT": "text",
+                    "README": "notes",
+                },
+            )
+            unicode_archive = self._archive(
+                root,
+                "unicode.zeia",
+                {
+                    "Scripts/main.xscr": LEGACY_SCRIPT,
+                    "Assets/data.ß": "text",
+                },
+            )
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
+                ascii_counts = ingest_zeia(ascii_archive).source_metadata[
+                    "extension_counts"
+                ]
+                unicode_counts = ingest_zeia(unicode_archive).source_metadata[
+                    "extension_counts"
+                ]
+
+        self.assertEqual(ascii_counts, {"<none>": 1, ".txt": 1, ".xscr": 1})
+        self.assertEqual(unicode_counts, {".ß": 1, ".xscr": 1})
 
     def test_versioned_visionx_variants_are_selected_deterministically(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -238,14 +301,13 @@ class ZeiaAdapterTests(unittest.TestCase):
             )
             with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                 expected = probe_zeia(archive)
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
-                    zeia_adapters_module,
-                    "_native_ascii_casefold_trim",
-                    wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_call:
-                    actual = probe_zeia(archive)
-                    self.assertGreater(native_call.call_count, 0)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+                zeia_adapters_module,
+                "_native_ascii_casefold_trim",
+                wraps=native_acceleration.ascii_casefold_trim,
+            ) as native_call:
+                actual = probe_zeia(archive)
+                self.assertGreater(native_call.call_count, 0)
 
         self.assertEqual(actual.status, expected.status)
         self.assertEqual(actual.selected.adapter_id, expected.selected.adapter_id)
@@ -265,15 +327,14 @@ class ZeiaAdapterTests(unittest.TestCase):
                 "unicode-worklist.zeia",
                 {"Worklists/records.gwl": "\u00a0A;source\n"},
             )
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
-                    zeia_adapters_module,
-                    "_native_has_gwl_record_prefix",
-                    wraps=native_acceleration.has_gwl_record_prefix,
-                ) as native_call:
-                    ascii_probe = probe_zeia(ascii_archive)
-                    unicode_probe = probe_zeia(unicode_archive)
-                    self.assertEqual(native_call.call_count, 2)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+                zeia_adapters_module,
+                "_native_has_gwl_record_prefix",
+                wraps=native_acceleration.has_gwl_record_prefix,
+            ) as native_call:
+                ascii_probe = probe_zeia(ascii_archive)
+                unicode_probe = probe_zeia(unicode_archive)
+                self.assertEqual(native_call.call_count, 2)
             with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                 ascii_fallback_probe = probe_zeia(ascii_archive)
                 unicode_fallback_probe = probe_zeia(unicode_archive)
@@ -341,14 +402,13 @@ class ZeiaAdapterTests(unittest.TestCase):
                     )
                 },
             )
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
-                    zeia_adapters_module,
-                    "_native_extract_data_store_versions",
-                    wraps=native_acceleration.extract_data_store_versions,
-                ) as native_call:
-                    detection = probe_zeia(unicode_archive)
-                    self.assertEqual(native_call.call_count, 1)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+                zeia_adapters_module,
+                "_native_extract_data_store_versions",
+                wraps=native_acceleration.extract_data_store_versions,
+            ) as native_call:
+                detection = probe_zeia(unicode_archive)
+                self.assertEqual(native_call.call_count, 1)
         self.assertEqual(detection.status, "supported")
         self.assertEqual(detection.selected.adapter_id, "visionx-datastore-v3")
 
@@ -584,7 +644,7 @@ class ZeiaAdapterTests(unittest.TestCase):
             bucket = reference.setdefault(name, [])
             if value not in bucket and len(bucket) < 20:
                 bucket.append(value)
-        expected = list(sorted(reference.items()))
+        expected = sorted(reference.items())
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
             native = native_acceleration.xml_unknown_text_fields(text, known, 20)
@@ -653,7 +713,7 @@ class ZeiaAdapterTests(unittest.TestCase):
                     if value not in bucket and len(bucket) < 2:
                         bucket.append(value)
                 actual = native_acceleration.xml_unknown_text_fields(sample, [], 2)
-                self.assertEqual(actual, list(sorted(values.items())), repr(sample))
+                self.assertEqual(actual, sorted(values.items()), repr(sample))
 
             self.assertIsNone(
                 native_acceleration.xml_unknown_text_fields(
@@ -726,13 +786,12 @@ class ZeiaAdapterTests(unittest.TestCase):
                 for exc in exceptions
             ]
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "ascii_lower_required",
-                return_value=None,
-            ):
-                expected = classifications()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "ascii_lower_required",
+            return_value=None,
+        ):
+            expected = classifications()
         self.assertEqual(expected, ["malformed", "parser_failure"])
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
@@ -746,11 +805,10 @@ class ZeiaAdapterTests(unittest.TestCase):
             native_call.assert_any_call("PärseError")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                zeia_adapters_module, "_native_ascii_lower", return_value=None
-            ):
-                forced_fallback = classifications()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            zeia_adapters_module, "_native_ascii_lower", return_value=None
+        ):
+            forced_fallback = classifications()
         self.assertEqual(forced_fallback, expected)
 
     def test_known_malformed_export_is_reported_not_silently_dropped(self) -> None:

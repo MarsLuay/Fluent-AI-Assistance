@@ -60,10 +60,11 @@ fn ensure_venv(paths: &RepoPaths) -> Result<PathBuf, String> {
     let names = ["python3", "python"];
 
     for name in names {
-        if supported_python(name, &[]) && create_venv(Path::new(name), &venv_root) {
-            if let Some(python) = paths.venv_python() {
-                return Ok(python);
-            }
+        if supported_python(name, &[])
+            && create_venv(Path::new(name), &venv_root)
+            && let Some(python) = paths.venv_python()
+        {
+            return Ok(python);
         }
     }
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from fluent_pipeline.api_v2 import (
     KNOWN_SUBROUTINE_EXECUTION_MODES,
     Subroutine,
@@ -13,7 +12,6 @@ from fluent_pipeline.api_v2 import (
 )
 from fluent_pipeline.api_v2.types import ApiV2ValidationError
 from fluentcoder.decompiler.xscr_parser import parse_xscr
-
 
 FIXTURE = Path(__file__).parents[1] / "libs" / "fluentcoder" / "tests" / "fixtures" / "subroutine_call.xscr"
 

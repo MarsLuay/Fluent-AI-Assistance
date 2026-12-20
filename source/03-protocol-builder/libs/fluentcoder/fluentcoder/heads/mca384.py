@@ -7,7 +7,7 @@ from scratch — head methods themselves don't mutate twin state.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional, Union
+from typing import TYPE_CHECKING
 
 from ..expressions import Expression
 from ..ir.schema import (
@@ -28,20 +28,20 @@ if TYPE_CHECKING:
 class MCA384Head:
     """The MCA-384 pipetting head. Bound to a Worktable on construction."""
 
-    def __init__(self, worktable: "Worktable") -> None:
+    def __init__(self, worktable: Worktable) -> None:
         self._wt = worktable
 
-    def _label(self, labware: Optional[Union[Labware, str]]) -> Optional[str]:
+    def _label(self, labware: Labware | str | None) -> str | None:
         if labware is None:
             return None
         return labware.label if isinstance(labware, Labware) else labware
 
     # ── Tips ────────────────────────────────────────────────────────
 
-    def get_tips(self, tip_box: Optional[Union[Labware, str]] = None) -> None:
+    def get_tips(self, tip_box: Labware | str | None = None) -> None:
         self._wt._emit(Mca384GetTipsStep(labware_name=self._label(tip_box)))
 
-    def drop_tips(self, tip_box: Optional[Union[Labware, str]] = None) -> None:
+    def drop_tips(self, tip_box: Labware | str | None = None) -> None:
         self._wt._emit(Mca384DropTipsStep(labware_name=self._label(tip_box)))
 
     # ── Arm ─────────────────────────────────────────────────────────
@@ -49,7 +49,7 @@ class MCA384Head:
     def move_arm(
         self,
         movement_type: str = "GlobalZTravel",
-        labware: Optional[Union[Labware, str]] = None,
+        labware: Labware | str | None = None,
     ) -> None:
         self._wt._emit(Mca384MoveArmStep(
             movement_type=movement_type,
@@ -60,8 +60,8 @@ class MCA384Head:
 
     def aspirate(
         self,
-        target: Union[Labware, str],
-        volume_ul: Union[float, int, str, Expression],
+        target: Labware | str,
+        volume_ul: float | str | Expression,
         *,
         liquid_class: str,
     ) -> None:
@@ -78,8 +78,8 @@ class MCA384Head:
 
     def dispense(
         self,
-        target: Union[Labware, str],
-        volume_ul: Union[float, int, str, Expression],
+        target: Labware | str,
+        volume_ul: float | str | Expression,
         *,
         liquid_class: str,
     ) -> None:
@@ -91,10 +91,10 @@ class MCA384Head:
 
     def mix(
         self,
-        target: Union[Labware, str],
-        volume_ul: Union[float, int, str, Expression],
+        target: Labware | str,
+        volume_ul: float | str | Expression,
         *,
-        cycles: Union[int, str, Expression] = 10,
+        cycles: int | str | Expression = 10,
         liquid_class: str,
     ) -> None:
         self._wt._emit(Mca384MixStep(
@@ -106,8 +106,8 @@ class MCA384Head:
 
     def empty_tips(
         self,
-        target: Union[Labware, str],
-        volume_ul: Union[float, int, str, Expression],
+        target: Labware | str,
+        volume_ul: float | str | Expression,
         *,
         liquid_class: str | None = None,
     ) -> None:

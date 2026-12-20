@@ -15,13 +15,19 @@ import json
 import re
 import tempfile
 import zipfile
-from . import xml_compat as ET
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
+from fluentcoder.expressions import (
+    canonical_expression_key,
+    expression_fields_for_command,
+    expression_to_mapping,
+    parse_or_preserve_source_expression,
+    walk_expression_values,
+)
+from fluentcoder.ir.driver_recovery import parse_driver_recovery_policy
 from tecan_common import native_acceleration
-from tecan_common.zeia_limits import build_zeia_archive_inventory
-
 from tecan_common.gwl import (
     Break,
     Comment,
@@ -41,17 +47,19 @@ from tecan_common.worklist_contract import (
     build_execution_contract,
     normalize_load_worklist,
 )
-from fluentcoder.ir.driver_recovery import parse_driver_recovery_policy
-from fluentcoder.expressions import (
-    canonical_expression_key,
-    expression_fields_for_command,
-    expression_to_mapping,
-    parse_or_preserve_source_expression,
-    walk_expression_values,
-)
+from tecan_common.zeia_limits import build_zeia_archive_inventory
 
+from . import xml_compat as ET
 from .command_registry import registry_command_operation, registry_field_value
-from .protocol_ir_compat import (
+from .ir.rga_move_policy import (  # noqa: F401
+    _manual_rga_adapter_move_name,
+    _rga_move_report_entry,
+    _rga_source_pattern,
+    apply_rga_move_pattern_policy,
+    convert_unsafe_rga_adapter_moves_to_prompts,
+)
+from .protocol_ir_compat import (  # noqa: F401
+    _MINIMAL_PLACEHOLDER_PNG,
     CANONICAL_SETUP_GROUP_NAME,
     CATALOG_DEFAULT_CLASS_NAMES,
     DEFAULT_TOUCHTOOLS_IMAGES_DIR,
@@ -62,17 +70,16 @@ from .protocol_ir_compat import (
     RUP_VARIABLE_SELECTOR_INSTRUCTIONS,
     TOUCHTOOLS_IMAGE_ROOT,
     TOUCHTOOLS_SCRIPT_FILES_SUBDIR,
-    _MINIMAL_PLACEHOLDER_PNG,
     annotate_verification_prompts_with_media,
     apply_default_verification_worktable_bindings,
     apply_deployed_touchtools_media_paths,
+    apply_touchtools_media_path_map_to_xscr,
     build_media_path_map,
     build_media_path_map_from_placeholder_rows,
     build_media_path_map_from_specs,
     canonical_setup_group_name_for_steps,
     collect_media_placeholders,
     deployed_media_path,
-    apply_touchtools_media_path_map_to_xscr,
     force_worktable_prompt_images,
     is_setup_group_name,
     media_slot_filename,
@@ -91,22 +98,22 @@ from .protocol_ir_compat import (
     prompt_step_worktable_binding,
     prompt_step_worktable_media_path,
     protocol_is_prompt_only,
-    route_unbound_worktable_prompts_to_standard,
+    render_media_path_map_markdown,
     required_media_slot_specs,
     resolve_touchtools_images_dir,
     resolve_touchtools_media_subfolder,
     resolve_verification_prompt_rup_kind,
     rewrite_flat_touchtools_media_paths_in_xscr,
+    route_unbound_worktable_prompts_to_standard,
     sanitize_worktable_prompt_variable_labware_bindings,
     sound_path_specs_from_ir,
     sync_verification_prompt_target_labware,
     touchtools_media_subfolder,
     worktable_pipeline_video_slots,
-    render_media_path_map_markdown,
     write_placeholder_image_slot,
     write_placeholder_video_slot,
-)  # noqa: F401
-from .protocol_ir_schema import (
+)
+from .protocol_ir_schema import (  # noqa: F401
     CURRENT_PROTOCOL_IR_BUNDLE_VERSION,
     CURRENT_PROTOCOL_IR_VERSION,
     LABWARE_TARGET_OPERATIONS,
@@ -115,27 +122,20 @@ from .protocol_ir_schema import (
     migrate_protocol_ir,
     migrate_protocol_ir_bundle,
     normalize_operation,
-    operation_specs,
     operation_name,
+    operation_specs,
     protocol_ir_bundle_json_schema,
     protocol_ir_json_schema,
+    protocol_ir_migration_path,
     protocol_ir_schema_markdown,
     protocol_ir_schema_versions,
     register_protocol_ir_migration,
-    protocol_ir_migration_path,
     validate_protocol_ir,
     validate_protocol_ir_bundle,
-    validate_protocol_ir_document,
     validate_protocol_ir_bundle_document,
+    validate_protocol_ir_document,
 )
 from .subroutine_dependencies import upsert_ir_subroutine_dependencies
-from .ir.rga_move_policy import (
-    _manual_rga_adapter_move_name,
-    _rga_move_report_entry,
-    _rga_source_pattern,
-    apply_rga_move_pattern_policy,
-    convert_unsafe_rga_adapter_moves_to_prompts,
-)
 
 CANONICAL_IR_VERSION = CURRENT_PROTOCOL_IR_VERSION
 CANONICAL_IR_BUNDLE_VERSION = CURRENT_PROTOCOL_IR_BUNDLE_VERSION
@@ -476,9 +476,7 @@ def _xscr_nested_leaf_supported(command_object: ET.Element) -> bool:
         return True
     if command_id == "LegacyDriverMacro":
         return True
-    if command_id == "ApplicationDriverMacro":
-        return True
-    return False
+    return command_id == "ApplicationDriverMacro"
 
 
 def _xscr_leaf_command_objects(statements: ET.Element | None) -> Iterable[ET.Element]:
@@ -1090,7 +1088,7 @@ def _expression_source_text(expression: Any, *, fallback: Any = None) -> str:
         from fluentcoder.expressions import expression_from_mapping, render_expression
 
         return render_expression(expression_from_mapping(expression))
-    except Exception:
+    except Exception:  # noqa: BLE001  # malformed mapped expression preserves its source text
         if "source" in expression:
             return str(expression.get("source") or "")
         return str(fallback if fallback is not None else "")
@@ -1122,9 +1120,7 @@ def _referenced_variable_names(ir: dict[str, Any]) -> set[str]:
                     continue
                 if isinstance(value, (str, int, float)):
                     refs.update(_bracket_variable_names(value))
-            if operation in {"query_variable", "set_variable"}:
-                _add_explicit_variable_name(refs, params.get("variable"))
-            elif operation == "execute_application":
+            if operation in {"query_variable", "set_variable"} or operation == "execute_application":
                 _add_explicit_variable_name(refs, params.get("variable"))
             elif operation == "runtime_variable_prompt":
                 for item in params.get("variables") or []:
@@ -1133,9 +1129,8 @@ def _referenced_variable_names(ir: dict[str, Any]) -> set[str]:
             elif operation == "call_subroutine":
                 for section in ("variable_mappings_start", "variable_mappings_end"):
                     for mapping in params.get(section) or []:
-                        if isinstance(mapping, dict):
-                            if "source_expression" not in mapping:
-                                _add_explicit_variable_name(refs, mapping.get("source"))
+                        if isinstance(mapping, dict) and "source_expression" not in mapping:
+                            _add_explicit_variable_name(refs, mapping.get("source"))
             elif operation in {"conditional_branch", "default_branch"}:
                 refs.update(_expression_variable_names(params.get("condition")))
     return refs
@@ -1695,7 +1690,7 @@ def _append_step(
     target_labware: str | None = None,
     source_labware: str | None = None,
     destination_labware: str | None = None,
-    volume_ul: float | int | str | None = None,
+    volume_ul: float | str | None = None,
     liquid_class: str | None = None,
     parameters: dict[str, Any] | None = None,
     source_path: str = "",
@@ -2211,8 +2206,7 @@ def _xscr_step(
         "head_position": _first_text(command_object, "HeadPositions"),
         "back_position": _first_text(command_object, "Backs"),
     }
-    if operation == "read_worklist":
-        if command_id in LOAD_COMMAND_IDS:
+    if operation == "read_worklist" and command_id in LOAD_COMMAND_IDS:
             selected_tip_indexes = _xscr_selected_tip_channels(command_object)
             if selected_tip_indexes is not None and not any(
                 fields.get(name) not in (None, "") for name in ("SelectedTipsIndexes", "SerializedTipsIndexes", "TipMask")
@@ -2924,9 +2918,9 @@ def _render_python_step(step: dict[str, Any], labware_vars: dict[str, str]) -> l
                 "UseOnTheFlyTool": False,
             }
             return [
-                "wt.application_driver_macro("
+                ("wt.application_driver_macro("
                 "'RGA1_TransferLabware', "
-                f"parameters={macro_params!r})"
+                f"parameters={macro_params!r})")
             ]
         onto_labware = str(params.get("onto_labware") or params.get("onto") or "")
         if onto_labware:
@@ -3497,9 +3491,13 @@ def _value_label(node: ast.AST, reagent_by_var: dict[str, str], labware_by_var: 
         return str(literal)
     if isinstance(node, ast.Name):
         return labware_by_var.get(node.id) or reagent_by_var.get(node.id) or node.id
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        if node.func.attr == "labware_by_label" and node.args:
-            return str(_literal_text(node.args[0]) or "")
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "labware_by_label"
+        and node.args
+    ):
+        return str(_literal_text(node.args[0]) or "")
     if isinstance(node, ast.Attribute):
         return node.attr
     return ast.unparse(node) if hasattr(ast, "unparse") else ""
@@ -4022,8 +4020,7 @@ def render_rup_variable_statement_xml(params: dict[str, Any] | Any) -> str:
         timeout = int(params.get("timeout", 1) or 0)
     except (TypeError, ValueError):
         timeout = 1
-    if timeout < 1:
-        timeout = 1
+    timeout = max(timeout, 1)
     try:
         line_number = int(params.get("line_number") or 0)
     except (TypeError, ValueError):

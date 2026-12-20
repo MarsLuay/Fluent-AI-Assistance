@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import Any
-import re
 
 from tecan_common import native_acceleration
+from tecan_common.command_registry import (
+    registry_command_family as _registry_command_family,
+)
 from tecan_common.xml_compat import ET
 from tecan_common.xml_helpers import (
     all_text_values,
@@ -67,6 +70,81 @@ INTERESTING_FIELDS = {
 }
 
 
+REFERENCE_FIELDS = ("Guid", "TypeId", "ObjectName", "ObjectSubfolderPath")
+QUERY_PROMPT_FIELDS = ("Name", "QueryPrompt", "MinimumText", "MaximumText", "LineNumber")
+SET_VARIABLE_FIELDS = ("Name", "Value", "LineNumber")
+DEPENDENCY_FIELDS = (
+    "BaseWorkspaceName",
+    "LabwareName",
+    "LabwareLabel",
+    "LabwareLable",
+    "LabwareType",
+    "RackLabel",
+    "RackType",
+    "LiquidClassName",
+    "LiquidClassNameBySelection",
+    "DeviceAlias",
+    "AvailableID",
+    "ScriptName",
+    "MethodName",
+    "ApplicationName",
+    "FileName",
+    "Path",
+    "WorklistName",
+    "SubRoutine",
+    "Barcode",
+    "CustomDetailImageFilePath",
+    "PinNumber",
+    "Location",
+    "RUPScreenTitle",
+)
+
+
+UNKNOWN_XSCR_FIELDS = INTERESTING_FIELDS | {
+    "VxData",
+    "Payload",
+    "PayloadData",
+    "Script",
+    "Properties",
+    "Commands",
+    "Object",
+    "Reference",
+    "Guid",
+    "GUID",
+    "ObjectName",
+    "ObjectSubfolderPath",
+    "Checksum",
+    "TypeName",
+    "Scope",
+    "QueryOnStartup",
+    "QueryOnStartupString",
+    "ReadOnly",
+    "Values",
+    "VariableDefinitionHelper",
+    "QueryVariableStatement",
+    "SetVariableStatement",
+    "VariableDeclarations",
+    "ScriptGroup",
+    "Objects",
+    "RUPVariableStatement",
+    "RUPWorktableStatement",
+    "RUPStandardStatement",
+    "RupVariableItem",
+    "VariableDatas",
+    "VariableDataModel",
+    "Variables",
+    "Instructions",
+    "RUPDisplayAndWait",
+    "RUPAutoClose",
+    "RUPTimeOut",
+    "VariableName",
+    "DisplayText",
+    "DisplayType",
+    "AllowedValues",
+    "IsEnabled",
+}
+
+
 def _ordered_counts(values: list[str]) -> dict[str, int]:
     native = native_acceleration.ordered_string_counts_required(values)
     if native is not None:
@@ -76,8 +154,7 @@ def _ordered_counts(values: list[str]) -> dict[str, int]:
 
 def inspect_xscr(path: str | Path, *, source_name: str | None = None) -> dict[str, Any]:
     text = read_text(path)
-    root = parse_xml_text(text)
-    return inspect_xscr_text(text, source_name=source_name or str(path), root=root)
+    return inspect_xscr_text(text, source_name=source_name or str(path))
 
 
 def inspect_xscr_text(
@@ -86,21 +163,41 @@ def inspect_xscr_text(
     source_name: str,
     root: ET.Element | None = None,
 ) -> dict[str, Any]:
-    root = root if root is not None else parse_xml_text(text)
-    object_name = first_text(root, "ObjectName")
-    checksum = first_text(root, "Checksum")
+    root = root if root is not None else parse_xml_text(text, use_native=False)
+    native_report = native_acceleration.xscr_report(
+        root,
+        source_name,
+        INTERESTING_FIELDS,
+        DEPENDENCY_FIELDS,
+        UNKNOWN_XSCR_FIELDS,
+        ET.Element,
+    )
+    if native_report is not None:
+        return native_report
+
+    first_texts = native_acceleration.xml_first_nonempty_texts(root, ET.Element)
+    if first_texts is None:
+        object_name = first_text(root, "ObjectName")
+        checksum = first_text(root, "Checksum")
+        folder = first_text(root, "ObjectSubfolderPath")
+        base_worktable_name = first_text(root, "BaseWorktableName")
+        base_worktable_guid = first_text(root, "BaseWorktableGuid")
+    else:
+        object_name = first_texts.get("ObjectName", "")
+        checksum = first_texts.get("Checksum", "")
+        folder = first_texts.get("ObjectSubfolderPath", "")
+        base_worktable_name = first_texts.get("BaseWorktableName", "")
+        base_worktable_guid = first_texts.get("BaseWorktableGuid", "")
     script_version = _script_version(root)
-    references = _references(root)
-    variables = _variable_declarations(root)
-    prompts = _query_prompts(root)
-    set_variables = _set_variables(root)
+    references, prompts, set_variables = _xscr_records(root)
+    variables, startup_variables = _xscr_variable_reports(root)
     commands = _commands(root)
     command_counts = _ordered_counts([command["type"] for command in commands])
     family_counts = _ordered_counts([command["family"] for command in commands])
     dependencies = _dependencies(root)
     comments = _comments(root)
     script_guid = _entry_object_guid(source_name)
-    startup_variables = _startup_variables(root)
+
     operator_prompts = _operator_prompts(root)
 
     return {
@@ -111,13 +208,13 @@ def inspect_xscr_text(
         "guid": script_guid,
         "script_guid": script_guid,
         "guids": [script_guid] if script_guid else [],
-        "folder": first_text(root, "ObjectSubfolderPath"),
-        "object_path": first_text(root, "ObjectSubfolderPath"),
-        "object_subfolder_path": first_text(root, "ObjectSubfolderPath"),
+        "folder": folder,
+        "object_path": folder,
+        "object_subfolder_path": folder,
         "script_version": script_version,
         "checksum": checksum,
-        "base_worktable_name": first_text(root, "BaseWorktableName"),
-        "base_worktable_guid": first_text(root, "BaseWorktableGuid"),
+        "base_worktable_name": base_worktable_name,
+        "base_worktable_guid": base_worktable_guid,
         "references": references,
         "variables": variables,
         "startup_variables": startup_variables,
@@ -140,10 +237,9 @@ def _script_version(root: ET.Element) -> str:
 
 
 def _references(root: ET.Element) -> list[dict[str, str]]:
-    names = ("Guid", "TypeId", "ObjectName", "ObjectSubfolderPath")
     refs: list[dict[str, str]] = []
     for guid, type_id, object_name, object_path in records_by_name(
-        root, "Reference", names, direct=True
+        root, "Reference", REFERENCE_FIELDS, direct=True
     ):
         ref = {
             "guid": guid,
@@ -173,9 +269,63 @@ def _variable_definition_elements(root: ET.Element) -> list[ET.Element]:
     return elements
 
 
-def _variable_declarations(root: ET.Element) -> list[dict[str, str]]:
+def _xscr_variable_reports(
+    root: ET.Element,
+) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
+    native_records = native_acceleration.xscr_variable_records(root, ET.Element)
+    if native_records is None:
+        variable_elements = _variable_definition_elements(root)
+        return (
+            _variable_declarations(root, variable_elements),
+            _startup_variables(root, variable_elements),
+        )
+    return _variable_reports_from_records(native_records)
+
+
+def _variable_reports_from_records(
+    records: list[tuple[str, str, str, str, str, str, list[str]]],
+) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
+    variables: list[dict[str, str]] = []
+    startup_variables: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for name, variable_type, scope, query, prompt, read_only, values in records:
+        if not name:
+            continue
+        key = (name, scope, variable_type)
+        if key not in seen:
+            seen.add(key)
+            variables.append(
+                {
+                    "name": name,
+                    "type": variable_type,
+                    "scope": scope,
+                    "query_on_startup": query,
+                    "read_only": read_only,
+                }
+            )
+        query_on_startup = query.casefold() == "true"
+        startup_variables.append(
+            {
+                "name": name,
+                "scope": scope,
+                "type": variable_type,
+                "query_on_startup": query_on_startup,
+                "prompt": prompt,
+                "read_only": read_only.casefold() == "true",
+                "default_values": values,
+                "manual_review_required": query_on_startup or bool(prompt),
+            }
+        )
+    return variables, startup_variables
+
+
+def _variable_declarations(
+    root: ET.Element, variable_elements: list[ET.Element] | None = None
+) -> list[dict[str, str]]:
+    if variable_elements is None:
+        variable_elements = _variable_definition_elements(root)
     candidates: list[tuple[ET.Element, str, str, str]] = []
-    for el in _variable_definition_elements(root):
+    for el in variable_elements:
         name = child_text(el, "Name")
         variable_type = child_text(el, "TypeName")
         scope = child_text(el, "Scope")
@@ -208,52 +358,96 @@ def _variable_declarations(root: ET.Element) -> list[dict[str, str]]:
 
 
 def _query_prompts(root: ET.Element) -> list[dict[str, str]]:
-    names = ("Name", "QueryPrompt", "MinimumText", "MaximumText", "LineNumber")
     return [
         dict(zip(("name", "prompt", "minimum", "maximum", "line"), values))
-        for values in records_by_name(root, "QueryVariableStatement", names)
+        for values in records_by_name(
+            root, "QueryVariableStatement", QUERY_PROMPT_FIELDS
+        )
     ]
 
 
 def _set_variables(root: ET.Element) -> list[dict[str, str]]:
-    names = ("Name", "Value", "LineNumber")
     return [
         dict(zip(("name", "value", "line"), values))
-        for values in records_by_name(root, "SetVariableStatement", names)
+        for values in records_by_name(root, "SetVariableStatement", SET_VARIABLE_FIELDS)
     ]
+
+
+def _xscr_records(
+    root: ET.Element,
+) -> tuple[list[dict[str, str]], list[dict[str, str]], list[dict[str, str]]]:
+    native_rows = native_acceleration.xscr_record_sets(root, ET.Element)
+    if native_rows is None:
+        return _references(root), _query_prompts(root), _set_variables(root)
+
+    reference_rows, prompt_rows, set_variable_rows = native_rows
+    references: list[dict[str, str]] = []
+    for guid, type_id, object_name, object_path in reference_rows:
+        ref = {
+            "guid": guid,
+            "type_id": type_id,
+            "object_name": object_name,
+            "object_subfolder_path": object_path,
+            "object_path": object_path,
+        }
+        if any(ref.values()):
+            references.append(ref)
+    prompts = [
+        dict(zip(("name", "prompt", "minimum", "maximum", "line"), values))
+        for values in prompt_rows
+    ]
+    set_variables = [
+        dict(zip(("name", "value", "line"), values))
+        for values in set_variable_rows
+    ]
+    return references, prompts, set_variables
+
+
+def _command_classifications(
+    type_names: list[str],
+) -> dict[str, tuple[str, str]]:
+    unique_type_names = list(dict.fromkeys(type_names))
+    if not unique_type_names:
+        return {}
+    registry_families = [
+        _registry_command_family(type_name) for type_name in unique_type_names
+    ]
+    native = native_acceleration.command_classifications(
+        unique_type_names, registry_families
+    )
+    if native is not None:
+        return dict(zip(unique_type_names, native, strict=True))
+    return {
+        type_name: (command_short_name(type_name), command_family(type_name))
+        for type_name in unique_type_names
+    }
 
 
 def _commands(root: ET.Element) -> list[dict[str, Any]]:
     native_records = native_acceleration.xscr_command_records(
         root, INTERESTING_FIELDS, ET.Element
     )
-    if native_records is not None:
-        commands: list[dict[str, Any]] = []
-        for type_name, fields in native_records:
-            commands.append(
-                {
-                    "index": len(commands) + 1,
-                    "type": command_short_name(type_name),
-                    "raw_type": type_name,
-                    "family": command_family(type_name),
-                    "line": fields.get("LineNumber", ""),
-                    "name": fields.get("Name", ""),
-                    "fields": fields,
-                }
-            )
-        return commands
+    if native_records is None:
+        records = [
+            (el.attrib["Type"], _interesting_fields(el))
+            for el in elements_by_name(root, {"Object"})
+            if "Type" in el.attrib
+        ]
+    else:
+        records = native_records
+
+    classifications = _command_classifications(
+        [type_name for type_name, _fields in records]
+    )
     commands: list[dict[str, Any]] = []
-    for el in elements_by_name(root, {"Object"}):
-        if "Type" not in el.attrib:
-            continue
-        type_name = el.attrib["Type"]
-        fields = _interesting_fields(el)
+    for type_name, fields in records:
+        short_name, family = classifications[type_name]
         commands.append(
             {
                 "index": len(commands) + 1,
-                "type": command_short_name(type_name),
+                "type": short_name,
                 "raw_type": type_name,
-                "family": command_family(type_name),
+                "family": family,
                 "line": fields.get("LineNumber", ""),
                 "name": fields.get("Name", ""),
                 "fields": fields,
@@ -285,34 +479,13 @@ def _sorted_unique_strings(*groups: list[str]) -> list[str]:
 
 
 def _dependencies(root: ET.Element) -> dict[str, list[str]]:
-    grouped = texts_by_name(
-        root,
-        {
-            "BaseWorkspaceName",
-            "LabwareName",
-            "LabwareLabel",
-            "LabwareLable",
-            "LabwareType",
-            "RackLabel",
-            "RackType",
-            "LiquidClassName",
-            "LiquidClassNameBySelection",
-            "DeviceAlias",
-            "AvailableID",
-            "ScriptName",
-            "MethodName",
-            "ApplicationName",
-            "FileName",
-            "Path",
-            "WorklistName",
-            "SubRoutine",
-            "Barcode",
-            "CustomDetailImageFilePath",
-            "PinNumber",
-            "Location",
-            "RUPScreenTitle",
-        },
-    )
+    native = native_acceleration.xscr_dependencies(root, DEPENDENCY_FIELDS, ET.Element)
+    if native is not None:
+        return native
+
+    grouped = texts_by_name(root, DEPENDENCY_FIELDS)
+    all_text = _all_text_values(root)
+
     liquid_classes = _sorted_unique_strings(
         grouped.get("LiquidClassName", []),
         grouped.get("LiquidClassNameBySelection", []),
@@ -357,10 +530,10 @@ def _dependencies(root: ET.Element) -> dict[str, list[str]]:
         "barcode_refs": _sorted_unique_strings(grouped.get("Barcode", [])),
         "custom_asset_refs": _sorted_unique_strings(
             _asset_refs(grouped.get("CustomDetailImageFilePath", [])),
-            _asset_refs_from_text(_all_text_values(root)),
+            _asset_refs_from_text(all_text),
         ),
         "pin_refs": _sorted_unique_strings(
-            grouped.get("PinNumber", []), _pin_refs(_all_text_values(root))
+            grouped.get("PinNumber", []), _pin_refs(all_text)
         ),
         "worktable_pin_locations": worktable_pin_locations,
         "touchtools_titles": _sorted_unique_strings(grouped.get("RUPScreenTitle", [])),
@@ -394,9 +567,13 @@ def _casefold_equals(value: str, expected: str) -> bool:
     return value.casefold() == expected
 
 
-def _startup_variables(root: ET.Element) -> list[dict[str, Any]]:
+def _startup_variables(
+    root: ET.Element, variable_elements: list[ET.Element] | None = None
+) -> list[dict[str, Any]]:
+    if variable_elements is None:
+        variable_elements = _variable_definition_elements(root)
     variables: list[dict[str, Any]] = []
-    for element in _variable_definition_elements(root):
+    for element in variable_elements:
         name = child_text(element, "Name")
         if not name:
             continue
@@ -432,6 +609,9 @@ def _startup_variables(root: ET.Element) -> list[dict[str, Any]]:
 
 
 def _operator_prompts(root: ET.Element) -> list[dict[str, Any]]:
+    native = native_acceleration.xscr_operator_prompts(root, ET.Element)
+    if native is not None:
+        return native
     prompts: list[dict[str, Any]] = []
     statement_names = {"RUPVariableStatement", "RUPWorktableStatement", "RUPStandardStatement"}
     for element in elements_by_name(root, statement_names):
@@ -470,17 +650,7 @@ def _rup_variable_items(statement: ET.Element) -> list[dict[str, str]]:
 
 
 def _unknown_fields(root: ET.Element) -> dict[str, list[str]]:
-    known = INTERESTING_FIELDS | {
-        "VxData", "Payload", "PayloadData", "Script", "Properties", "Commands",
-        "Object", "Reference", "Guid", "GUID", "ObjectName", "ObjectSubfolderPath",
-        "Checksum", "TypeName", "Scope", "QueryOnStartup", "QueryOnStartupString",
-        "ReadOnly", "Values", "VariableDefinitionHelper", "QueryVariableStatement",
-        "SetVariableStatement", "VariableDeclarations", "ScriptGroup", "Objects",
-        "RUPVariableStatement", "RUPWorktableStatement", "RUPStandardStatement",
-        "RupVariableItem", "VariableDatas", "VariableDataModel", "Variables",
-        "Instructions", "RUPDisplayAndWait", "RUPAutoClose", "RUPTimeOut",
-        "VariableName", "DisplayText", "DisplayType", "AllowedValues", "IsEnabled",
-    }
+    known = UNKNOWN_XSCR_FIELDS
     native = grouped_texts_excluding(root, known, limit=20)
     if native is not None:
         return native
@@ -549,23 +719,44 @@ def _comments(root: ET.Element) -> list[str]:
 def _warnings(commands: list[dict[str, Any]]) -> list[str]:
     warnings: list[str] = []
     raw_types = [command["raw_type"] for command in commands]
-    search_groups = (
-        ("subroutine",),
-        ("executevbscript", "executeapplication"),
-        ("worklist",),
-        ("touchtools", ".rup."),
-    )
-    matches = (
-        native_acceleration.ascii_case_insensitive_substring_match_groups_required(
-            raw_types, search_groups
+    field_values = [
+        value
+        for command in commands
+        for value in command.get("fields", {}).values()
+    ]
+    native_flags = native_acceleration.xscr_warning_flags(raw_types, field_values)
+    if native_flags is None:
+        search_groups = (
+            ("subroutine",),
+            ("executevbscript", "executeapplication"),
+            ("worklist",),
+            ("touchtools", ".rup."),
         )
-    )
-    if matches is None:
-        lowered_types = [_lower_text(raw_type) for raw_type in raw_types]
-        matches = [
-            any(needle in value for value in lowered_types for needle in group)
-            for group in search_groups
-        ]
+        matches = (
+            native_acceleration.ascii_case_insensitive_substring_match_groups_required(
+                raw_types, search_groups
+            )
+        )
+        if matches is None:
+            lowered_types = [_lower_text(raw_type) for raw_type in raw_types]
+            matches = [
+                any(needle in value for value in lowered_types for needle in group)
+                for group in search_groups
+            ]
+        pin_match = None
+        if all(type(value) is str and value.isascii() for value in field_values):
+            pin_match = (
+                native_acceleration.ascii_case_insensitive_substring_match_groups_required(
+                    field_values, (("pin",),)
+                )
+            )
+        contains_pin = (
+            pin_match[0]
+            if pin_match is not None
+            else any("pin" in _lower_text(str(value)) for value in field_values)
+        )
+    else:
+        matches, contains_pin = native_flags
     if matches[0]:
         warnings.append(
             "Contains subroutine calls; inspect referenced scripts before editing."
@@ -576,33 +767,12 @@ def _warnings(commands: list[dict[str, Any]]) -> list[str]:
         warnings.append("Contains worklist import/load/execute commands.")
     if matches[3]:
         warnings.append("Contains TouchTools/RUP UI workflow commands.")
-    field_values = [
-        value
-        for command in commands
-        for value in command.get("fields", {}).values()
-    ]
-    pin_match = None
-    if all(type(value) is str and value.isascii() for value in field_values):
-        pin_match = (
-            native_acceleration.ascii_case_insensitive_substring_match_groups_required(
-                field_values, (("pin",),)
-            )
-        )
-    contains_pin = (
-        pin_match[0]
-        if pin_match is not None
-        else any(
-            "pin" in _lower_text(str(value))
-            for command in commands
-            for value in command.get("fields", {}).values()
-        )
-    )
     if contains_pin:
         warnings.append("Contains pin-controlled or pin-located hardware references.")
-    unknown = [command for command in commands if command["family"] == "Other"]
-    if unknown:
+    unknown_count = sum(command["family"] == "Other" for command in commands)
+    if unknown_count:
         warnings.append(
-            f"Contains {len(unknown)} commands outside the current family classifier."
+            f"Contains {unknown_count} commands outside the current family classifier."
         )
     return warnings
 

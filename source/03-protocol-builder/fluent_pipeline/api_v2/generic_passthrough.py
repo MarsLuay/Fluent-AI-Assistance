@@ -8,14 +8,11 @@ the packaged command registry (and have no dedicated API V2 typed command) to
 from __future__ import annotations
 
 from .. import xml_compat as ET
-from typing import Any
-
 from ..command_registry import (
     registry_command_approved_passthrough,
     registry_command_operation,
 )
 from .commands import GenericCommand, command_from_xscr_object, command_to_xml
-
 
 TYPED_API_V2_CLASS_NAMES = frozenset(
     {

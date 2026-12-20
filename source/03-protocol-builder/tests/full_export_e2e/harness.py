@@ -15,13 +15,12 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 import fluent_pipeline.config as pipeline_config
-import fluent_pipeline.project_context as project_context
+from fluent_pipeline import project_context
 from fluent_pipeline.cli.parser import _build_parser
 from fluent_pipeline.cli.runtime import main as cli_main
 from fluent_pipeline.generation_workflow import GENERATION_STAGES
 from fluent_pipeline.mcp_gateway import ProtocolBuilderGateway
 from fluent_pipeline.runner import PipelineError
-
 
 PROTOCOL_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = PROTOCOL_ROOT.parent
@@ -56,7 +55,8 @@ PATH_ATTRS = (
 def load_feature_manifest() -> dict[str, Any]:
     payload = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
-        raise ValueError("feature coverage manifest must be a JSON object")
+        # Manifest data errors use ValueError in this test harness.
+        raise ValueError("feature coverage manifest must be a JSON object")  # noqa: TRY004
     return payload
 
 
@@ -179,7 +179,8 @@ def run_cli(argv: list[str]) -> dict[str, Any]:
             "stderr": stderr.getvalue(),
             "error": None,
         }
-    except Exception as exc:
+    # Convert any harness failure into a captured command result.
+    except Exception as exc:  # noqa: BLE001
         return {
             "argv": argv,
             "code": 2,
@@ -294,7 +295,7 @@ def _nested_command_ids(parser: argparse.ArgumentParser, prefix: str = "") -> li
 
 def _reader_or_worklist_ids(module: Any) -> list[str]:
     """Build the same CLI parser the package exposes without executing a command."""
-    parser = argparse.ArgumentParser(prog=getattr(module, "main").__module__)
+    parser = argparse.ArgumentParser(prog=module.main.__module__)
     # Importing the module does not expose a builder; reconstruct by executing
     # main() with --help is noisy. Walk by re-calling the source parser via a
     # private reconstruction: invoke main with a captured parser.

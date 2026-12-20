@@ -10,7 +10,7 @@ import re
 import zipfile
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -219,7 +219,7 @@ def build_coverage_report(
     return {
         "schemaVersion": DIAGNOSTIC_SCHEMA_VERSION,
         "kind": DIAGNOSTIC_KIND,
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "generatedAt": datetime.now(UTC).isoformat(),
         "sources": {
             "hostInstall": str(host_install),
             "simDir": str(sim_dir),
@@ -356,7 +356,7 @@ def mesh_record_from_xmsh_text(
     item = mesh_extractor.SourceMesh(path=source_path, text=text)
     try:
         metadata = mesh_extractor.parse_xmsh(item)
-    except Exception:
+    except Exception:  # noqa: BLE001  # Skip meshes that cannot be parsed for coverage.
         return None
     guid = normalize_guid(metadata.guid)
     if not guid:

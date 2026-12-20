@@ -6,14 +6,14 @@ import os
 import unittest
 from unittest.mock import patch
 
-import fluent_pipeline.labware_contracts as labware_contracts
-from tecan_common import native_acceleration
+from fluent_pipeline import labware_contracts
 from fluent_pipeline.labware_contracts import (
     LABEL_CATALOG_MISMATCH_CODE,
     ir_label_catalog_issues,
     preferred_label_catalogs_from_geometry,
     preferred_label_catalogs_from_labware_catalog,
 )
+from tecan_common import native_acceleration
 
 
 class PreferredLabelCatalogTests(unittest.TestCase):
@@ -24,23 +24,27 @@ class PreferredLabelCatalogTests(unittest.TestCase):
             disabled = [labware_contracts._norm(value) for value in values]
         self.assertEqual(disabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 labware_contracts,
                 "_native_ascii_casefold_trim",
                 wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                enabled = [labware_contracts._norm(value) for value in values]
-                self.assertEqual(native_call.call_count, len(values))
+            ) as native_call,
+        ):
+            enabled = [labware_contracts._norm(value) for value in values]
+            self.assertEqual(native_call.call_count, len(values))
         self.assertEqual(enabled, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with (
+            patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}),
+            patch.object(
                 labware_contracts,
                 "_native_ascii_casefold_trim",
                 return_value=None,
-            ):
-                fallback = [labware_contracts._norm(value) for value in values]
+            ),
+        ):
+            fallback = [labware_contracts._norm(value) for value in values]
         self.assertEqual(fallback, expected)
 
     def test_geometry_unanimous_label_catalog(self):

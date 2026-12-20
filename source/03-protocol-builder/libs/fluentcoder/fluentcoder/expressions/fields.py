@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Iterable
+from collections.abc import Iterable
 
 from .ast import BinaryExpression, Expression, NumberLiteral, VariableReference
-
 
 EXPRESSION_FIELDS: dict[str, tuple[str, ...]] = {
     "SetVariableStatement": ("Value",),
@@ -64,7 +63,6 @@ _FIELD_TO_IR_KEY = {
     "ChargeCondition": "charge_condition_expression",
     "PartialColumnOffset": "partial_column_offset_expression",
     "PartialRowsOffset": "partial_rows_offset_expression",
-    "WellOffset": "well_offset_expression",
     "PositionFirstTip/X": "position_first_tip_x_expression",
     "PositionFirstTip/Y": "position_first_tip_y_expression",
     "FirstTipXPosition": "first_tip_x_position_expression",

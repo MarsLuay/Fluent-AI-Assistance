@@ -5,7 +5,10 @@ from __future__ import annotations
 import copy
 import unittest
 
-from fluent_pipeline.deployment_plan import build_deployment_plan, target_drift_diagnostics
+from fluent_pipeline.deployment_plan import (
+    build_deployment_plan,
+    target_drift_diagnostics,
+)
 from fluent_pipeline.target_datastore import build_target_datastore_profile
 
 

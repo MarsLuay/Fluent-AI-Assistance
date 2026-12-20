@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 import json
 import re
-from typing import Any, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from copy import deepcopy
+from typing import Any
 
 from .models import Confidence, InferenceCandidate, InferenceDecision, InferenceOrigin
-
 
 INFERENCE_SCHEMA_VERSION = "tecan.inference.v1"
 _TOKEN_RE = re.compile(r"[A-Za-z0-9]+")

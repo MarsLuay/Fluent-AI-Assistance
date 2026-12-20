@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 from pathlib import Path
 from typing import Any
 
+<<<<<<< LOCAL df3f17f2f22c1e98a4ad7c0741f972f813cc5ad9
 from .command_registry import pattern_type_index, registry_manual_step, registry_pattern_type
 from .common import (
     _connect,
@@ -16,19 +16,46 @@ from .common import (
     fast_json_dumps,
     to_jsonable,
 )
+=======
+>>>>>>> REMOTE 4c693d2ae8b0e4cafb4692b1cbc79ba1d99d52ee
 from tecan_common.native_acceleration import (
     append_unique_ascii_string as _native_append_unique_ascii_string,
+)
+from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+<<<<<<< LOCAL df3f17f2f22c1e98a4ad7c0741f972f813cc5ad9
     classify_command_patterns as _native_classify_command_patterns,
+=======
+)
+from tecan_common.native_acceleration import (
+    pattern_collect_specifications as _native_pattern_collect_specifications,
+)
+from tecan_common.native_acceleration import (
+    pattern_collect_specifications_batch as _native_pattern_collect_specifications_batch,
+)
+from tecan_common.native_acceleration import (
+>>>>>>> REMOTE 4c693d2ae8b0e4cafb4692b1cbc79ba1d99d52ee
     pattern_join_summary as _native_pattern_join_summary,
-    pattern_specification_groups as _native_pattern_specification_groups,
+)
+from tecan_common.native_acceleration import (
     pattern_liquid_step as _native_pattern_liquid_step,
+)
+from tecan_common.native_acceleration import (
     pattern_windows as _native_pattern_windows,
 )
 from tecan_common.performance import (
     finish_performance_marker,
     performance_marker,
     start_performance_marker,
+)
+
+from .command_registry import registry_manual_step, registry_pattern_type
+from .common import (
+    _connect,
+    _connection_arg,
+    _sql_identifier_is_valid,
+    fast_json_dumps,
+    to_jsonable,
 )
 from .project_index import DEFAULT_INDEX_PATH
 
@@ -123,18 +150,30 @@ def mine_script_patterns(
             scripts, classifications, context_before, context_after
         )
         if candidates is not None:
-            for candidate in candidates:
+            candidate_windows = [
+                scripts[int(candidate["script_index"])]["commands"][
+                    int(candidate["start_pos"]) : int(candidate["end_pos"]) + 1
+                ]
+                for candidate in candidates
+            ]
+            batch_specifications = _native_pattern_collect_specifications_batch(
+                candidate_windows
+            )
+            for candidate_index, candidate in enumerate(candidates):
                 script = scripts[int(candidate["script_index"])]
-                start_pos = int(candidate["start_pos"])
-                end_pos = int(candidate["end_pos"])
                 _insert_pattern(
                     conn,
                     script,
                     str(candidate["pattern_type"]),
-                    script["commands"][start_pos : end_pos + 1],
+                    candidate_windows[candidate_index],
                     str(candidate["signature"]),
                     confidence_override=float(candidate["confidence"]),
                     step_summary_cache=step_summary_cache,
+                    specifications_override=(
+                        None
+                        if batch_specifications is None
+                        else batch_specifications[candidate_index]
+                    ),
                 )
                 mined += 1
         else:
@@ -453,8 +492,13 @@ def _insert_pattern(
     *,
     confidence_override: float | None = None,
     step_summary_cache: dict[int, str] | None = None,
+    specifications_override: dict[str, list[str]] | None = None,
 ) -> None:
-    specifications = _collect_specifications(steps)
+    specifications = (
+        specifications_override
+        if specifications_override is not None
+        else _collect_specifications(steps)
+    )
     cursor = conn.execute(
         """
         INSERT INTO script_patterns(
@@ -618,84 +662,10 @@ def _has_gwl_suffix(value: Any) -> bool:
 
 
 def _collect_specifications(steps: list[dict[str, Any]]) -> dict[str, list[str]]:
-    if not _pattern_specification_inputs_supported(steps):
-        return _collect_specifications_python(steps)
-
-    raw_specs: dict[str, list[Any]] = {
-        "labware": [],
-        "rack_labels": [],
-        "rack_types": [],
-        "liquid_classes": [],
-        "volumes": [],
-        "device_aliases": [],
-        "worklists": [],
-        "variables": [],
-        "conditions": [],
-    }
-
-    def add(group: str, value: Any) -> None:
-        raw_specs[group].append(value)
-
-    for step in steps:
-        fields = step.get("fields", {})
-        add("labware", fields.get("LabwareName"))
-        add("labware", fields.get("LabwareLable"))
-        add("labware", fields.get("LabwareLabel"))
-        add("labware", fields.get("RackLabel"))
-        add("rack_labels", fields.get("RackLabel"))
-        add("rack_types", fields.get("RackType"))
-        add("liquid_classes", fields.get("LiquidClassName"))
-        add("liquid_classes", fields.get("LiquidClassNameBySelection"))
-        add("volumes", fields.get("Volume"))
-        add("device_aliases", fields.get("DeviceAlias"))
-        add("worklists", fields.get("WorklistName"))
-        value = fields.get("FileName") or fields.get("Path")
-        if _has_gwl_suffix(value):
-            add("worklists", value)
-        add("variables", fields.get("Name"))
-        add("variables", fields.get("LoopVariable"))
-        add("conditions", fields.get("Condition"))
-
-    specs = _native_pattern_specification_groups(raw_specs)
-    if specs is None:
-        specs = {key: [] for key in raw_specs}
-        for key, values in raw_specs.items():
-            for value in values:
-                _append_unique(specs[key], value)
-    return {key: values for key, values in specs.items() if values}
-
-
-def _pattern_specification_inputs_supported(steps: Any) -> bool:
-    if type(steps) is not list:
-        return False
-    field_names = (
-        "LabwareName",
-        "LabwareLable",
-        "LabwareLabel",
-        "RackLabel",
-        "RackType",
-        "LiquidClassName",
-        "LiquidClassNameBySelection",
-        "Volume",
-        "DeviceAlias",
-        "WorklistName",
-        "FileName",
-        "Path",
-        "Name",
-        "LoopVariable",
-        "Condition",
-    )
-    for step in steps:
-        if type(step) is not dict or not all(type(key) is str for key in step):
-            return False
-        fields = step.get("fields", {})
-        if type(fields) is not dict or not all(type(key) is str for key in fields):
-            return False
-        for name in field_names:
-            value = fields.get(name)
-            if value is not None and (type(value) is not str or not value.isascii()):
-                return False
-    return True
+    native = _native_pattern_collect_specifications(steps)
+    if native is not None:
+        return native
+    return _collect_specifications_python(steps)
 
 
 def _collect_specifications_python(
@@ -941,7 +911,10 @@ def _count(conn: sqlite3.Connection, table: str) -> int:
 
 
 def _dump(value: Any) -> str:
-    return fast_json_dumps(to_jsonable(value))
+    try:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
+    except TypeError:
+        return fast_json_dumps(to_jsonable(value))
 
 
 def _loads(value: str) -> Any:

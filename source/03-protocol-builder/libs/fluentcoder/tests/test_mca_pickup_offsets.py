@@ -5,12 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from fluentcoder.compiler.renderer import Renderer
 from fluentcoder.decompiler.codegen import emit_python
 from fluentcoder.decompiler.xscr_parser import parse_xscr
 from fluentcoder.ir.schema import AddLabwareStep, Group, PickUpTipsStep, Protocol
-
 
 _WORKSPACE_GUID = "11111111-1234-aaaa-ffff-000000000222"
 _WORKSPACE_NAME = "Synthetic Offline Workspace"

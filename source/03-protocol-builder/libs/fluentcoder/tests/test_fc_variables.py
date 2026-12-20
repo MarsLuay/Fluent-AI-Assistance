@@ -8,19 +8,20 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder import FCVariableToken, Plate96, Reagent, Worktable  # noqa: E402
-from fluentcoder.compiler import render_protocol  # noqa: E402
-from fluentcoder.fc_variables import decode_fc_variable, encode_fc_variable  # noqa: E402
-from fluentcoder.simulator.invariants import MissingSimValueError  # noqa: E402
-from tests.conftest import bind_offline_authoring  # noqa: E402
+from fluentcoder import FCVariableToken, Plate96, Reagent, Worktable
+from fluentcoder.compiler import render_protocol
+from fluentcoder.fc_variables import decode_fc_variable, encode_fc_variable
+from fluentcoder.simulator.invariants import MissingSimValueError
+
+from tests.conftest import bind_offline_authoring
 
 
 def test_xscr_variable_declarations_use_native_candidate_scan_with_python_parity(
 ) -> None:
     from unittest.mock import patch
 
-    from tecan_common import native_acceleration, xml_compat, xml_helpers
     from fluentcoder.decompiler import xscr_parser
+    from tecan_common import native_acceleration, xml_compat, xml_helpers
 
     if not native_acceleration.available() or not hasattr(
         native_acceleration._native, "xml_elements_by_name"
@@ -44,26 +45,23 @@ def test_xscr_variable_declarations_use_native_candidate_scan_with_python_parity
 
     with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
         expected = xscr_parser._parse_variable_declarations(root)
-    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(
-            xml_helpers,
-            "_native_xml_elements_by_name",
-            wraps=xml_helpers._native_xml_elements_by_name,
-        ) as native_call:
-            with patch.object(
-                native_acceleration,
-                "xml_first_element_by_name",
-                wraps=native_acceleration.xml_first_element_by_name,
-            ) as native_first:
-                with patch.object(
-                    native_acceleration,
-                    "xml_first_direct_element_by_name",
-                    wraps=native_acceleration.xml_first_direct_element_by_name,
-                ) as native_direct_first:
-                    actual = xscr_parser._parse_variable_declarations(root)
-                    assert native_call.call_count == 4
-                    native_first.assert_called_once()
-                    assert native_direct_first.call_count == 2
+    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+        xml_helpers,
+        "_native_xml_elements_by_name",
+        wraps=xml_helpers._native_xml_elements_by_name,
+    ) as native_call, patch.object(
+        native_acceleration,
+        "xml_first_element_by_name",
+        wraps=native_acceleration.xml_first_element_by_name,
+    ) as native_first, patch.object(
+        native_acceleration,
+        "xml_first_direct_element_by_name",
+        wraps=native_acceleration.xml_first_direct_element_by_name,
+    ) as native_direct_first:
+        actual = xscr_parser._parse_variable_declarations(root)
+        assert native_call.call_count == 4
+        native_first.assert_called_once()
+        assert native_direct_first.call_count == 2
 
     assert actual == expected
     assert actual == (
@@ -81,8 +79,8 @@ def test_xscr_optional_float_uses_native_decimal_and_python_fallbacks() -> None:
     import math
     from unittest.mock import patch
 
-    from tecan_common import native_acceleration
     from fluentcoder.decompiler import xscr_parser
+    from tecan_common import native_acceleration
 
     if not native_acceleration.available() or not hasattr(
         native_acceleration._native, "parse_f64_decimal_text"
@@ -102,14 +100,13 @@ def test_xscr_optional_float_uses_native_decimal_and_python_fallbacks() -> None:
     ]
     with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
         expected = [xscr_parser._parse_optional_float(value) for value in values]
-    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(
-            xscr_parser,
-            "_native_parse_f64_decimal_text",
-            wraps=xscr_parser._native_parse_f64_decimal_text,
-        ) as native_call:
-            actual = [xscr_parser._parse_optional_float(value) for value in values]
-            assert native_call.call_count == 6
+    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+        xscr_parser,
+        "_native_parse_f64_decimal_text",
+        wraps=xscr_parser._native_parse_f64_decimal_text,
+    ) as native_call:
+        actual = [xscr_parser._parse_optional_float(value) for value in values]
+        assert native_call.call_count == 6
 
     for index, (actual_value, expected_value) in enumerate(zip(actual, expected)):
         if index == 5:
@@ -125,8 +122,8 @@ def test_xscr_optional_float_uses_native_decimal_and_python_fallbacks() -> None:
 def test_xscr_int_cast_uses_native_float_parser_with_fallbacks() -> None:
     from unittest.mock import patch
 
-    from tecan_common import native_acceleration
     from fluentcoder.decompiler import xscr_parser
+    from tecan_common import native_acceleration
 
     if not native_acceleration.available() or not hasattr(
         native_acceleration._native, "parse_f64_decimal_text"
@@ -147,14 +144,13 @@ def test_xscr_int_cast_uses_native_float_parser_with_fallbacks() -> None:
     ]
     with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
         expected = [xscr_parser._parse_int(value, default=77) for value in values]
-    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(
-            xscr_parser,
-            "_native_parse_f64_decimal_text",
-            wraps=xscr_parser._native_parse_f64_decimal_text,
-        ) as native_call:
-            actual = [xscr_parser._parse_int(value, default=77) for value in values]
-            assert native_call.call_count == 8
+    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+        xscr_parser,
+        "_native_parse_f64_decimal_text",
+        wraps=xscr_parser._native_parse_f64_decimal_text,
+    ) as native_call:
+        actual = [xscr_parser._parse_int(value, default=77) for value in values]
+        assert native_call.call_count == 8
 
     assert actual == expected
     assert actual[:6] == [77, 77, 3, -2, 0, 100]
@@ -164,8 +160,8 @@ def test_xscr_int_cast_uses_native_float_parser_with_fallbacks() -> None:
 def test_xscr_boolean_parsers_use_native_ascii_path_with_python_fallback() -> None:
     from unittest.mock import patch
 
-    from tecan_common import native_acceleration
     from fluentcoder.decompiler import xscr_parser
+    from tecan_common import native_acceleration
 
     if not native_acceleration.available() or not hasattr(
         native_acceleration._native, "parse_ascii_bool_text"
@@ -188,17 +184,16 @@ def test_xscr_boolean_parsers_use_native_ascii_path_with_python_fallback() -> No
             [xscr_parser._parse_bool(value, default=True) for value in values],
             [xscr_parser._parse_optional_bool(value) for value in values],
         )
-    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-        with patch.object(
-            xscr_parser,
-            "_native_parse_ascii_bool_text",
-            wraps=xscr_parser._native_parse_ascii_bool_text,
-        ) as native_call:
-            actual = (
-                [xscr_parser._parse_bool(value, default=True) for value in values],
-                [xscr_parser._parse_optional_bool(value) for value in values],
-            )
-            assert native_call.call_count == 14
+    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+        xscr_parser,
+        "_native_parse_ascii_bool_text",
+        wraps=xscr_parser._native_parse_ascii_bool_text,
+    ) as native_call:
+        actual = (
+            [xscr_parser._parse_bool(value, default=True) for value in values],
+            [xscr_parser._parse_optional_bool(value) for value in values],
+        )
+        assert native_call.call_count == 14
 
     assert actual == expected
     assert actual[0] == [

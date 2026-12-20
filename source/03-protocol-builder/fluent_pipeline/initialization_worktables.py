@@ -9,16 +9,23 @@ supplies fallback names for Gate 27 ``InitializeInstrument`` retries.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import Any
 
 from tecan_common.native_acceleration import (
     ascii_casefold_equals as _native_ascii_casefold_equals,
+)
+from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
 )
 
 from .protocol_ir import canonical_setup_group_name_for_steps
-from .worktable_ir import initialization_worktable_from_spec, worktable_guid_from_ir, worktable_name_from_ir
+from .worktable_ir import (
+    initialization_worktable_from_spec,
+    worktable_guid_from_ir,
+    worktable_name_from_ir,
+)
 
 INITIALIZATION_COMMENT_REASON = "instrument_initialization_worktable_notice"
 INITIALIZATION_SAFETY_FLAG = "instrument_initialization_worktable_notice"
@@ -177,7 +184,7 @@ def _workspace_text_values(workspace: Mapping[str, Any]) -> list[str]:
         for item in workspace.get(key) or []:
             if not isinstance(item, Mapping):
                 continue
-            for field in (
+            for field_name in (
                 "label",
                 "name",
                 "catalog",
@@ -190,7 +197,7 @@ def _workspace_text_values(workspace: Mapping[str, Any]) -> list[str]:
                 "connector_component_name",
                 "connector_site_name",
             ):
-                text = str(item.get(field) or "").strip()
+                text = str(item.get(field_name) or "").strip()
                 if text:
                     values.append(text)
     return values

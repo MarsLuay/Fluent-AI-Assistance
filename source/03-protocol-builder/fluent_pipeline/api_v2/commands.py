@@ -4,21 +4,9 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Protocol, Sequence
-
-from tecan_common.native_acceleration import (
-    ascii_casefold_equals as _native_ascii_casefold_equals,
-    ascii_casefold_trim as _native_ascii_casefold_trim,
-    ascii_worktable_int_text as _native_ascii_worktable_int_text,
-    parse_ascii_bool_text as _native_parse_ascii_bool_text,
-    ascii_worktable_selection_text as _native_ascii_worktable_selection_text,
-    xml_direct_elements_by_name as _native_xml_direct_elements_by_name,
-    xml_elements_by_name as _native_xml_elements_by_name,
-    xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
-    xml_first_element_by_name as _native_xml_first_element_by_name,
-    xml_local_name as _native_xml_local_name,
-)
+from typing import Any, Protocol
 
 from fluentcoder.expressions import (
     coerce_literal_expression,
@@ -31,9 +19,42 @@ from fluentcoder.ir.subroutine_semantics import (
     classify_subroutine_target,
     normalize_subroutine_execution_mode,
 )
+from tecan_common.native_acceleration import (
+    ascii_casefold_equals as _native_ascii_casefold_equals,
+)
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
+    ascii_worktable_int_text as _native_ascii_worktable_int_text,
+)
+from tecan_common.native_acceleration import (
+    ascii_worktable_selection_text as _native_ascii_worktable_selection_text,
+)
+from tecan_common.native_acceleration import (
+    parse_ascii_bool_text as _native_parse_ascii_bool_text,
+)
+from tecan_common.native_acceleration import (
+    xml_direct_elements_by_name as _native_xml_direct_elements_by_name,
+)
+from tecan_common.native_acceleration import (
+    xml_elements_by_name as _native_xml_elements_by_name,
+)
+from tecan_common.native_acceleration import (
+    xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
+)
+from tecan_common.native_acceleration import (
+    xml_first_element_by_name as _native_xml_first_element_by_name,
+)
+from tecan_common.native_acceleration import (
+    xml_local_name as _native_xml_local_name,
+)
 
+from ..policies.prompt_text import (
+    normalize_operator_prompt_text,
+    prompt_text_is_placeholder,
+)
 from .types import ApiV2ValidationError
-from ..policies.prompt_text import normalize_operator_prompt_text, prompt_text_is_placeholder
 
 _XML_NS_ROBOT = "http://schemas.datacontract.org/2004/07/Tecan.VisionX.Drivers.RobotDriverBase"
 
@@ -243,7 +264,10 @@ class TransferLabware:
         )
 
     def validate(self) -> None:
-        from ..api_v2_transfer_labware_validate import TransferLabwareFields, validate_transfer_labware_fields
+        from ..api_v2_transfer_labware_validate import (
+            TransferLabwareFields,
+            validate_transfer_labware_fields,
+        )
 
         labware_key = str(self.labware or "").strip()
         native_labware_key = _native_ascii_casefold_trim(labware_key)
@@ -417,12 +441,12 @@ class UserPrompt:
             "        <IsUserAproveRequired>false</IsUserAproveRequired>\n"
             "      </WorktableStatementDataClass>\n"
             "    </WorktableProperties>\n"
-            f"    <IsBreakpoint>{str(bool(self.is_breakpoint))}</IsBreakpoint>\n"
-            f"    <IsDisabledForExecution>{str(bool(self.is_disabled_for_execution))}</IsDisabledForExecution>\n"
+            f"    <IsBreakpoint>{bool(self.is_breakpoint)!s}</IsBreakpoint>\n"
+            f"    <IsDisabledForExecution>{bool(self.is_disabled_for_execution)!s}</IsDisabledForExecution>\n"
             f"    <LineNumber>{int(self.line_number)}</LineNumber>\n"
             f"    <RUPScreenTitle>{title}</RUPScreenTitle>\n"
-            f"    <RUPDisplayAndWait>{str(not auto_close)}</RUPDisplayAndWait>\n"
-            f"    <RUPAutoClose>{str(auto_close)}</RUPAutoClose>\n"
+            f"    <RUPDisplayAndWait>{not auto_close!s}</RUPDisplayAndWait>\n"
+            f"    <RUPAutoClose>{auto_close!s}</RUPAutoClose>\n"
             f"    <RUPTimeOut>{_xml_text(rup_timeout)}</RUPTimeOut>\n"
             "    <ChangeStatusLightColor>False</ChangeStatusLightColor>\n"
             "    <StatusLightColorString />\n"
@@ -467,14 +491,14 @@ class UserPrompt:
                 "    <PercentComplete>0</PercentComplete>\n"
                 f"    <PercentCompleteString>{percent_complete_string}</PercentCompleteString>\n"
                 "    <RepeatValue></RepeatValue>\n"
-                f"    <IsBreakpoint>{str(bool(self.is_breakpoint))}</IsBreakpoint>\n"
-                f"    <IsDisabledForExecution>{str(bool(self.is_disabled_for_execution))}</IsDisabledForExecution>\n"
+                f"    <IsBreakpoint>{bool(self.is_breakpoint)!s}</IsBreakpoint>\n"
+                f"    <IsDisabledForExecution>{bool(self.is_disabled_for_execution)!s}</IsDisabledForExecution>\n"
                 f"    <LineNumber>{int(self.line_number)}</LineNumber>\n"
                 f"    <RUPScreenTitle>{title}</RUPScreenTitle>\n"
                 "    <RUPDisplayAndWait>True</RUPDisplayAndWait>\n"
                 "    <RUPAutoClose>False</RUPAutoClose>\n"
                 f"    <RUPTimeOut>{_xml_text(rup_timeout)}</RUPTimeOut>\n"
-                f"    <ChangeStatusLightColor>{str(bool(self.change_status_light_color))}</ChangeStatusLightColor>\n"
+                f"    <ChangeStatusLightColor>{bool(self.change_status_light_color)!s}</ChangeStatusLightColor>\n"
                 f"    <StatusLightColorString>{status_light}</StatusLightColorString>\n"
                 "  </RUPStandardStatement>\n"
                 "</Object>"
@@ -497,8 +521,8 @@ class UserPrompt:
             "    <RepeatSound>False</RepeatSound>\n"
             "    <ChangeStatusLightColor>False</ChangeStatusLightColor>\n"
             "    <StatusLightColorString>#FFFFFF00</StatusLightColorString>\n"
-            f"    <IsBreakpoint>{str(bool(self.is_breakpoint))}</IsBreakpoint>\n"
-            f"    <IsDisabledForExecution>{str(bool(self.is_disabled_for_execution))}</IsDisabledForExecution>\n"
+            f"    <IsBreakpoint>{bool(self.is_breakpoint)!s}</IsBreakpoint>\n"
+            f"    <IsDisabledForExecution>{bool(self.is_disabled_for_execution)!s}</IsDisabledForExecution>\n"
             f"    <LineNumber>{int(self.line_number)}</LineNumber>\n"
             "  </UserPromptStatement>\n"
             "</Object>"
@@ -739,8 +763,8 @@ class RemoveLabware:
             f"    <LabwareName>{labware}</LabwareName>\n"
             '    <Data Type="Tecan.Core.Scripting.Programming.ProgrammingStatementBaseDataV1">\n'
             "      <ProgrammingStatementBaseDataV1>\n"
-            f"        <IsBreakpoint>{str(bool(self.is_breakpoint))}</IsBreakpoint>\n"
-            f"        <IsDisabledForExecution>{str(bool(self.is_disabled_for_execution))}</IsDisabledForExecution>\n"
+            f"        <IsBreakpoint>{bool(self.is_breakpoint)!s}</IsBreakpoint>\n"
+            f"        <IsDisabledForExecution>{bool(self.is_disabled_for_execution)!s}</IsDisabledForExecution>\n"
             f"        <LineNumber>{line}</LineNumber>\n"
             "      </ProgrammingStatementBaseDataV1>\n"
             "    </Data>\n"
@@ -1167,7 +1191,10 @@ class AddLabware:
         return f"AddLabware({self.labware_label!r} @ {self.location}[{self.site}])"
 
     def validate(self) -> None:
-        from ..api_v2_add_labware_validate import AddLabwareFields, validate_add_labware_fields
+        from ..api_v2_add_labware_validate import (
+            AddLabwareFields,
+            validate_add_labware_fields,
+        )
 
         result = validate_add_labware_fields(
             AddLabwareFields(
@@ -1195,8 +1222,8 @@ class AddLabware:
             data_xml = (
                 '    <Data Type="Tecan.Core.Scripting.Programming.ProgrammingStatementBaseDataV1">\n'
                 "      <ProgrammingStatementBaseDataV1>\n"
-                f"        <IsBreakpoint>{str(bool(self.is_breakpoint))}</IsBreakpoint>\n"
-                f"        <IsDisabledForExecution>{str(bool(self.is_disabled_for_execution))}</IsDisabledForExecution>\n"
+                f"        <IsBreakpoint>{bool(self.is_breakpoint)!s}</IsBreakpoint>\n"
+                f"        <IsDisabledForExecution>{bool(self.is_disabled_for_execution)!s}</IsDisabledForExecution>\n"
                 f"        <LineNumber>{int(self.line_number)}</LineNumber>\n"
                 "      </ProgrammingStatementBaseDataV1>\n"
                 "    </Data>\n"
@@ -1209,7 +1236,7 @@ class AddLabware:
             f"    <Location>{_xml_text(self.location)}</Location>\n"
             f"    <Position>{_xml_text(self.site)}</Position>\n"
             f"    <Rotation>{_xml_text(self.rotation)}</Rotation>\n"
-            f"    <HasLid>{str(bool(self.has_lid))}</HasLid>\n"
+            f"    <HasLid>{bool(self.has_lid)!s}</HasLid>\n"
             f"{data_xml}"
             "  </AddLabwareDataV1>\n"
             "</Object>"
@@ -1298,8 +1325,8 @@ class SetVariable:
             "  <SetVariableStatement>\n"
             f"    <Name>{_xml_text(self.name)}</Name>\n"
             f"    <Value>{value_text}</Value>\n"
-            f"    <IsBreakpoint>{str(bool(self.is_breakpoint))}</IsBreakpoint>\n"
-            f"    <IsDisabledForExecution>{str(bool(self.is_disabled_for_execution))}</IsDisabledForExecution>\n"
+            f"    <IsBreakpoint>{bool(self.is_breakpoint)!s}</IsBreakpoint>\n"
+            f"    <IsDisabledForExecution>{bool(self.is_disabled_for_execution)!s}</IsDisabledForExecution>\n"
             f"    <LineNumber>{int(self.line_number)}</LineNumber>\n"
             "  </SetVariableStatement>\n"
             "</Object>"
@@ -1338,9 +1365,9 @@ class QueryVariable:
             "  <QueryVariableStatement>\n"
             f"    <Name>{_xml_text(self.name)}</Name>\n"
             f"    <QueryPrompt>{_xml_text(self.query_prompt)}</QueryPrompt>\n"
-            f"    <LimitRange>{str(bool(self.limit_range))}</LimitRange>\n"
-            f"    <IsBreakpoint>{str(bool(self.is_breakpoint))}</IsBreakpoint>\n"
-            f"    <IsDisabledForExecution>{str(bool(self.is_disabled_for_execution))}</IsDisabledForExecution>\n"
+            f"    <LimitRange>{bool(self.limit_range)!s}</LimitRange>\n"
+            f"    <IsBreakpoint>{bool(self.is_breakpoint)!s}</IsBreakpoint>\n"
+            f"    <IsDisabledForExecution>{bool(self.is_disabled_for_execution)!s}</IsDisabledForExecution>\n"
             f"    <LineNumber>{int(self.line_number)}</LineNumber>"
             f"{limit_blocks}\n"
             "  </QueryVariableStatement>\n"
@@ -1577,7 +1604,7 @@ def command_from_ir_step(step: Mapping[str, Any], *, line_number: int | None = N
         elif hasattr(command, "line_number"):
             try:
                 object.__setattr__(command, "line_number", resolved_line)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110  # preserve command when optional line metadata cannot be set
                 pass
         return command
 

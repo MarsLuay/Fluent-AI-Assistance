@@ -5,9 +5,8 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from fluent_pipeline import xml_compat as ET
 import fluent_pipeline.api_v2.commands as command_module
-from tecan_common import native_acceleration
+from fluent_pipeline import xml_compat as ET
 from fluent_pipeline.api_v2.commands import (
     UserPrompt,
     command_from_ir_step,
@@ -15,10 +14,17 @@ from fluent_pipeline.api_v2.commands import (
     command_to_xml,
     user_prompt_from_ir_step,
 )
-from fluent_pipeline.api_v2.golden_compare import compare_xscr_commands_to_native_xml, golden_compare_summary
+from fluent_pipeline.api_v2.golden_compare import (
+    compare_xscr_commands_to_native_xml,
+    golden_compare_summary,
+)
 from fluent_pipeline.api_v2.types import ApiV2ValidationError
-from fluent_pipeline.api_v2.xml_compare import compare_command_xml, extract_command_objects_from_xscr
+from fluent_pipeline.api_v2.xml_compare import (
+    compare_command_xml,
+    extract_command_objects_from_xscr,
+)
 from fluent_pipeline.protocol_ir import MEDIA_PLACEHOLDER_BEGIN
+from tecan_common import native_acceleration
 
 
 class WorktableValueNativeTests(unittest.TestCase):

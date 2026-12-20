@@ -15,17 +15,29 @@ from typing import Any
 from tecan_common import xml_compat as ET
 from tecan_common.native_acceleration import (
     any_ascii_casefold_in,
-    ascii_casefold_trim as _native_ascii_casefold_trim,
-    delimited_row_fields,
-    delimited_text_rows,
     casefold_alias_values,
     collapse_ascii_whitespace,
+    delimited_row_fields,
+    delimited_text_rows,
     merge_unique_string_groups,
     sort_string_keys,
     sorted_unique_strings,
-    xml_attribute_name_values as _native_xml_attribute_name_values,
-    xml_direct_record_children as _native_xml_direct_record_children,
     xml_elements_by_folded_name_with_children,
+)
+from tecan_common.native_acceleration import (
+    ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
+    twl_delimited_report as _native_delimited_report,
+)
+from tecan_common.native_acceleration import (
+    twl_xml_report as _native_xml_report,
+)
+from tecan_common.native_acceleration import (
+    xml_attribute_name_values as _native_xml_attribute_name_values,
+)
+from tecan_common.native_acceleration import (
+    xml_direct_record_children as _native_xml_direct_record_children,
 )
 from tecan_common.xml_helpers import local_name
 
@@ -56,11 +68,18 @@ def inspect_twl_text(text: str, *, source_name: str) -> dict[str, Any]:
     stripped = text.lstrip("\ufeff \t\r\n")
     if stripped.startswith("<"):
         return _inspect_xml(stripped, source_name=source_name)
+    native_report = _native_delimited_report(text, source_name)
+    if native_report is not None:
+        return native_report
     return _inspect_delimited(text, source_name=source_name)
 
 
 def _inspect_xml(text: str, *, source_name: str) -> dict[str, Any]:
-    root = parse_xml_text(text)
+    # Rust XML parsing regresses this path; keep its size- and depth-limited Python parser.
+    root = parse_xml_text(text, use_native=False)
+    native_report = _native_xml_report(root, source_name, ET.Element)
+    if native_report is not None:
+        return native_report
     records: list[dict[str, Any]] = []
     unknown_groups: list[dict[str, list[str]]] = []
     record_names = {"task", "taskrecord", "input", "item", "record"}

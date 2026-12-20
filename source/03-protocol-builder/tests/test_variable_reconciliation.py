@@ -1,15 +1,14 @@
 import tempfile
 import unittest
-from fluent_pipeline import xml_compat as ET
 from pathlib import Path
 
+from fluent_pipeline import xml_compat as ET
 from fluent_pipeline.subroutine_dependencies import norm_subroutine_key
 from fluent_pipeline.variable_reconciliation import (
     find_undeclared_variable_references,
     preflight_variable_reconciliation,
     validate_xscr_variable_declarations,
 )
-
 
 CAPTURE_BARCODE_SUBROUTINE_XSCR = """<?xml version="1.0" encoding="utf-8"?>
 <VxData xmlns:i="http://www.w3.org/2001/XMLSchema-instance" xmlns:d3p1="http://schemas.datacontract.org/2004/07/Tecan.VisionX.VariableHandling.Shared">

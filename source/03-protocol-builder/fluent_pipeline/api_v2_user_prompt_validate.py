@@ -8,20 +8,25 @@ and surfaces failures as runtime-report ``runtime_errors``.
 
 from __future__ import annotations
 
-from . import xml_compat as ET
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
 
 from tecan_common.native_acceleration import (
     xml_first_element_by_name as _native_xml_first_element_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
 )
 
-from .policies.prompt_text import normalize_operator_prompt_text, prompt_text_is_placeholder
+from . import xml_compat as ET
 from .api_v2.validate_runtime import (
     runtime_error_for_validate_failure as _shared_runtime_error_for_validate_failure,
 )
-
+from .policies.prompt_text import (
+    normalize_operator_prompt_text,
+    prompt_text_is_placeholder,
+)
 
 API_V2_ISSUE_ID = "api-v2-046"
 API_V2_METHOD = "UserPrompt.Validate()"
@@ -142,7 +147,7 @@ def validate_user_prompt_before_execute(
     if native_validate is not None:
         try:
             native_validate()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # native validation errors fall back to offline validation
             offline = validate_user_prompt_offline(command)
             message = str(exc).strip() or "UserPrompt.Validate() failed."
             if not offline.ok:

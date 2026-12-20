@@ -9,7 +9,6 @@ from unittest.mock import patch
 from tecan_common import native_acceleration
 from tecan_reader import common, pattern_library, project_index
 
-
 _IDENTIFIER_PATTERN = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 
 

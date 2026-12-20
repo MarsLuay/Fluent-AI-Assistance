@@ -7,13 +7,12 @@ fluentcoder that needs to resolve a catalog name to a file path.
 
 from __future__ import annotations
 
-import sqlite3
 import json
+import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Iterator, Optional
-
 
 DEFAULT_INDEX_PATH = Path(__file__).resolve().parent / "install_index.db"
 
@@ -29,15 +28,15 @@ class CatalogEntry:
     name: str
     category: str
     file_path: Path
-    grid_x: Optional[int] = None
-    grid_y: Optional[int] = None
-    dim_x_mm: Optional[float] = None
-    dim_y_mm: Optional[float] = None
-    dim_z_mm: Optional[float] = None
-    site_count: Optional[int] = None
-    functional_group: Optional[str] = None
+    grid_x: int | None = None
+    grid_y: int | None = None
+    dim_x_mm: float | None = None
+    dim_y_mm: float | None = None
+    dim_z_mm: float | None = None
+    site_count: int | None = None
+    functional_group: str | None = None
     component_kind: str = "unknown"
-    component_subtype: Optional[str] = None
+    component_subtype: str | None = None
 
 
 @dataclass(frozen=True)
@@ -55,7 +54,7 @@ class LiquidClassEntry:
 
     guid: str
     name: str
-    head: Optional[str]
+    head: str | None
     file_path: Path
     supported_heads: tuple[str, ...] = ()
 
@@ -209,7 +208,7 @@ def index_exists(db_path: Path | str | None = None) -> bool:
 # ── Queries ────────────────────────────────────────────────────────
 
 
-def resolve_by_name(name: str, *, db_path: Path | str | None = None) -> Optional[CatalogEntry]:
+def resolve_by_name(name: str, *, db_path: Path | str | None = None) -> CatalogEntry | None:
     """Return the unique component with this exact name for the active install, or None."""
     with open_index(db_path) as conn:
         install_key = _resolve_install_key(conn)
@@ -296,7 +295,7 @@ def category_counts(*, db_path: Path | str | None = None) -> dict[str, int]:
     return {r["category"]: r["n"] for r in rows}
 
 
-def resolve_workspace_by_name(name: str, *, db_path: Path | str | None = None) -> Optional[WorkspaceEntry]:
+def resolve_workspace_by_name(name: str, *, db_path: Path | str | None = None) -> WorkspaceEntry | None:
     with open_index(db_path) as conn:
         install_key = _resolve_install_key(conn)
         if not install_key:
@@ -310,7 +309,7 @@ def resolve_workspace_by_name(name: str, *, db_path: Path | str | None = None) -
     return WorkspaceEntry(guid=row["guid"], name=row["name"], file_path=Path(row["file_path"]))
 
 
-def resolve_workspace_by_guid(guid: str, *, db_path: Path | str | None = None) -> Optional[WorkspaceEntry]:
+def resolve_workspace_by_guid(guid: str, *, db_path: Path | str | None = None) -> WorkspaceEntry | None:
     with open_index(db_path) as conn:
         install_key = _resolve_install_key(conn)
         if not install_key:
@@ -326,7 +325,7 @@ def resolve_workspace_by_guid(guid: str, *, db_path: Path | str | None = None) -
 
 def resolve_connector_by_guid(
     guid: str, *, db_path: Path | str | None = None
-) -> Optional[ConnectorEntry]:
+) -> ConnectorEntry | None:
     """Return the connectors row matching ``guid`` exactly, or None."""
     with open_index(db_path) as conn:
         install_key = _resolve_install_key(conn)
@@ -343,7 +342,7 @@ def resolve_connector_by_guid(
 
 def resolve_connector_by_name(
     name: str, *, db_path: Path | str | None = None
-) -> Optional[ConnectorEntry]:
+) -> ConnectorEntry | None:
     """Return the unique connector with this exact name for the active install, or None."""
     with open_index(db_path) as conn:
         install_key = _resolve_install_key(conn)
@@ -360,7 +359,7 @@ def resolve_connector_by_name(
 
 def resolve_liquid_class_by_name(
     name: str, *, db_path: Path | str | None = None
-) -> Optional[LiquidClassEntry]:
+) -> LiquidClassEntry | None:
     """Return the liquid_classes row matching ``name`` exactly, or None."""
     with open_index(db_path) as conn:
         install_key = _resolve_install_key(conn)
@@ -372,13 +371,16 @@ def resolve_liquid_class_by_name(
         ).fetchone()
     if not row:
         return None
-    supported_heads = _json_tuple(row["supported_heads"]) if "supported_heads" in row.keys() else ()
+    columns = row.keys()
+    supported_heads = (
+        _json_tuple(row["supported_heads"]) if "supported_heads" in columns else ()
+    )
     if not supported_heads:
         try:
             from .xlqc import load_xlqc
 
             supported_heads = load_xlqc(Path(row["file_path"])).supported_heads
-        except Exception:
+        except Exception:  # noqa: BLE001  # unavailable component metadata has no supported-head hints
             supported_heads = ()
     return LiquidClassEntry(
         guid=row["guid"],
@@ -389,7 +391,7 @@ def resolve_liquid_class_by_name(
     )
 
 
-def install_info(*, db_path: Path | str | None = None) -> Optional[dict[str, str]]:
+def install_info(*, db_path: Path | str | None = None) -> dict[str, str] | None:
     """Return the install path / fingerprint / built_at row for the active install, or None."""
     with open_index(db_path) as conn:
         install_key = _resolve_install_key(conn)
@@ -406,7 +408,7 @@ def install_info(*, db_path: Path | str | None = None) -> Optional[dict[str, str
     return dict(row)
 
 
-def resolve_install_key(conn: sqlite3.Connection) -> Optional[str]:
+def resolve_install_key(conn: sqlite3.Connection) -> str | None:
     """Public alias for the active install key within an open index connection."""
     return _resolve_install_key(conn)
 
@@ -431,6 +433,8 @@ def _connector_entry_from_row(row: sqlite3.Row) -> ConnectorEntry:
 
 
 def _entry_from_row(row: sqlite3.Row) -> CatalogEntry:
+    # sqlite3.Row has no dict.get(); keys() contains the column names.
+    columns = row.keys()
     return CatalogEntry(
         guid=row["guid"],
         name=row["name"],
@@ -442,9 +446,15 @@ def _entry_from_row(row: sqlite3.Row) -> CatalogEntry:
         dim_y_mm=row["dim_y_mm"],
         dim_z_mm=row["dim_z_mm"],
         site_count=row["site_count"],
-        functional_group=row["functional_group"] if "functional_group" in row.keys() else None,
-        component_kind=row["component_kind"] if "component_kind" in row.keys() and row["component_kind"] else "unknown",
-        component_subtype=row["component_subtype"] if "component_subtype" in row.keys() else None,
+        functional_group=row["functional_group"] if "functional_group" in columns else None,
+        component_kind=(
+            row["component_kind"]
+            if "component_kind" in columns and row["component_kind"]
+            else "unknown"
+        ),
+        component_subtype=(
+            row["component_subtype"] if "component_subtype" in columns else None
+        ),
     )
 
 
@@ -633,7 +643,7 @@ def _migrate_install_key_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA_INDEX_SQL)
 
 
-def _resolve_install_key(conn: sqlite3.Connection) -> Optional[str]:
+def _resolve_install_key(conn: sqlite3.Connection) -> str | None:
     from .indexer import install_path_default
     from .paths import install_path_key
 

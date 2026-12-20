@@ -8,9 +8,9 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from fluentcoder.catalog.indexer import install_path_default  # noqa: E402
-from fluentcoder.catalog.inference import infer_category  # noqa: E402
-from fluentcoder.catalog.xcmp import load_xcmp  # noqa: E402
+from fluentcoder.catalog.indexer import install_path_default
+from fluentcoder.catalog.inference import infer_category
+from fluentcoder.catalog.xcmp import load_xcmp
 
 pytestmark = pytest.mark.fluentcontrol_shell
 
@@ -79,7 +79,7 @@ def _xcmp_top_name(path: Path) -> str:
                 if "<ObjectName>" in line:
                     s = line.split("<ObjectName>", 1)[1].split("</ObjectName>", 1)[0]
                     return s.strip()
-    except Exception:
+    except (OSError, UnicodeError):
         pass
     return ""
 

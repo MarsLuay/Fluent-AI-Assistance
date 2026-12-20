@@ -7,18 +7,18 @@ import hashlib
 import json
 import zipfile
 from collections import Counter
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from fluentcoder.expressions import (
     canonical_expression_command_id,
     canonical_expression_key,
-    extract_opaque_expression_references,
     expression_inventory_from_xscr_text,
+    extract_opaque_expression_references,
     registered_expression_field_paths,
     try_parse_expression,
 )
-
 
 EXPRESSION_PROVENANCE_SCHEMA_VERSION = "tecan.expression_provenance.v1"
 EXPRESSION_PROVENANCE_FILENAME = "expression_provenance.json"
@@ -502,9 +502,7 @@ def _expression_occurrence_matches_record(
     source_command_index = record.get("command_index")
     if source_command_index not in (None, "") and command_index in (None, ""):
         return False
-    if command_index not in (None, "") and str(command_index) != str(source_command_index or ""):
-        return False
-    return True
+    return not (command_index not in (None, "") and str(command_index) != str(source_command_index or ""))
 
 
 def _expression_matches_verified_record(

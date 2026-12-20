@@ -10,7 +10,6 @@ from mcp.server.fastmcp import FastMCP
 from .generation_options import GenerationOptions
 from .mcp_gateway import ProtocolBuilderGateway, json_text
 
-
 INSTRUCTIONS = """
 Use this server to inspect Tecan FluentControl exports, mine existing script
 patterns, diagnose logs, build reviewed request specifications, generate

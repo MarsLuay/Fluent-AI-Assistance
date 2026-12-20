@@ -13,7 +13,6 @@ from fluentcoder.ir.schema import ApplicationDriverMacroStep
 from fluentcoder.simulator.options import SimulationOptions
 from fluentcoder.worktable import Worktable
 
-
 _OBJECT = """<Object Type="Tecan.VisionX.ApplicationDriver.ApplicationDriverBase.ApplicationDriverMacro">
   <ApplicationDriverMacro Version="1" Name="Vendor_Run" ModuleName="VendorDevice">
     <ExecutionSettings>settings</ExecutionSettings>

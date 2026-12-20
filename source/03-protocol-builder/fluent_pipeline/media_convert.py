@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from collections import defaultdict
+from pathlib import Path
 from typing import Any
 
 from tecan_common.native_acceleration import ascii_lower as _native_ascii_lower
@@ -132,7 +132,11 @@ def find_dropped_video_source(media_dir: Path, slot: str) -> Path | None:
 
 def is_placeholder_image_slot(path: Path) -> bool:
     """Return True when ``path`` is missing, empty, or still the bundled placeholder PNG."""
-    from .protocol_ir import PLACEHOLDER_IMAGE_TEMPLATE_PATH, _MINIMAL_PLACEHOLDER_PNG, write_placeholder_image_slot
+    from .protocol_ir import (
+        _MINIMAL_PLACEHOLDER_PNG,
+        PLACEHOLDER_IMAGE_TEMPLATE_PATH,
+        write_placeholder_image_slot,
+    )
 
     if not path.is_file() or path.stat().st_size == 0:
         return True
@@ -236,7 +240,7 @@ def is_worktable_safe_gif(path: Path) -> bool:
                 return False
             if len(durations) > 1:
                 return False
-    except Exception:
+    except Exception:  # noqa: BLE001  # unavailable media decoder yields an unsupported result
         return False
     return True
 
@@ -346,11 +350,11 @@ def normalize_worktable_detail_gifs(
             results.append({"slot": slot, "destination": str(gif_path), "status": "skipped"})
             continue
         try:
-            from PIL import Image, ImageOps
+            from PIL import Image
 
             with Image.open(gif_path) as probe:
                 probe.verify()
-        except Exception:
+        except Exception:  # noqa: BLE001  # unavailable media decoder yields an unsupported result
             results.append(
                 {
                     "slot": slot,
@@ -625,8 +629,8 @@ def normalize_worktable_gif(
         source_width, source_height = im.size
         source_frames = getattr(im, "n_frames", 1)
         scale = min(target_width / source_width, target_height / source_height)
-        scaled_width = max(1, int(round(source_width * scale)))
-        scaled_height = max(1, int(round(source_height * scale)))
+        scaled_width = max(1, round(source_width * scale))
+        scaled_height = max(1, round(source_height * scale))
         left = (target_width - scaled_width) // 2
         top = (target_height - scaled_height) // 2
 

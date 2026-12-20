@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import re
+from pathlib import Path
 
 from fluent_pipeline.readiness_gates import (
     optional_diagnostic_gate_count,

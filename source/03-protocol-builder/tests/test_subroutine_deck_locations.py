@@ -5,15 +5,15 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 DEMO_GRIP_CLOSE = 11
 DEMO_GRIP_OPEN = 22
 
 from fluent_pipeline.subroutine_deck_locations import (
-    apply_capbc_prep_fixups_to_xscr,
-    apply_deck_location_fixups_to_xscr,
-    apply_subroutine_deck_location_bindings,
     CAPBC_PREP_GROUP_NAME,
+    apply_capbc_prep_fixups_to_xscr,
+    apply_subroutine_deck_location_bindings,
     capbc_prep_emit_order,
     emit_capbc_prep_set_variable_steps,
     extract_set_variable_defaults_from_xscr,
@@ -24,7 +24,6 @@ from fluent_pipeline.subroutine_deck_locations import (
     resolve_tube_deck_location,
     worktable_location_names,
 )
-
 
 ROOT = Path(__file__).resolve().parents[1]
 FULL_EXPORT = ROOT / "projects" / "full-export-20260611-142347-rga-a200-verification"
@@ -226,7 +225,7 @@ class SubroutineDeckLocationTests(unittest.TestCase):
 
         class _Ctx:
             root = FULL_EXPORT
-            manifest = {
+            manifest: ClassVar = {
                 "scripts": [
                     {
                         "object_name": "Demo_Script_2_50mL_v3.2",
@@ -269,7 +268,7 @@ class SubroutineDeckLocationTests(unittest.TestCase):
 
         class _Ctx:
             root = FULL_EXPORT
-            manifest = {
+            manifest: ClassVar = {
                 "scripts": [
                     {
                         "object_name": "Demo_Script_2_50mL_v3.2",
@@ -478,7 +477,7 @@ class SubroutineDeckLocationTests(unittest.TestCase):
 
         class _Ctx:
             root = FULL_EXPORT
-            manifest = {
+            manifest: ClassVar = {
                 **_sample_manifest(),
                 "scripts": [
                     {

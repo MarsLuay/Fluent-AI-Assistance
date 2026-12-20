@@ -10,18 +10,25 @@ collapsed.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
-from . import xml_compat as ET
+from fluentcoder.ir.driver_recovery import parse_driver_recovery_policy
 from tecan_common.native_acceleration import (
     ascii_case_insensitive_substring_match_groups as _native_ascii_substring_match_groups,
+)
+from tecan_common.native_acceleration import (
     xml_clean_text as _native_xml_clean_text,
+)
+from tecan_common.native_acceleration import (
     xml_first_direct_child_by_name as _native_xml_first_direct_child_by_name,
+)
+from tecan_common.native_acceleration import (
     xml_local_name as _native_xml_local_name,
 )
-from fluentcoder.ir.driver_recovery import parse_driver_recovery_policy
 
+from . import xml_compat as ET
 from .external_commands import (
     ambiguity_groups_for_contracts,
     build_driver_usage_contracts,

@@ -35,8 +35,7 @@ class ProtocolIrNativeStringsTests(unittest.TestCase):
             ]
         self.assertEqual(fallback, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "collapse_ascii_whitespace",
                 wraps=native_acceleration.collapse_ascii_whitespace,
@@ -48,8 +47,7 @@ class ProtocolIrNativeStringsTests(unittest.TestCase):
                 self.assertEqual(native_call.call_count, len(cases))
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "collapse_ascii_whitespace",
                 return_value=None,
@@ -118,8 +116,7 @@ class ProtocolIrNativeStringsTests(unittest.TestCase):
                 protocol_ir_module._bracket_variable_names(value)
                 for value in values
             ]
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
                 native_acceleration,
                 "bracket_variable_names",
                 wraps=native_acceleration.bracket_variable_names,
@@ -254,9 +251,8 @@ class ProtocolIrNativeStringsTests(unittest.TestCase):
             native_call.assert_any_call("VÍDEO")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                protocol_ir_compat_module, "_native_ascii_lower", return_value=None
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            protocol_ir_compat_module, "_native_ascii_lower", return_value=None
             ):
                 forced_fallback = [
                     protocol_ir_compat_module.media_slot_filename("slot", kind)
@@ -294,9 +290,8 @@ class ProtocolIrNativeStringsTests(unittest.TestCase):
             native_call.assert_any_call("NÖNE")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                protocol_ir_compat_module, "_native_ascii_lower", return_value=None
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            protocol_ir_compat_module, "_native_ascii_lower", return_value=None
             ):
                 forced_fallback = [
                     protocol_ir_compat_module._media_spec_rup_kind(spec)
@@ -341,9 +336,8 @@ class ProtocolIrNativeStringsTests(unittest.TestCase):
             native_call.assert_any_call("VÍDEO")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                protocol_ir_compat_module, "_native_ascii_lower", return_value=None
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            protocol_ir_compat_module, "_native_ascii_lower", return_value=None
             ):
                 forced_fallback = protocol_ir_compat_module._media_slot_specs_from_rows(rows)
         self.assertEqual(forced_fallback, expected)
@@ -381,9 +375,8 @@ class ProtocolIrNativeStringsTests(unittest.TestCase):
             native_call.assert_any_call("ÍMAGE")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                protocol_ir_compat_module, "_native_ascii_lower", return_value=None
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            protocol_ir_compat_module, "_native_ascii_lower", return_value=None
             ):
                 forced_fallback = [
                     protocol_ir_compat_module.prompt_step_media_path(item)
@@ -448,9 +441,8 @@ class ProtocolIrNativeStringsTests(unittest.TestCase):
             native_call.assert_any_call("VÍDEO")
         self.assertEqual(actual, expected)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                protocol_ir_compat_module, "_native_ascii_lower", return_value=None
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            protocol_ir_compat_module, "_native_ascii_lower", return_value=None
             ):
                 forced_fallback = select_slots()
         self.assertEqual(forced_fallback, expected)
@@ -525,9 +517,8 @@ class ProtocolIrNativeStringsTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(actual_annotations, expected_annotations)
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                protocol_ir_compat_module, "_native_ascii_lower", return_value=None
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            protocol_ir_compat_module, "_native_ascii_lower", return_value=None
             ):
                 forced_fallback = resolve_modes()
                 forced_annotations = [

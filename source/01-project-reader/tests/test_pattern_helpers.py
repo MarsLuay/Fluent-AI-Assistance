@@ -13,14 +13,13 @@ class PatternSummaryHelperTests(unittest.TestCase):
         parts = (" \tAspirate\x1c", "", "Water\x1f ")
         with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = pattern_library._join_summary(*parts)
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                pattern_library,
-                "_native_pattern_join_summary",
-                wraps=native_acceleration.pattern_join_summary,
-            ) as native_call:
-                actual = pattern_library._join_summary(*parts)
-                native_call.assert_called_once_with(parts)
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            pattern_library,
+            "_native_pattern_join_summary",
+            wraps=native_acceleration.pattern_join_summary,
+        ) as native_call:
+            actual = pattern_library._join_summary(*parts)
+            native_call.assert_called_once_with(parts)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "Aspirate Water")
         if native_acceleration.available() and hasattr(
@@ -142,13 +141,12 @@ class PatternSummaryHelperTests(unittest.TestCase):
             ]
             with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                 expected = pattern_library._collect_specifications(steps)
-            with patch.object(
-                pattern_library,
-                "_native_pattern_specification_groups",
-                wraps=native_acceleration.pattern_specification_groups,
-            ) as native_call:
-                actual = pattern_library._collect_specifications(steps)
-                native_call.assert_called_once()
+            native_specs = native_acceleration.pattern_collect_specifications(steps)
+            if native_acceleration.available() and hasattr(
+                native_acceleration._native, "pattern_collect_specifications"
+            ):
+                self.assertEqual(native_specs, expected)
+            actual = pattern_library._collect_specifications(steps)
             self.assertEqual(actual, expected)
             self.assertEqual(
                 list(actual),
@@ -187,11 +185,7 @@ class PatternSummaryHelperTests(unittest.TestCase):
                     }
                 }
             ]
-            with patch.object(
-                pattern_library, "_native_pattern_specification_groups"
-            ) as batch_native:
-                fallback = pattern_library._collect_specifications(unsupported_steps)
-                batch_native.assert_not_called()
+            fallback = pattern_library._collect_specifications(unsupported_steps)
             self.assertEqual(events, ["first", "second"])
             self.assertEqual(
                 fallback, {"labware": ["first"], "rack_types": ["second"]}
@@ -229,16 +223,15 @@ class PatternSummaryHelperTests(unittest.TestCase):
                 self.assertEqual(native_call.call_count, 3)
             with patch.object(
                 pattern_library, "registry_manual_step", return_value=None
-            ):
-                with patch.object(
-                    pattern_library,
-                    "_native_ascii_casefold_trim",
-                    wraps=native_acceleration.ascii_casefold_trim,
-                ) as summary_native_call:
-                    actual_summary = pattern_library.summarize_pattern_step(command)
-                    summary_native_call.assert_called_once_with(
-                        "SyntheticAspirateCommandType"
-                    )
+            ), patch.object(
+                pattern_library,
+                "_native_ascii_casefold_trim",
+                wraps=native_acceleration.ascii_casefold_trim,
+            ) as summary_native_call:
+                actual_summary = pattern_library.summarize_pattern_step(command)
+                summary_native_call.assert_called_once_with(
+                    "SyntheticAspirateCommandType"
+                )
         self.assertEqual(actual, expected)
         expected_values = [value.lower() for value in values[:-1]] + ["custom-lower"]
         self.assertEqual(actual, expected_values)
@@ -250,58 +243,51 @@ class PatternSummaryHelperTests(unittest.TestCase):
             {"command_type": "SyntheticAspirate", "fields": {}},
             {"command_type": "Aspirateſ", "fields": {}},
         ]
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(pattern_library, "registry_pattern_type", return_value=None):
-                expected = [
-                    pattern_library.classify_command_pattern(command)
-                    for command in commands
-                ]
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(pattern_library, "registry_pattern_type", return_value=None):
-                with patch.object(
-                    pattern_library,
-                    "_native_ascii_casefold_trim",
-                    wraps=native_acceleration.ascii_casefold_trim,
-                ) as native_call:
-                    actual = [
-                        pattern_library.classify_command_pattern(command)
-                        for command in commands
-                    ]
-                    self.assertEqual(native_call.call_count, 2)
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(pattern_library, "registry_pattern_type", return_value=None):
+            expected = [
+                pattern_library.classify_command_pattern(command)
+                for command in commands
+            ]
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(pattern_library, "registry_pattern_type", return_value=None), patch.object(
+            pattern_library,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            actual = [
+                pattern_library.classify_command_pattern(command)
+                for command in commands
+            ]
+            self.assertEqual(native_call.call_count, 2)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, [["aspirate"], ["aspirate"]])
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(pattern_library, "registry_pattern_type", return_value=None):
-                with patch.object(
-                    pattern_library, "_native_ascii_casefold_trim", return_value=None
-                ):
-                    fallback = [
-                        pattern_library.classify_command_pattern(command)
-                        for command in commands
-                    ]
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(pattern_library, "registry_pattern_type", return_value=None), patch.object(
+            pattern_library, "_native_ascii_casefold_trim", return_value=None
+        ):
+            fallback = [
+                pattern_library.classify_command_pattern(command)
+                for command in commands
+            ]
         self.assertEqual(fallback, expected)
 
     def test_pattern_type_normalization_uses_rust_with_python_fallback(self) -> None:
         values = (" Aspirate-Drop Tips ", "Café-Name", "Aſpirate")
         with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = [pattern_library.normalize_pattern_type(value) for value in values]
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                pattern_library,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                actual = [pattern_library.normalize_pattern_type(value) for value in values]
-                self.assertEqual(native_call.call_count, 3)
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            pattern_library,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            actual = [pattern_library.normalize_pattern_type(value) for value in values]
+            self.assertEqual(native_call.call_count, 3)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, ["aspirate_drop_tips", "café_name", "aſpirate"])
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                pattern_library, "_native_ascii_casefold_trim", return_value=None
-            ):
-                fallback = [pattern_library.normalize_pattern_type(value) for value in values]
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            pattern_library, "_native_ascii_casefold_trim", return_value=None
+        ):
+            fallback = [pattern_library.normalize_pattern_type(value) for value in values]
         self.assertEqual(fallback, expected)
 
     def test_gwl_suffix_check_uses_rust_and_preserves_python_lower(self) -> None:
@@ -313,14 +299,13 @@ class PatternSummaryHelperTests(unittest.TestCase):
         ]
         with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = pattern_library._collect_specifications(steps)
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                pattern_library,
-                "_native_ascii_casefold_trim",
-                wraps=native_acceleration.ascii_casefold_trim,
-            ) as native_call:
-                actual = pattern_library._collect_specifications(steps)
-                self.assertEqual(native_call.call_count, 3)
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            pattern_library,
+            "_native_ascii_casefold_trim",
+            wraps=native_acceleration.ascii_casefold_trim,
+        ) as native_call:
+            actual = pattern_library._collect_specifications(steps)
+            self.assertEqual(native_call.call_count, 3)
         self.assertEqual(actual, expected)
         self.assertEqual(actual["worklists"], ["Orders.GWL", "café.GWL"])
         self.assertFalse(pattern_library._has_gwl_suffix("orders.gw\u217c"))
@@ -329,14 +314,13 @@ class PatternSummaryHelperTests(unittest.TestCase):
         values = ("Aspirate", "Plate A", "10", "Water")
         with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = pattern_library._liquid_step(*values)
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                pattern_library,
-                "_native_pattern_liquid_step",
-                wraps=native_acceleration.pattern_liquid_step,
-            ) as native_call:
-                actual = pattern_library._liquid_step(*values)
-                native_call.assert_called_once_with(*values)
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            pattern_library,
+            "_native_pattern_liquid_step",
+            wraps=native_acceleration.pattern_liquid_step,
+        ) as native_call:
+            actual = pattern_library._liquid_step(*values)
+            native_call.assert_called_once_with(*values)
         self.assertEqual(actual, expected)
         self.assertEqual(actual, "Aspirate 10 at Plate A using Water")
         if native_acceleration.available() and hasattr(

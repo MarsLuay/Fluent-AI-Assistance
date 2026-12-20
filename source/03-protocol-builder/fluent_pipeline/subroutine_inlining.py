@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import copy
 import re
-from . import xml_compat as ET
 from pathlib import Path
 from typing import Any
 
+from . import xml_compat as ET
 from .legacy_driver_subroutines import legacy_driver_macros_in_subroutines
 from .protocol_ir import protocol_ir_from_xscr
 from .subroutine_dependencies import (
@@ -15,7 +15,6 @@ from .subroutine_dependencies import (
     norm_subroutine_key,
     resolve_subroutine_dependencies,
 )
-
 
 DEFAULT_SUBROUTINE_ERROR_POLICY = "inline_local_on_error"
 SUBROUTINE_INLINING_ASSUMPTION_ID = "problem_subroutines_inlined_locally"
@@ -387,7 +386,7 @@ def _local_steps_for_action(
         return []
     try:
         source_ir = protocol_ir_from_xscr(path, source_name=f"inlined subroutine {action.get('ref') or record.get('ref')}")
-    except Exception:
+    except Exception:  # noqa: BLE001  # unreadable referenced subroutine is not inlined
         return []
     _merge_ir_tables(ir, source_ir)
 

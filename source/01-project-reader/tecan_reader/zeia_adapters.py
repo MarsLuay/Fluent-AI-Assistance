@@ -2,25 +2,53 @@
 
 from __future__ import annotations
 
+import re
+import zipfile
 from contextlib import nullcontext
 from dataclasses import dataclass
-import re
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
-import zipfile
 
 from tecan_common.native_acceleration import (
     ascii_casefold_trim as _native_ascii_casefold_trim,
+)
+from tecan_common.native_acceleration import (
     ascii_lower_required as _native_ascii_lower,
+)
+from tecan_common.native_acceleration import (
     collapse_ascii_whitespace as _native_collapse_ascii_whitespace,
+)
+from tecan_common.native_acceleration import (
     count_string_groups as _native_count_string_groups,
+)
+from tecan_common.native_acceleration import (
     count_xscr_object_type_attributes as _native_count_xscr_object_type_attributes,
+)
+from tecan_common.native_acceleration import (
     extract_data_store_versions as _native_extract_data_store_versions,
+)
+from tecan_common.native_acceleration import (
     has_gwl_record_prefix as _native_has_gwl_record_prefix,
+)
+from tecan_common.native_acceleration import (
     has_visionx_namespace as _native_has_visionx_namespace,
-    zeia_object_kind_from_suffix as _native_zeia_object_kind_from_suffix,
+)
+from tecan_common.native_acceleration import (
+    path_suffixes_with_fallback as _native_path_suffixes_with_fallback,
+)
+from tecan_common.native_acceleration import (
     xml_regex_first_value as _native_xml_regex_first_value,
+)
+from tecan_common.native_acceleration import (
     xml_unknown_text_fields as _native_xml_unknown_text_fields,
+)
+from tecan_common.native_acceleration import (
+    zeia_object_kind_from_suffix as _native_zeia_object_kind_from_suffix,
+)
+from tecan_common.native_acceleration import (
+    zeia_probe_member_indexes as _native_zeia_probe_member_indexes,
+)
+from tecan_common.native_acceleration import (
     zeia_xml_structural_flags as _native_zeia_xml_structural_flags,
 )
 from tecan_common.performance import (
@@ -40,7 +68,7 @@ from tecan_common.zeia_limits import (
     normalize_zeia_member_name,
 )
 
-from .common import extension_counts
+from .common import extension_counts, extension_counts_from_suffixes
 from .diagnostics import (
     DiagnosticCode,
     IngestionArchiveError,
@@ -55,8 +83,8 @@ from .project_model import (
     derive_base_worktable_identity,
     normalize_record,
 )
-from .script import inspect_xscr_text
 from .scheduler import inspect_scheduler_text, is_scheduler_artifact
+from .script import inspect_xscr_text
 from .task_input import inspect_twl_text
 from .xmlobj import inspect_xml_object_text
 
@@ -107,7 +135,7 @@ class DetectionResult:
     def selected(self) -> AdapterMatch | None:
         if self.status != "supported" or not self.matches:
             return None
-        return sorted(self.matches, key=lambda item: (-item.confidence, item.adapter_id))[0]
+        return min(self.matches, key=lambda item: (-item.confidence, item.adapter_id))
 
     def to_dict(self) -> dict[str, Any]:
         selected = self.selected
@@ -263,7 +291,8 @@ def probe_zeia(
                 max_member_uncompressed_bytes=max_member_uncompressed_bytes,
                 max_compression_ratio=max_compression_ratio,
             )
-            archive = _build_probe(zf, inventory)
+            raw_suffixes, _normalized_suffixes = _archive_member_suffixes(inventory)
+            archive = _build_probe(zf, inventory, raw_suffixes)
     except ZeiaArchiveValidationError as exc:
         raise IngestionArchiveError(
             str(exc), _archive_validation_diagnostic(archive_path, exc)
@@ -413,6 +442,16 @@ def ingest_zeia(
     """Normalize one complete export through the selected adapter."""
 
     archive_path = Path(path).expanduser().resolve()
+    resolved_archive_path = str(archive_path)
+
+    def normalize_archive_record(record: Any, kind: str) -> dict[str, Any]:
+        return normalize_record(
+            record,
+            kind=kind,
+            source_archive=archive_path,
+            _resolved_source_archive=resolved_archive_path,
+        )
+
     if _archive is None and (not archive_path.exists() or not zipfile.is_zipfile(archive_path)):
         detection = probe_zeia(
             archive_path,
@@ -446,8 +485,9 @@ def ingest_zeia(
                 max_member_uncompressed_bytes=max_member_uncompressed_bytes,
                 max_compression_ratio=max_compression_ratio,
             )
+            raw_suffixes, normalized_suffixes = _archive_member_suffixes(inventory)
             detection = _detection_from_probe(
-                _build_probe(zf, inventory), archive_path
+                _build_probe(zf, inventory, raw_suffixes), archive_path
             )
             if detection.status != "supported":
                 raise ZeiaFormatError(detection)
@@ -457,15 +497,15 @@ def ingest_zeia(
                     DetectionResult("unsupported", detection.entries, (), ("no adapter selected",))
                 )
             eligible_member_counts = _eligible_member_counts(
-                inventory.names
+                inventory.names, suffixes=normalized_suffixes
             )
             oversized_members = [
                 member.name
-                for member in inventory.members
+                for member_index, member in enumerate(inventory.members)
                 for info in (member.info,)
-                if not info.is_dir()
+                if not member.is_dir
                 and info.file_size > MAX_XML_BYTES
-                and _casefold_path_text(Path(member.name).suffix)
+                and normalized_suffixes[member_index]
                 in {".xscr", *XML_OBJECT_EXTS}
                 and not _is_known_irrelevant_metadata(member.name)
             ]
@@ -478,30 +518,30 @@ def ingest_zeia(
                 "zeia.member_inspection_and_normalization",
                 archive_member_count=len(inventory.members),
             )
-            for member in inventory.members:
+            for member_index, member in enumerate(inventory.members):
                 info = member.info
-                if info.is_dir():
+                if member.is_dir:
                     continue
                 entry = member.name
-                suffix = _casefold_path_text(Path(entry).suffix)
+                suffix = normalized_suffixes[member_index]
                 if suffix == ".xscr":
                     if script_limit is not None and len(scripts) >= script_limit:
                         continue
                     try:
                         scripts.append(
-                            normalize_record(
+                            normalize_archive_record(
                                 _inspect_script_member(
                                     _read_member_data(zf, info),
                                     entry,
                                     size_bytes=info.file_size,
                                 ),
                                 kind="script",
-                                source_archive=archive_path,
                             )
                         )
                     except (OSError, zipfile.BadZipFile):
                         raise
-                    except Exception as exc:
+                    # Collect arbitrary parser failures per member; do not abort the archive.
+                    except Exception as exc:  # noqa: BLE001
                         errors.append(
                             _parse_error(entry, exc, suffix=suffix, parser="xscr", archive_path=archive_path)
                         )
@@ -509,15 +549,15 @@ def ingest_zeia(
                     try:
                         data = _read_member_data(zf, info)
                         task_inputs.append(
-                            normalize_record(
+                            normalize_archive_record(
                                 inspect_twl_text(data.decode("utf-8-sig"), source_name=entry),
                                 kind="task_input",
-                                source_archive=archive_path,
                             )
                         )
                     except (OSError, zipfile.BadZipFile):
                         raise
-                    except Exception as exc:
+                    # Collect arbitrary parser failures per member; do not abort the archive.
+                    except Exception as exc:  # noqa: BLE001
                         errors.append(
                             _parse_error(entry, exc, suffix=suffix, parser="twl", archive_path=archive_path)
                         )
@@ -528,15 +568,15 @@ def ingest_zeia(
                             oversized_members.append(entry)
                         text = data.decode("utf-8-sig")
                         worklists.append(
-                            normalize_record(
+                            normalize_archive_record(
                                 inspect_gwl_lines(text.splitlines(), source_name=entry),
                                 kind="worklist",
-                                source_archive=archive_path,
                             )
                         )
                     except (OSError, zipfile.BadZipFile):
                         raise
-                    except Exception as exc:
+                    # Collect arbitrary parser failures per member; do not abort the archive.
+                    except Exception as exc:  # noqa: BLE001
                         errors.append(
                             _parse_error(entry, exc, suffix=suffix, parser="gwl", archive_path=archive_path)
                         )
@@ -550,15 +590,15 @@ def ingest_zeia(
                             scheduler = inspect_scheduler_text(raw_text, source_name=entry)
                             for process in scheduler.get("scheduler_processes", []):
                                 scheduler_processes.append(
-                                    normalize_record(process, kind="scheduler_process", source_archive=archive_path)
+                                    normalize_archive_record(process, kind="scheduler_process")
                                 )
                             for task in scheduler.get("scheduler_tasks", []):
                                 scheduler_tasks.append(
-                                    normalize_record(task, kind="scheduler_task", source_archive=archive_path)
+                                    normalize_archive_record(task, kind="scheduler_task")
                                 )
                             if scheduler_processes or scheduler_tasks:
                                 continue
-                        record = normalize_record(
+                        record = normalize_archive_record(
                             _inspect_object_member(
                                 raw_data,
                                 entry,
@@ -566,7 +606,6 @@ def ingest_zeia(
                                 size_bytes=info.file_size,
                             ),
                             kind=_object_kind(suffix),
-                            source_archive=archive_path,
                         )
                         objects.append(record)
                         diagnostic = _object_subtype_diagnostic(record, entry, suffix)
@@ -574,7 +613,8 @@ def ingest_zeia(
                             errors.append(diagnostic)
                     except (OSError, zipfile.BadZipFile):
                         raise
-                    except Exception as exc:
+                    # Collect arbitrary parser failures per member; do not abort the archive.
+                    except Exception as exc:  # noqa: BLE001
                         # Preserve every failed member as a classified diagnostic;
                         # completeness and readiness decide whether it is blocking.
                         errors.append(
@@ -590,7 +630,7 @@ def ingest_zeia(
                     if object_limit is not None and len(objects) >= object_limit:
                         continue
                     objects.append(
-                        normalize_record(
+                        normalize_archive_record(
                             {
                                 "kind": "asset",
                                 "source": entry,
@@ -608,7 +648,6 @@ def ingest_zeia(
                                 "source_metadata": {"asset_extension": suffix},
                             },
                             kind="asset",
-                            source_archive=archive_path,
                         )
                     )
             finish_performance_marker(
@@ -650,7 +689,11 @@ def ingest_zeia(
         )
     source_metadata = {
         "entry_count": len(detection.entries),
-        "extension_counts": extension_counts(detection.entries),
+        "extension_counts": (
+            extension_counts(detection.entries)
+            if any(not entry.isascii() for entry in detection.entries)
+            else extension_counts_from_suffixes(normalized_suffixes)
+        ),
         "script_count_total": eligible_member_counts["scripts"],
         "format_family": selected.format_family,
         "software_family": detection.to_dict()["software_family"],
@@ -720,17 +763,60 @@ def inspect_canonical_archive(path: str | Path, **kwargs: Any) -> InspectionRepo
     return InspectionReport(ingest_zeia(path, **kwargs))
 
 
+def _archive_path_suffixes(paths: list[str]) -> list[str]:
+    native_result = _native_path_suffixes_with_fallback(paths)
+    if native_result is None:
+        return [Path(path).suffix.casefold() for path in paths]
+    native_suffixes, needs_pathlib_fallback = native_result
+    if not needs_pathlib_fallback:
+        return native_suffixes
+    return [
+        Path(path).suffix.casefold() if not suffix else suffix
+        for path, suffix in zip(paths, native_suffixes, strict=True)
+    ]
+
+
+def _archive_member_suffixes(
+    inventory: ZeiaArchiveInventory,
+) -> tuple[list[str], list[str]]:
+    raw_paths = [member.info.filename for member in inventory.members]
+    raw_suffixes = _archive_path_suffixes(raw_paths)
+    if inventory.names_unchanged:
+        return raw_suffixes, raw_suffixes
+    normalized_paths = [member.name for member in inventory.members]
+    return raw_suffixes, _archive_path_suffixes(normalized_paths)
+
+
 def _build_probe(
-    zf: zipfile.ZipFile, inventory: ZeiaArchiveInventory
+    zf: zipfile.ZipFile, inventory: ZeiaArchiveInventory, suffixes: list[str]
 ) -> ArchiveProbe:
     entries = inventory.names
+    native_candidates = _native_zeia_probe_member_indexes(
+        suffixes, [member.is_dir for member in inventory.members]
+    )
+    if native_candidates is None:
+        paired_members = zip(inventory.members, suffixes, strict=True)
+        xml_indexes = (
+            index
+            for index, (member, suffix) in enumerate(paired_members)
+            if not member.is_dir
+            and suffix
+            in {
+                ".xscr", ".xcmp", ".xwsp", ".xlqc", ".xlcp", ".xsit", ".xcon", ".xml", ".twl"
+            }
+        )
+        paired_members = zip(inventory.members, suffixes, strict=True)
+        worklist_indexes = (
+            index
+            for index, (member, suffix) in enumerate(paired_members)
+            if not member.is_dir and suffix in {".gwl", ".twl"}
+        )
+    else:
+        xml_indexes, worklist_indexes = native_candidates
     samples: list[tuple[str, str]] = []
-    for member in inventory.members:
+    for member_index in xml_indexes:
+        member = inventory.members[member_index]
         info = member.info
-        if info.is_dir() or _casefold_path_text(Path(info.filename).suffix) not in {
-            ".xscr", ".xcmp", ".xwsp", ".xlqc", ".xlcp", ".xsit", ".xcon", ".xml", ".twl"
-        }:
-            continue
         if len(samples) >= 32:
             break
         try:
@@ -787,14 +873,14 @@ def _build_probe(
     has_worklist_structure = False
     has_task_input_structure = False
     worklist_samples = 0
-    for member in inventory.members:
+    for member_index in worklist_indexes:
+        member = inventory.members[member_index]
         info = member.info
-        if info.is_dir() or _casefold_path_text(Path(info.filename).suffix) not in {".gwl", ".twl"}:
-            continue
+        suffix = suffixes[member_index]
         if worklist_samples >= 32:
             break
         worklist_samples += 1
-        if _casefold_path_text(Path(info.filename).suffix) == ".twl":
+        if suffix == ".twl":
             has_task_input_structure = True
             continue
         try:
@@ -1064,11 +1150,17 @@ def _casefold_path_text(value: str) -> str:
     return value.casefold()
 
 
-def _eligible_member_counts(entries: list[str] | tuple[str, ...]) -> dict[str, int]:
-    if type(entries) in (list, tuple) and all(
+def _eligible_member_counts(
+    entries: list[str] | tuple[str, ...],
+    *,
+    suffixes: list[str] | None = None,
+) -> dict[str, int]:
+    if suffixes is None and type(entries) in (list, tuple) and all(
         type(entry) is str or type(entry) is _PATH_TYPE for entry in entries
     ):
-        suffixes = [_casefold_path_text(Path(entry).suffix) for entry in entries]
+        suffixes = _archive_path_suffixes([str(entry) for entry in entries])
+
+    if suffixes is not None:
         native = _native_count_string_groups(
             suffixes,
             {
@@ -1080,6 +1172,13 @@ def _eligible_member_counts(entries: list[str] | tuple[str, ...]) -> dict[str, i
         )
         if native is not None:
             return native
+        return {
+            "scripts": sum(suffix == ".xscr" for suffix in suffixes),
+            "objects": sum(suffix in XML_OBJECT_EXTS | ASSET_EXTS for suffix in suffixes),
+            "worklists": sum(suffix == ".gwl" for suffix in suffixes),
+            "task_inputs": sum(suffix in TASK_INPUT_EXTS for suffix in suffixes),
+        }
+
     return {
         "scripts": sum(
             1 for entry in entries if _casefold_path_text(Path(entry).suffix) == ".xscr"

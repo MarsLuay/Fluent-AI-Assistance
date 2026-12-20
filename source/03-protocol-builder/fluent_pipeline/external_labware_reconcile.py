@@ -7,7 +7,8 @@ recomputed here.
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 LOGICAL_OPERATIONS = frozenset({"AddLabware", "RemoveLabware", "SetLocation"})
 OUTCOME_MEANINGS = frozenset({"success", "failure", "unknown"})

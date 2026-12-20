@@ -7,7 +7,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import tecan_worklist.optimizer as optimizer_module
 from tecan_common import native_acceleration
+from tecan_common.gwl import (
+    _clean as clean_gwl_field,
+)
+from tecan_common.gwl import (
+    _format_volume as format_gwl_volume,
+)
 from tecan_common.worklist_contract import (
     ExecuteWorklistContract,
     LoadWorklistContract,
@@ -15,13 +22,11 @@ from tecan_common.worklist_contract import (
     normalize_load_worklist,
     parse_command_tip_mask,
     parse_selected_tip_indexes,
+)
+from tecan_common.worklist_contract import (
     _normalize_tip_system as normalize_tip_system,
 )
 from tecan_worklist.cli import main
-from tecan_common.gwl import (
-    _clean as clean_gwl_field,
-    _format_volume as format_gwl_volume,
-)
 from tecan_worklist.gwl import (
     Break,
     Comment,
@@ -30,6 +35,7 @@ from tecan_worklist.gwl import (
     RawRecord,
     SetDiTiType,
     Wash,
+    Worklist,
     parse_gwl,
     parse_gwl_line,
     parse_gwl_lines,
@@ -37,15 +43,14 @@ from tecan_worklist.gwl import (
     parse_tip_selection,
     serialize_gwl,
 )
-import tecan_worklist.optimizer as optimizer_module
 from tecan_worklist.optimizer import (
+    _append_tip_diagnostic,
+    _barrier_reason,
+    _window_properties,
     analyze_worklist,
     optimize_worklist,
     parse_enabled_tip_mask,
     semantic_equivalent,
-    _append_tip_diagnostic,
-    _barrier_reason,
-    _window_properties,
 )
 from tecan_worklist.transfer import (
     Transfer,
@@ -53,10 +58,13 @@ from tecan_worklist.transfer import (
     load_transfers,
     validate_transfers,
     well_to_position,
+)
+from tecan_worklist.transfer import (
     _parse_bool as parse_transfer_bool,
+)
+from tecan_worklist.transfer import (
     _row_name_to_index as transfer_row_name_to_index,
 )
-from tecan_worklist.gwl import Worklist
 
 
 def _transfer(index: int, *, tip: str, source: int | None = None, destination: int | None = None) -> tuple[Pipette, Pipette]:
@@ -98,17 +106,16 @@ class WorklistSemanticsTests(unittest.TestCase):
             for disabled in ("1", "0"):
                 with patch.dict(
                     "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": disabled}
-                ):
-                    with patch.object(
-                        native_acceleration._native,
-                        "worklist_ascii_uppercase",
-                        wraps=native_acceleration._native.worklist_ascii_uppercase,
-                    ) as rust_uppercaser:
-                        actual = outcome_for(operation)
-                        if rust_supported:
-                            rust_uppercaser.assert_called_once_with(normalized)
-                        else:
-                            rust_uppercaser.assert_not_called()
+                ), patch.object(
+                    native_acceleration._native,
+                    "worklist_ascii_uppercase",
+                    wraps=native_acceleration._native.worklist_ascii_uppercase,
+                ) as rust_uppercaser:
+                    actual = outcome_for(operation)
+                    if rust_supported:
+                        rust_uppercaser.assert_called_once_with(normalized)
+                    else:
+                        rust_uppercaser.assert_not_called()
                 self.assertEqual(actual, expected, (operation, disabled))
 
     def test_wash_scheme_normalization_uses_rust_with_python_parity(self):
@@ -145,17 +152,16 @@ class WorklistSemanticsTests(unittest.TestCase):
             for disabled in ("1", "0"):
                 with patch.dict(
                     "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": disabled}
-                ):
-                    with patch.object(
-                        native_acceleration._native,
-                        "worklist_wash_type",
-                        wraps=native_acceleration._native.worklist_wash_type,
-                    ) as rust_formatter:
-                        actual = outcome_for(scheme)
-                        if native_supported:
-                            rust_formatter.assert_called_once_with(scheme)
-                        else:
-                            rust_formatter.assert_not_called()
+                ), patch.object(
+                    native_acceleration._native,
+                    "worklist_wash_type",
+                    wraps=native_acceleration._native.worklist_wash_type,
+                ) as rust_formatter:
+                    actual = outcome_for(scheme)
+                    if native_supported:
+                        rust_formatter.assert_called_once_with(scheme)
+                    else:
+                        rust_formatter.assert_not_called()
                 self.assertEqual(actual, expected, (repr(scheme), disabled))
 
     def test_transfer_boolean_parser_matches_python_and_falls_back(self):
@@ -264,23 +270,22 @@ class WorklistSemanticsTests(unittest.TestCase):
             ("1", 0, False),
         ]
         for value, channels, valid in fallback_cases:
-            with self.subTest(fallback=value, channels=channels):
-                with patch.dict(
-                    "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
-                ):
-                    self.assertIsNone(
-                        native_acceleration.worklist_parse_enabled_tip_mask(
-                            value, channels
-                        )
+            with self.subTest(fallback=value, channels=channels), patch.dict(
+                "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+            ):
+                self.assertIsNone(
+                    native_acceleration.worklist_parse_enabled_tip_mask(
+                        value, channels
                     )
-                    if valid:
-                        self.assertEqual(
-                            parse_enabled_tip_mask(value, supported_channels=channels),
-                            1,
-                        )
-                    else:
-                        with self.assertRaises(ValueError):
-                            parse_enabled_tip_mask(value, supported_channels=channels)
+                )
+                if valid:
+                    self.assertEqual(
+                        parse_enabled_tip_mask(value, supported_channels=channels),
+                        1,
+                    )
+                else:
+                    with self.assertRaises(ValueError):
+                        parse_enabled_tip_mask(value, supported_channels=channels)
 
     def test_native_contract_tip_parsers_match_python_and_fall_back_on_edges(self):
         if not native_acceleration.available() or not hasattr(
@@ -413,14 +418,13 @@ class WorklistSemanticsTests(unittest.TestCase):
             return_value=None,
         ):
             expected = worklist.counts()
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration._native,
-                "worklist_count_record_types",
-                wraps=native_acceleration._native.worklist_count_record_types,
-            ) as rust_counter:
-                actual = worklist.counts()
-                rust_counter.assert_called_once()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration._native,
+            "worklist_count_record_types",
+            wraps=native_acceleration._native.worklist_count_record_types,
+        ) as rust_counter:
+            actual = worklist.counts()
+            rust_counter.assert_called_once()
         self.assertEqual(list(actual.items()), list(expected.items()))
         self.assertEqual(actual, {"C": 2, "A": 1, "D": 1, "W": 1, "B": 1, "X": 1})
 
@@ -466,17 +470,16 @@ class WorklistSemanticsTests(unittest.TestCase):
                     and value.isascii()
                     and not any(0x1C <= ord(character) <= 0x1F for character in value)
                 )
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration._native,
-                        "worklist_clean_field",
-                        wraps=native_acceleration._native.worklist_clean_field,
-                    ) as rust_cleaner:
-                        actual = clean_gwl_field(value)
-                        if native_supported:
-                            rust_cleaner.assert_called_once_with(value)
-                        else:
-                            rust_cleaner.assert_not_called()
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration._native,
+                    "worklist_clean_field",
+                    wraps=native_acceleration._native.worklist_clean_field,
+                ) as rust_cleaner:
+                    actual = clean_gwl_field(value)
+                    if native_supported:
+                        rust_cleaner.assert_called_once_with(value)
+                    else:
+                        rust_cleaner.assert_not_called()
                 self.assertEqual(actual, expected)
 
                 with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
@@ -536,17 +539,16 @@ class WorklistSemanticsTests(unittest.TestCase):
                         )
                     )
                 )
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration._native,
-                        "worklist_format_volume",
-                        wraps=native_acceleration._native.worklist_format_volume,
-                    ) as rust_formatter:
-                        actual = format_gwl_volume(value)
-                        if rust_attempted:
-                            rust_formatter.assert_called_once_with(value)
-                        else:
-                            rust_formatter.assert_not_called()
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration._native,
+                    "worklist_format_volume",
+                    wraps=native_acceleration._native.worklist_format_volume,
+                ) as rust_formatter:
+                    actual = format_gwl_volume(value)
+                    if rust_attempted:
+                        rust_formatter.assert_called_once_with(value)
+                    else:
+                        rust_formatter.assert_not_called()
                 self.assertEqual(actual, expected)
 
                 with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
@@ -613,14 +615,13 @@ class WorklistSemanticsTests(unittest.TestCase):
         for text in texts:
             with self.subTest(text=text):
                 expected = "C;" + text.replace("\n", "\\n")
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration._native,
-                        "worklist_comment_line",
-                        wraps=native_acceleration._native.worklist_comment_line,
-                    ) as rust_serializer:
-                        actual = Comment(text).to_line()
-                        rust_serializer.assert_called_once_with(text)
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration._native,
+                    "worklist_comment_line",
+                    wraps=native_acceleration._native.worklist_comment_line,
+                ) as rust_serializer:
+                    actual = Comment(text).to_line()
+                    rust_serializer.assert_called_once_with(text)
                 self.assertEqual(actual, expected)
                 with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
                     self.assertEqual(
@@ -743,16 +744,15 @@ class WorklistSemanticsTests(unittest.TestCase):
                     expected = parse_gwl_text(
                         text, name="text-parse", permissive=permissive
                     )
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration._native,
-                        "worklist_parse_gwl_text_records",
-                        wraps=native_acceleration._native.worklist_parse_gwl_text_records,
-                    ) as rust_parser:
-                        actual = parse_gwl_text(
-                            text, name="text-parse", permissive=permissive
-                        )
-                        rust_parser.assert_called_once_with(text, permissive)
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration._native,
+                    "worklist_parse_gwl_text_records",
+                    wraps=native_acceleration._native.worklist_parse_gwl_text_records,
+                ) as rust_parser:
+                    actual = parse_gwl_text(
+                        text, name="text-parse", permissive=permissive
+                    )
+                    rust_parser.assert_called_once_with(text, permissive)
                 self.assertEqual(actual, expected)
                 self.assertEqual(actual.to_text(), expected.to_text())
                 with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
@@ -774,9 +774,8 @@ class WorklistSemanticsTests(unittest.TestCase):
             native_acceleration,
             "worklist_parse_gwl_text_records_required",
             return_value=None,
-        ):
-            with self.assertRaises(ValueError) as python_error:
-                parse_gwl_text("A;short", name="error")
+        ), self.assertRaises(ValueError) as python_error:
+            parse_gwl_text("A;short", name="error")
         self.assertEqual(str(native_error.exception), str(python_error.exception))
 
     def test_required_rust_gwl_file_parser_preserves_python_file_semantics(self):
@@ -796,21 +795,20 @@ class WorklistSemanticsTests(unittest.TestCase):
             for content, permissive, native_supported in cases:
                 path.write_bytes(content)
                 with self.subTest(content=content, permissive=permissive):
-                    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                        with patch.object(
-                            native_acceleration,
-                            "worklist_read_gwl_records_required",
-                            return_value=None,
-                        ), patch.object(
-                            native_acceleration,
-                            "worklist_parse_gwl_text_records_required",
-                            return_value=None,
-                        ), patch.object(
-                            native_acceleration,
-                            "worklist_parse_gwl_records_required",
-                            return_value=None,
-                        ):
-                            expected = parse_gwl(path, permissive=permissive)
+                    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                        native_acceleration,
+                        "worklist_read_gwl_records_required",
+                        return_value=None,
+                    ), patch.object(
+                        native_acceleration,
+                        "worklist_parse_gwl_text_records_required",
+                        return_value=None,
+                    ), patch.object(
+                        native_acceleration,
+                        "worklist_parse_gwl_records_required",
+                        return_value=None,
+                    ):
+                        expected = parse_gwl(path, permissive=permissive)
                     with patch.dict(
                         "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
                     ):
@@ -821,14 +819,13 @@ class WorklistSemanticsTests(unittest.TestCase):
                             self.assertIsNotNone(optional_native)
                         else:
                             self.assertIsNone(optional_native)
-                    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                        with patch.object(
-                            native_acceleration._native,
-                            "worklist_read_gwl_records",
-                            wraps=native_acceleration._native.worklist_read_gwl_records,
-                        ) as rust_reader:
-                            actual = parse_gwl(path, permissive=permissive)
-                            rust_reader.assert_called_once()
+                    with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                        native_acceleration._native,
+                        "worklist_read_gwl_records",
+                        wraps=native_acceleration._native.worklist_read_gwl_records,
+                    ) as rust_reader:
+                        actual = parse_gwl(path, permissive=permissive)
+                        rust_reader.assert_called_once()
                     self.assertEqual(actual.name, expected.name)
                     self.assertEqual(actual.to_text(), expected.to_text())
                     self.assertEqual(actual.counts(), expected.counts())
@@ -840,68 +837,62 @@ class WorklistSemanticsTests(unittest.TestCase):
                     parse_gwl(path)
 
             path.write_bytes(b"A;short\n")
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                with patch.object(
-                    native_acceleration,
-                    "worklist_read_gwl_records_required",
-                    return_value=None,
-                ), patch.object(
-                    native_acceleration,
-                    "worklist_parse_gwl_text_records_required",
-                    return_value=None,
-                ), patch.object(
-                    native_acceleration,
-                    "worklist_parse_gwl_records_required",
-                    return_value=None,
-                ):
-                    with self.assertRaises(ValueError) as python_error:
-                        parse_gwl(path)
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                with self.assertRaises(ValueError) as native_error:
-                    parse_gwl(path)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                native_acceleration,
+                "worklist_read_gwl_records_required",
+                return_value=None,
+            ), patch.object(
+                native_acceleration,
+                "worklist_parse_gwl_text_records_required",
+                return_value=None,
+            ), patch.object(
+                native_acceleration,
+                "worklist_parse_gwl_records_required",
+                return_value=None,
+            ), self.assertRaises(ValueError) as python_error:
+                parse_gwl(path)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), self.assertRaises(ValueError) as native_error:
+                parse_gwl(path)
             self.assertEqual(str(native_error.exception), str(python_error.exception))
 
     def test_python_gwl_fallback_operation_uppercase_uses_rust_safely(self):
         for raw_line in ("c;comment;tail", "ſ;DiTiType;42"):
             with self.subTest(raw_line=raw_line):
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration,
-                        "worklist_parse_gwl_records_required",
-                        return_value=None,
-                    ):
-                        expected = parse_gwl_line(raw_line)
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration,
+                    "worklist_parse_gwl_records_required",
+                    return_value=None,
+                ):
+                    expected = parse_gwl_line(raw_line)
 
                 operation_text = raw_line.split(";", 1)[0].strip()
                 with patch.dict(
                     "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
-                ):
-                    with patch.object(
-                        native_acceleration,
-                        "worklist_parse_gwl_records_required",
-                        return_value=None,
-                    ), patch.object(
-                        native_acceleration,
-                        "worklist_ascii_uppercase",
-                        wraps=native_acceleration.worklist_ascii_uppercase,
-                    ) as native_upper:
-                        actual = parse_gwl_line(raw_line)
-                        native_upper.assert_called_once_with(operation_text)
+                ), patch.object(
+                    native_acceleration,
+                    "worklist_parse_gwl_records_required",
+                    return_value=None,
+                ), patch.object(
+                    native_acceleration,
+                    "worklist_ascii_uppercase",
+                    wraps=native_acceleration.worklist_ascii_uppercase,
+                ) as native_upper:
+                    actual = parse_gwl_line(raw_line)
+                    native_upper.assert_called_once_with(operation_text)
                 self.assertEqual(actual, expected)
 
                 with patch.dict(
                     "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+                ), patch.object(
+                    native_acceleration,
+                    "worklist_parse_gwl_records_required",
+                    return_value=None,
+                ), patch.object(
+                    native_acceleration,
+                    "worklist_ascii_uppercase",
+                    return_value=None,
                 ):
-                    with patch.object(
-                        native_acceleration,
-                        "worklist_parse_gwl_records_required",
-                        return_value=None,
-                    ), patch.object(
-                        native_acceleration,
-                        "worklist_ascii_uppercase",
-                        return_value=None,
-                    ):
-                        forced_fallback = parse_gwl_line(raw_line)
+                    forced_fallback = parse_gwl_line(raw_line)
                 self.assertEqual(forced_fallback, expected)
 
     def test_single_gwl_record_parser_uses_required_rust_with_python_parity(self):
@@ -920,25 +911,23 @@ class WorklistSemanticsTests(unittest.TestCase):
         ]
         for raw_line, permissive, line_no in cases:
             with self.subTest(raw_line=raw_line, permissive=permissive):
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration,
-                        "worklist_parse_gwl_records_required",
-                        return_value=None,
-                    ):
-                        expected = parse_gwl_line(
-                            raw_line, line_no=line_no, permissive=permissive
-                        )
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration._native,
-                        "worklist_parse_gwl_records",
-                        wraps=native_acceleration._native.worklist_parse_gwl_records,
-                    ) as rust_parser:
-                        actual = parse_gwl_line(
-                            raw_line, line_no=line_no, permissive=permissive
-                        )
-                        rust_parser.assert_called_once()
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration,
+                    "worklist_parse_gwl_records_required",
+                    return_value=None,
+                ):
+                    expected = parse_gwl_line(
+                        raw_line, line_no=line_no, permissive=permissive
+                    )
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration._native,
+                    "worklist_parse_gwl_records",
+                    wraps=native_acceleration._native.worklist_parse_gwl_records,
+                ) as rust_parser:
+                    actual = parse_gwl_line(
+                        raw_line, line_no=line_no, permissive=permissive
+                    )
+                    rust_parser.assert_called_once()
                 self.assertEqual(actual, expected)
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
@@ -947,14 +936,12 @@ class WorklistSemanticsTests(unittest.TestCase):
             )
             with self.assertRaises(ValueError) as native_error:
                 parse_gwl_line("A;short", line_no=9)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-            with patch.object(
-                native_acceleration,
-                "worklist_parse_gwl_records_required",
-                return_value=None,
-            ):
-                with self.assertRaises(ValueError) as python_error:
-                    parse_gwl_line("A;short", line_no=9)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+            native_acceleration,
+            "worklist_parse_gwl_records_required",
+            return_value=None,
+        ), self.assertRaises(ValueError) as python_error:
+            parse_gwl_line("A;short", line_no=9)
         self.assertEqual(str(native_error.exception), str(python_error.exception))
 
     def test_gwl_line_collection_parser_uses_rust_with_python_parity(self):
@@ -999,16 +986,15 @@ class WorklistSemanticsTests(unittest.TestCase):
                     expected = parse_gwl_lines(
                         lines, name="typed-parse", permissive=permissive
                     )
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
-                    with patch.object(
-                        native_acceleration._native,
-                        "worklist_parse_gwl_records",
-                        wraps=native_acceleration._native.worklist_parse_gwl_records,
-                    ) as rust_parser:
-                        actual = parse_gwl_lines(
-                            lines, name="typed-parse", permissive=permissive
-                        )
-                        rust_parser.assert_called_once()
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}), patch.object(
+                    native_acceleration._native,
+                    "worklist_parse_gwl_records",
+                    wraps=native_acceleration._native.worklist_parse_gwl_records,
+                ) as rust_parser:
+                    actual = parse_gwl_lines(
+                        lines, name="typed-parse", permissive=permissive
+                    )
+                    rust_parser.assert_called_once()
                 self.assertEqual(actual, expected)
                 self.assertEqual(actual.to_text(), expected.to_text())
                 self.assertEqual(actual.counts(), expected.counts())
@@ -1024,9 +1010,8 @@ class WorklistSemanticsTests(unittest.TestCase):
             native_acceleration,
             "worklist_parse_gwl_records_required",
             return_value=None,
-        ):
-            with self.assertRaises(ValueError) as python_error:
-                parse_gwl_lines(invalid_lines, name="invalid")
+        ), self.assertRaises(ValueError) as python_error:
+            parse_gwl_lines(invalid_lines, name="invalid")
         self.assertEqual(str(native_error.exception), str(python_error.exception))
 
         surrogate_lines = ["C;lone \ud800"]
@@ -1150,13 +1135,12 @@ class WorklistSemanticsTests(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = build_execution_contract(commands)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "worklist_execution_contract",
-                wraps=native_acceleration.worklist_execution_contract,
-            ) as native_call:
-                actual = build_execution_contract(commands)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "worklist_execution_contract",
+            wraps=native_acceleration.worklist_execution_contract,
+        ) as native_call:
+            actual = build_execution_contract(commands)
         native_call.assert_called_once()
         self.assertEqual(actual, expected)
         self.assertEqual(list(actual[0].options), ["z_option", "a_option"])
@@ -1166,17 +1150,16 @@ class WorklistSemanticsTests(unittest.TestCase):
         self.assertIs(actual[1].extra_fields["vendorZ"], commands[1]["parameters"]["vendorZ"])
         self.assertIs(actual[2], commands[2])
 
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "worklist_load_contract",
-                wraps=native_acceleration.worklist_load_contract,
-            ) as native_load_call:
-                load = normalize_load_worklist(
-                    commands[0]["parameters"],
-                    command_id="LoadWorklist",
-                    provenance=commands[0]["provenance"],
-                )
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "worklist_load_contract",
+            wraps=native_acceleration.worklist_load_contract,
+        ) as native_load_call:
+            load = normalize_load_worklist(
+                commands[0]["parameters"],
+                command_id="LoadWorklist",
+                provenance=commands[0]["provenance"],
+            )
         native_load_call.assert_called_once()
         self.assertEqual(load, expected[0])
         self.assertIs(load.extra_fields["VendorZ"], commands[0]["parameters"]["VendorZ"])
@@ -1288,18 +1271,17 @@ class WorklistSemanticsTests(unittest.TestCase):
                     )
                 with patch.dict(
                     "os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
-                ):
-                    with patch.object(
-                        native_acceleration,
-                        "worklist_build_schedule",
-                        wraps=native_acceleration.worklist_build_schedule,
-                    ) as native_call:
-                        actual = build_worklist(
-                            transfers,
-                            name="typed-records",
-                            wash_policy=wash_policy,
-                            batch_size=batch_size,
-                        )
+                ), patch.object(
+                    native_acceleration,
+                    "worklist_build_schedule",
+                    wraps=native_acceleration.worklist_build_schedule,
+                ) as native_call:
+                    actual = build_worklist(
+                        transfers,
+                        name="typed-records",
+                        wash_policy=wash_policy,
+                        batch_size=batch_size,
+                    )
                 native_call.assert_called_once()
                 self.assertEqual(actual, expected)
                 self.assertEqual(actual.to_text(), expected.to_text())
@@ -1314,7 +1296,7 @@ class WorklistSemanticsTests(unittest.TestCase):
                 "worklist_build_schedule",
                 side_effect=AssertionError("one-shot iterables must stay on Python"),
             ) as native_call:
-                actual = build_worklist((transfer for transfer in transfers))
+                actual = build_worklist(transfer for transfer in transfers)
             native_call.assert_not_called()
             self.assertEqual(actual, expected)
             with self.assertRaisesRegex(ValueError, "batch_size must be positive"):
@@ -1374,14 +1356,12 @@ class WorklistSemanticsTests(unittest.TestCase):
                     "TECAN_DISABLE_RUST_ACCELERATION": "0",
                     "TECAN_PERFORMANCE_MARKERS": "1",
                 },
-            ):
-                with contextlib.redirect_stderr(marker_output):
-                    with patch.object(
-                        native_acceleration,
-                        "worklist_load_transfers",
-                        wraps=native_acceleration.worklist_load_transfers,
-                    ) as native_call:
-                        actual = load_transfers(path)
+            ), contextlib.redirect_stderr(marker_output), patch.object(
+                native_acceleration,
+                "worklist_load_transfers",
+                wraps=native_acceleration.worklist_load_transfers,
+            ) as native_call:
+                actual = load_transfers(path)
             native_call.assert_called_once()
             self.assertEqual(actual, expected)
             self.assertEqual(actual[0].source_label, "Source, A")
@@ -1440,9 +1420,8 @@ class WorklistSemanticsTests(unittest.TestCase):
                         "TECAN_DISABLE_RUST_ACCELERATION": "1",
                         "TECAN_PERFORMANCE_MARKERS": "0",
                     },
-                ):
-                    with contextlib.redirect_stdout(fallback_stdout):
-                        self.assertEqual(main(arguments), 0)
+                ), contextlib.redirect_stdout(fallback_stdout):
+                    self.assertEqual(main(arguments), 0)
                 fallback_text = output.read_bytes()
 
                 native_stdout = io.StringIO()
@@ -1453,19 +1432,15 @@ class WorklistSemanticsTests(unittest.TestCase):
                         "TECAN_DISABLE_RUST_ACCELERATION": "0",
                         "TECAN_PERFORMANCE_MARKERS": "1",
                     },
-                ):
-                    with contextlib.redirect_stdout(native_stdout):
-                        with contextlib.redirect_stderr(marker_output):
-                            with patch(
-                                "tecan_worklist.cli.build_worklist",
-                                side_effect=AssertionError("native builder fell back to Python"),
-                            ) as python_fallback:
-                                with patch.object(
-                                    native_acceleration,
-                                    "worklist_build_transfers",
-                                    wraps=native_acceleration.worklist_build_transfers,
-                                ) as native_call:
-                                    self.assertEqual(main(arguments), 0)
+                ), contextlib.redirect_stdout(native_stdout), contextlib.redirect_stderr(marker_output), patch(
+                    "tecan_worklist.cli.build_worklist",
+                    side_effect=AssertionError("native builder fell back to Python"),
+                ) as python_fallback, patch.object(
+                    native_acceleration,
+                    "worklist_build_transfers",
+                    wraps=native_acceleration.worklist_build_transfers,
+                ) as native_call:
+                    self.assertEqual(main(arguments), 0)
                 native_call.assert_called_once()
                 python_fallback.assert_not_called()
                 self.assertEqual(native_stdout.getvalue(), fallback_stdout.getvalue())
@@ -1512,14 +1487,12 @@ class WorklistSemanticsTests(unittest.TestCase):
                     "TECAN_DISABLE_RUST_ACCELERATION": "1",
                     "TECAN_PERFORMANCE_MARKERS": "0",
                 },
-            ):
-                with patch.object(
-                    native_acceleration,
-                    "worklist_parse_gwl_required",
-                    return_value=None,
-                ):
-                    with contextlib.redirect_stdout(fallback_stdout):
-                        self.assertEqual(main(arguments), 0)
+            ), patch.object(
+                native_acceleration,
+                "worklist_parse_gwl_required",
+                return_value=None,
+            ), contextlib.redirect_stdout(fallback_stdout):
+                self.assertEqual(main(arguments), 0)
 
             native_stdout = io.StringIO()
             marker_output = io.StringIO()
@@ -1529,19 +1502,15 @@ class WorklistSemanticsTests(unittest.TestCase):
                     "TECAN_DISABLE_RUST_ACCELERATION": "1",
                     "TECAN_PERFORMANCE_MARKERS": "1",
                 },
-            ):
-                with contextlib.redirect_stdout(native_stdout):
-                    with contextlib.redirect_stderr(marker_output):
-                        with patch(
-                            "tecan_worklist.cli.parse_gwl",
-                            side_effect=AssertionError("native parser fell back to Python"),
-                        ) as python_fallback:
-                            with patch.object(
-                                native_acceleration._native,
-                                "worklist_parse_gwl",
-                                wraps=native_acceleration._native.worklist_parse_gwl,
-                            ) as native_call:
-                                self.assertEqual(main(arguments), 0)
+            ), contextlib.redirect_stdout(native_stdout), contextlib.redirect_stderr(marker_output), patch(
+                "tecan_worklist.cli.parse_gwl",
+                side_effect=AssertionError("native parser fell back to Python"),
+            ) as python_fallback, patch.object(
+                native_acceleration._native,
+                "worklist_parse_gwl",
+                wraps=native_acceleration._native.worklist_parse_gwl,
+            ) as native_call:
+                self.assertEqual(main(arguments), 0)
             native_call.assert_called_once()
             python_fallback.assert_not_called()
             self.assertEqual(native_stdout.getvalue(), fallback_stdout.getvalue())
@@ -1601,9 +1570,8 @@ class WorklistSemanticsTests(unittest.TestCase):
                     "TECAN_DISABLE_RUST_ACCELERATION": "1",
                     "TECAN_PERFORMANCE_MARKERS": "0",
                 },
-            ):
-                with contextlib.redirect_stdout(fallback_stdout):
-                    self.assertEqual(main(arguments), 1)
+            ), contextlib.redirect_stdout(fallback_stdout):
+                self.assertEqual(main(arguments), 1)
 
             native_stdout = io.StringIO()
             marker_output = io.StringIO()
@@ -1613,19 +1581,15 @@ class WorklistSemanticsTests(unittest.TestCase):
                     "TECAN_DISABLE_RUST_ACCELERATION": "0",
                     "TECAN_PERFORMANCE_MARKERS": "1",
                 },
-            ):
-                with contextlib.redirect_stdout(native_stdout):
-                    with contextlib.redirect_stderr(marker_output):
-                        with patch(
-                            "tecan_worklist.cli.analyze_worklist",
-                            side_effect=AssertionError("native analyzer fell back to Python"),
-                        ) as python_fallback:
-                            with patch.object(
-                                native_acceleration,
-                                "worklist_analyze_lines",
-                                wraps=native_acceleration.worklist_analyze_lines,
-                            ) as native_call:
-                                self.assertEqual(main(arguments), 1)
+            ), contextlib.redirect_stdout(native_stdout), contextlib.redirect_stderr(marker_output), patch(
+                "tecan_worklist.cli.analyze_worklist",
+                side_effect=AssertionError("native analyzer fell back to Python"),
+            ) as python_fallback, patch.object(
+                native_acceleration,
+                "worklist_analyze_lines",
+                wraps=native_acceleration.worklist_analyze_lines,
+            ) as native_call:
+                self.assertEqual(main(arguments), 1)
             native_call.assert_called_once()
             python_fallback.assert_not_called()
             self.assertEqual(
@@ -1677,9 +1641,8 @@ class WorklistSemanticsTests(unittest.TestCase):
                     "TECAN_DISABLE_RUST_ACCELERATION": "1",
                     "TECAN_PERFORMANCE_MARKERS": "0",
                 },
-            ):
-                with contextlib.redirect_stdout(fallback_stdout):
-                    self.assertEqual(main(arguments), 0)
+            ), contextlib.redirect_stdout(fallback_stdout):
+                self.assertEqual(main(arguments), 0)
             fallback_text = output.read_bytes()
             fallback_payload = json.loads(fallback_stdout.getvalue())
             self.assertTrue(fallback_payload["changed"])
@@ -1692,19 +1655,15 @@ class WorklistSemanticsTests(unittest.TestCase):
                     "TECAN_DISABLE_RUST_ACCELERATION": "0",
                     "TECAN_PERFORMANCE_MARKERS": "1",
                 },
-            ):
-                with contextlib.redirect_stdout(native_stdout):
-                    with contextlib.redirect_stderr(marker_output):
-                        with patch(
-                            "tecan_worklist.cli.optimize_worklist",
-                            side_effect=AssertionError("native optimizer fell back to Python"),
-                        ) as python_fallback:
-                            with patch.object(
-                                native_acceleration,
-                                "worklist_optimize_lines",
-                                wraps=native_acceleration.worklist_optimize_lines,
-                            ) as native_call:
-                                self.assertEqual(main(arguments), 0)
+            ), contextlib.redirect_stdout(native_stdout), contextlib.redirect_stderr(marker_output), patch(
+                "tecan_worklist.cli.optimize_worklist",
+                side_effect=AssertionError("native optimizer fell back to Python"),
+            ) as python_fallback, patch.object(
+                native_acceleration,
+                "worklist_optimize_lines",
+                wraps=native_acceleration.worklist_optimize_lines,
+            ) as native_call:
+                self.assertEqual(main(arguments), 0)
             native_call.assert_called_once()
             python_fallback.assert_not_called()
             self.assertEqual(
@@ -1760,13 +1719,12 @@ class WorklistSemanticsTests(unittest.TestCase):
             with self.subTest(strict=strict):
                 with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                     expected = validate_transfers(transfers, strict=strict)
-                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                    with patch.object(
-                        native_acceleration,
-                        "worklist_validate_transfers",
-                        wraps=native_acceleration.worklist_validate_transfers,
-                    ) as native_call:
-                        actual = validate_transfers(transfers, strict=strict)
+                with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+                    native_acceleration,
+                    "worklist_validate_transfers",
+                    wraps=native_acceleration.worklist_validate_transfers,
+                ) as native_call:
+                    actual = validate_transfers(transfers, strict=strict)
                 native_call.assert_called_once()
                 self.assertEqual(actual, expected)
         self.assertEqual(len(actual.errors), 7)
@@ -1775,15 +1733,13 @@ class WorklistSemanticsTests(unittest.TestCase):
     def test_transfer_validation_marker_is_opt_in_and_count_only(self):
         transfer = Transfer("source", "plate", 1, "destination", "plate", 1, 10.0)
         disabled = io.StringIO()
-        with patch.dict("os.environ", {"TECAN_PERFORMANCE_MARKERS": "0"}):
-            with contextlib.redirect_stderr(disabled):
-                validate_transfers([transfer])
+        with patch.dict("os.environ", {"TECAN_PERFORMANCE_MARKERS": "0"}), contextlib.redirect_stderr(disabled):
+            validate_transfers([transfer])
         self.assertEqual(disabled.getvalue(), "")
 
         output = io.StringIO()
-        with patch.dict("os.environ", {"TECAN_PERFORMANCE_MARKERS": "1"}):
-            with contextlib.redirect_stderr(output):
-                validate_transfers([transfer])
+        with patch.dict("os.environ", {"TECAN_PERFORMANCE_MARKERS": "1"}), contextlib.redirect_stderr(output):
+            validate_transfers([transfer])
         records = output.getvalue().splitlines()
         self.assertEqual(len(records), 1)
         marker = json.loads(records[0][5:])
@@ -1795,15 +1751,13 @@ class WorklistSemanticsTests(unittest.TestCase):
             {"command_id": "LoadWorklist", "parameters": {"WorklistName": "synthetic.gwl", "private": "not-logged"}}
         ]
         disabled = io.StringIO()
-        with patch.dict("os.environ", {"TECAN_PERFORMANCE_MARKERS": "0"}):
-            with contextlib.redirect_stderr(disabled):
-                build_execution_contract(commands)
+        with patch.dict("os.environ", {"TECAN_PERFORMANCE_MARKERS": "0"}), contextlib.redirect_stderr(disabled):
+            build_execution_contract(commands)
         self.assertEqual(disabled.getvalue(), "")
 
         enabled = io.StringIO()
-        with patch.dict("os.environ", {"TECAN_PERFORMANCE_MARKERS": "1"}):
-            with contextlib.redirect_stderr(enabled):
-                build_execution_contract(commands)
+        with patch.dict("os.environ", {"TECAN_PERFORMANCE_MARKERS": "1"}), contextlib.redirect_stderr(enabled):
+            build_execution_contract(commands)
         lines = enabled.getvalue().splitlines()
         self.assertEqual(len(lines), 1)
         self.assertTrue(lines[0].startswith("PERF "))
@@ -1864,20 +1818,19 @@ class WorklistSemanticsTests(unittest.TestCase):
                 expected = analyze_worklist(
                     worklist, enabled_tip_mask=mask, supported_channels=channels
                 )
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
-                    native_acceleration,
-                    "worklist_analyze_detail_lines",
-                    wraps=native_acceleration.worklist_analyze_detail_lines,
-                ) as native_call:
-                    with patch(
-                        "tecan_worklist.optimizer._window_properties",
-                        side_effect=AssertionError("eligible worklist fell back to Python"),
-                    ):
-                        actual = analyze_worklist(
-                            worklist, enabled_tip_mask=mask, supported_channels=channels
-                        )
-                    self.assertEqual(native_call.call_count, 1)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+                native_acceleration,
+                "worklist_analyze_detail_lines",
+                wraps=native_acceleration.worklist_analyze_detail_lines,
+            ) as native_call:
+                with patch(
+                    "tecan_worklist.optimizer._window_properties",
+                    side_effect=AssertionError("eligible worklist fell back to Python"),
+                ):
+                    actual = analyze_worklist(
+                        worklist, enabled_tip_mask=mask, supported_channels=channels
+                    )
+                self.assertEqual(native_call.call_count, 1)
             self.assertEqual(actual.to_dict(), expected.to_dict())
             self.assertEqual(
                 [
@@ -1903,14 +1856,13 @@ class WorklistSemanticsTests(unittest.TestCase):
         unsupported = Worklist(records=[RawRecord("Z", "Z;opaque")])
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = analyze_worklist(unsupported)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "worklist_analyze_detail_lines",
-                wraps=native_acceleration.worklist_analyze_detail_lines,
-            ) as native_call:
-                actual = analyze_worklist(unsupported)
-                self.assertEqual(native_call.call_count, 0)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "worklist_analyze_detail_lines",
+            wraps=native_acceleration.worklist_analyze_detail_lines,
+        ) as native_call:
+            actual = analyze_worklist(unsupported)
+            self.assertEqual(native_call.call_count, 0)
         self.assertEqual(actual.to_dict(), expected.to_dict())
 
     def test_native_window_properties_match_python_fallback(self):
@@ -1942,14 +1894,13 @@ class WorklistSemanticsTests(unittest.TestCase):
         for units in units_by_case:
             with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                 expected = _window_properties(units)
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
-                    native_acceleration,
-                    "worklist_window_properties",
-                    wraps=native_acceleration.worklist_window_properties,
-                ) as native_call:
-                    actual = _window_properties(units)
-                    self.assertEqual(native_call.call_count, 1)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+                native_acceleration,
+                "worklist_window_properties",
+                wraps=native_acceleration.worklist_window_properties,
+            ) as native_call:
+                actual = _window_properties(units)
+                self.assertEqual(native_call.call_count, 1)
             self.assertEqual(actual, expected)
 
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
@@ -2080,31 +2031,29 @@ class WorklistSemanticsTests(unittest.TestCase):
             with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
                 expected = semantic_equivalent(left, right, enabled_tip_mask="3")
             self.assertEqual(expected, expected_value)
-            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-                with patch.object(
-                    native_acceleration,
-                    "worklist_semantic_equivalent_lines",
-                    wraps=native_acceleration.worklist_semantic_equivalent_lines,
-                ) as native_call:
-                    with patch(
-                        "tecan_worklist.optimizer.analyze_worklist",
-                        side_effect=AssertionError("eligible comparison fell back to Python"),
-                    ):
-                        actual = semantic_equivalent(left, right, enabled_tip_mask="3")
-                    self.assertEqual(native_call.call_count, 1)
+            with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+                native_acceleration,
+                "worklist_semantic_equivalent_lines",
+                wraps=native_acceleration.worklist_semantic_equivalent_lines,
+            ) as native_call:
+                with patch(
+                    "tecan_worklist.optimizer.analyze_worklist",
+                    side_effect=AssertionError("eligible comparison fell back to Python"),
+                ):
+                    actual = semantic_equivalent(left, right, enabled_tip_mask="3")
+                self.assertEqual(native_call.call_count, 1)
             self.assertEqual(actual, expected)
 
         unsupported = Worklist(records=[RawRecord("Z", "Z;opaque")])
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = semantic_equivalent(unsupported, unsupported)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "worklist_semantic_equivalent_lines",
-                wraps=native_acceleration.worklist_semantic_equivalent_lines,
-            ) as native_call:
-                actual = semantic_equivalent(unsupported, unsupported)
-                self.assertEqual(native_call.call_count, 0)
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "worklist_semantic_equivalent_lines",
+            wraps=native_acceleration.worklist_semantic_equivalent_lines,
+        ) as native_call:
+            actual = semantic_equivalent(unsupported, unsupported)
+            self.assertEqual(native_call.call_count, 0)
         self.assertEqual(actual, expected)
 
     def test_native_optimizer_api_matches_fallback_and_guards_raw_records(self):
@@ -2140,13 +2089,12 @@ class WorklistSemanticsTests(unittest.TestCase):
                 optimizer_module,
                 "_native_optimization_result",
                 side_effect=capture_native_result,
-            ):
-                with patch.object(
-                    native_acceleration,
-                    "worklist_optimize_lines",
-                    wraps=native_acceleration.worklist_optimize_lines,
-                ) as native_call:
-                    actual = optimize_worklist(original, enabled_tip_mask="3")
+            ), patch.object(
+                native_acceleration,
+                "worklist_optimize_lines",
+                wraps=native_acceleration.worklist_optimize_lines,
+            ) as native_call:
+                actual = optimize_worklist(original, enabled_tip_mask="3")
             native_call.assert_called_once()
         self.assertEqual(len(native_results), 1)
         self.assertIsNotNone(native_results[0])
@@ -2192,13 +2140,12 @@ class WorklistSemanticsTests(unittest.TestCase):
                     optimizer_module,
                     "_native_optimization_result",
                     side_effect=capture_native_result,
-                ):
-                    with patch.object(
-                        native_acceleration,
-                        "worklist_optimize_lines",
-                        wraps=native_acceleration.worklist_optimize_lines,
-                    ) as native_call:
-                        actual = optimize_worklist(candidate, enabled_tip_mask="3")
+                ), patch.object(
+                    native_acceleration,
+                    "worklist_optimize_lines",
+                    wraps=native_acceleration.worklist_optimize_lines,
+                ) as native_call:
+                    actual = optimize_worklist(candidate, enabled_tip_mask="3")
                 native_call.assert_called_once()
             self.assertEqual(len(native_results), 1)
             self.assertIsNotNone(native_results[0])
@@ -2211,14 +2158,13 @@ class WorklistSemanticsTests(unittest.TestCase):
         unsupported = Worklist(records=[RawRecord("Z", "Z;opaque")])
         with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
             expected = optimize_worklist(unsupported)
-        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                native_acceleration,
-                "worklist_optimize_lines",
-                wraps=native_acceleration.worklist_optimize_lines,
-            ) as native_call:
-                actual = optimize_worklist(unsupported)
-                native_call.assert_not_called()
+        with patch.dict("os.environ", {"TECAN_DISABLE_RUST_ACCELERATION": "0"}), patch.object(
+            native_acceleration,
+            "worklist_optimize_lines",
+            wraps=native_acceleration.worklist_optimize_lines,
+        ) as native_call:
+            actual = optimize_worklist(unsupported)
+            native_call.assert_not_called()
         self.assertEqual(actual.worklist.to_text(), expected.worklist.to_text())
         self.assertEqual(actual.analysis.to_dict(), expected.analysis.to_dict())
         self.assertEqual(actual.changed, expected.changed)

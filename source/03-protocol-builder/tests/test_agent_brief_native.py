@@ -4,8 +4,8 @@ import os
 import unittest
 from unittest.mock import patch
 
-from tecan_common import native_acceleration
 from fluent_pipeline import agent_brief
+from tecan_common import native_acceleration
 
 
 class AgentBriefNativeTests(unittest.TestCase):
@@ -21,27 +21,29 @@ class AgentBriefNativeTests(unittest.TestCase):
             expected = [agent_brief.resolve_agent_brief_mode(intent) for intent in intents]
         self.assertEqual(expected[2]["mode"], "simulator")
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                agent_brief,
-                "_native_ascii_collapse_casefold_whitespace",
-                wraps=native_acceleration.ascii_collapse_casefold_whitespace,
-            ) as native_call:
-                actual = [
-                    agent_brief.resolve_agent_brief_mode(intent) for intent in intents
-                ]
-                self.assertEqual(native_call.call_count, len(intents))
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            agent_brief,
+            "_native_ascii_collapse_casefold_whitespace",
+            wraps=native_acceleration.ascii_collapse_casefold_whitespace,
+        ) as native_call:
+            actual = [
+                agent_brief.resolve_agent_brief_mode(intent) for intent in intents
+            ]
+            self.assertEqual(native_call.call_count, len(intents))
         self.assertEqual(actual, expected)
 
-        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}):
-            with patch.object(
-                agent_brief,
-                "_native_ascii_collapse_casefold_whitespace",
-                return_value=None,
-            ):
-                unsupported_fallback = [
-                    agent_brief.resolve_agent_brief_mode(intent) for intent in intents
-                ]
+        with patch.dict(
+            os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "0"}
+        ), patch.object(
+            agent_brief,
+            "_native_ascii_collapse_casefold_whitespace",
+            return_value=None,
+        ):
+            unsupported_fallback = [
+                agent_brief.resolve_agent_brief_mode(intent) for intent in intents
+            ]
         self.assertEqual(unsupported_fallback, expected)
 
 

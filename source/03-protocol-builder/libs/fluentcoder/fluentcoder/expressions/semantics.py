@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from dataclasses import field
-from dataclasses import replace
-from typing import Any, Literal, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any, Literal
 
 from .ast import (
     BinaryExpression,
@@ -21,7 +20,7 @@ from .ast import (
     VariableReference,
     expression_kind,
 )
-from .attributes import attribute_references_in_expression, AttributeReference
+from .attributes import AttributeReference, attribute_references_in_expression
 from .catalog import (
     CatalogProvenance,
     ExpressionSymbol,
@@ -30,7 +29,11 @@ from .catalog import (
 )
 from .operators import (
     ExpectedTypeName as ExpectedType,
+)
+from .operators import (
     ExpressionTypeName as ExpressionType,
+)
+from .operators import (
     binary_operator_definition,
     format_expected_type,
     infer_binary_operator_type,
@@ -641,8 +644,13 @@ def _infer_index_expression_type(
                 )
             )
 
-    if symbol is not None and symbol.is_array and symbol.array_size is not None:
-        if isinstance(expression.index, NumberLiteral) and float(expression.index.value).is_integer():
+    if (
+        symbol is not None
+        and symbol.is_array
+        and symbol.array_size is not None
+        and isinstance(expression.index, NumberLiteral)
+        and float(expression.index.value).is_integer()
+    ):
             index = int(expression.index.value)
             if index < 0 or index >= symbol.array_size:
                 issues.append(

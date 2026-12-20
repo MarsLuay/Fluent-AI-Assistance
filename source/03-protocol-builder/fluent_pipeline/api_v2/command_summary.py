@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
-from ..subroutine_dependencies import clean_subroutine_reference
 from ..policies.prompt_text import normalize_operator_prompt_text
+from ..subroutine_dependencies import clean_subroutine_reference
 from .commands import Subroutine, subroutine_from_ir_step
 
 _SUBROUTINE_OPAQUE_PATH_RE = re.compile(
