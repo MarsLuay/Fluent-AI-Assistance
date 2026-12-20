@@ -73,6 +73,24 @@
   source-unbacked external outcome remains unknown, so logical Add/Remove/Move
   state stays reviewable until reconciliation is proven. Offline simulation
   accepts only injected outcomes and keeps physical verification separate.
+- Keep the XSCR decompiler boundary where it is measured: the Python
+  ElementTree parse stays parser-authoritative, the Rust kernel owns the batch
+  per-object field index, and IR construction stays Python because step classes
+  are validated models and expression fields are Python objects. Measured on a
+  420-step synthetic document, the whole parse is 59.98 ms in Python against
+  22.16 ms with the field-index kernel, so a construction kernel would target
+  only the remaining ~15 ms and would have to re-implement model validation to
+  claim it.
+- Keep agent-facing MCP output compact and point at the file: tool JSON uses
+  compact separators, the capabilities tool flattens command entries to `mode`
+  or `mode:tool`, captured CLI stdout/stderr are bounded, and report-writing
+  tools return scalar summary fields plus artifact paths instead of the full
+  report body. Measured on the synthetic full-export path, `inspect_script`
+  returns 694 characters with its 6,084-character report body on disk and
+  `diagnose` returns 1,587 with 5,557 on disk; the capabilities tool went from
+  3,836 to 2,067 characters. Application-service contracts such as
+  `validate_request_spec`, `plan_repair`, `apply_repair`, and `verify_bundle`
+  stay pass-through.
 - Keep MCA pickup placement transforms conservative: preserve source
   AddLabware/SetLocation rotation through the typed worktable and simulator
   state, resolve only the source-backed zero-rotation address contract, and

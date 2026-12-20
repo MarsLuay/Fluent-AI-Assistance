@@ -264,6 +264,28 @@ def _bounded_output(text: str, limit: int = _AGENT_OUTPUT_LIMIT) -> str:
     return text[:limit] + f"\n…[truncated {len(text) - limit} characters]"
 
 
+_AGENT_REPORT_KEEP = ("summary", "next_step")
+
+
+def _agent_report(report: Any, keep: tuple[str, ...] = ()) -> Any:
+    """Scalar report fields plus named summary blocks; bulk lists stay in the file.
+
+    The full body is on disk and listed under ``artifacts``, so an agent that
+    needs per-step detail reads it once instead of paying for it in every call.
+    """
+    if not isinstance(report, dict):
+        return report
+    keep_keys = set(_AGENT_REPORT_KEEP) | set(keep)
+    summary = {
+        key: value
+        for key, value in report.items()
+        if isinstance(value, (str, int, float, bool)) or value is None or key in keep_keys
+    }
+    if len(summary) < len(report):
+        summary["body_omitted"] = f"{len(report) - len(summary)} field(s); see artifacts"
+    return summary
+
+
 def _display_path(path: Path) -> str:
     """Repo-relative paths inside the repo; absolute paths cost agent tokens."""
     try:
@@ -561,7 +583,7 @@ class ProtocolBuilderGateway:
         )
         with _MUTATION_LOCK:
             report = analyze_script(project, script=script, out_dir=output)
-        return {"ok": True, "report": report, "artifacts": _files_under(output)}
+        return {"ok": True, "report": _agent_report(report), "artifacts": _files_under(output)}
 
     def find_external_command(
         self,
@@ -596,7 +618,7 @@ class ProtocolBuilderGateway:
             )
         return {
             "ok": bool(report.get("match_count")),
-            "report": report,
+            "report": _agent_report(report, keep=("match_count",)),
             "artifacts": [str(json_path), str(markdown_path)],
         }
 
@@ -630,7 +652,7 @@ class ProtocolBuilderGateway:
             )
         return {
             "ok": (bundle.report.get("summary") or {}).get("status") != "blocking",
-            "report": bundle.report,
+            "report": _agent_report(bundle.report),
             "report_path": str(bundle.report_path) if bundle.report_path else None,
             "json_path": str(bundle.json_path) if bundle.json_path else None,
             "artifacts": _files_under(output),
@@ -859,7 +881,7 @@ class ProtocolBuilderGateway:
             )
         return {
             "ok": not bool(report.get("failed_count")),
-            "report": report,
+            "report": _agent_report(report, keep=("failed_count", "resolved_count")),
             "artifacts": _files_under(media_dir),
         }
 
