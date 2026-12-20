@@ -371,8 +371,19 @@ def fluent_verify_archive(archive: str) -> dict:
 
 @mcp.tool()
 def fluent_list_capabilities() -> dict:
-    """List audited MCP coverage for every Fluent CLI command and safety exclusion."""
-    return gateway.cli_capabilities()
+    """List audited MCP coverage for every Fluent CLI command and safety exclusion.
+
+    Command entries are ``mode`` or ``mode:tool`` for commands exposed by a
+    dedicated tool.  The Python gateway method returns the same audit with each
+    entry as a separate object.
+    """
+    capabilities = gateway.cli_capabilities()
+    commands = dict(capabilities)
+    commands["commands"] = {
+        name: f"{entry['mode']}:{entry['tool']}" if entry.get("tool") else str(entry["mode"])
+        for name, entry in capabilities["commands"].items()
+    }
+    return commands
 
 
 @mcp.tool()

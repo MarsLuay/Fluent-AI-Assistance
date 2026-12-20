@@ -254,6 +254,16 @@ def _extra_write_roots() -> list[Path]:
     ]
 
 
+_AGENT_OUTPUT_LIMIT = 4000
+
+
+def _bounded_output(text: str, limit: int = _AGENT_OUTPUT_LIMIT) -> str:
+    """Keep captured command output bounded; agents pay for every character."""
+    if len(text) <= limit:
+        return text
+    return text[:limit] + f"\n…[truncated {len(text) - limit} characters]"
+
+
 def _display_path(path: Path) -> str:
     """Repo-relative paths inside the repo; absolute paths cost agent tokens."""
     try:
@@ -1000,8 +1010,8 @@ class ProtocolBuilderGateway:
             "ok": exit_code == 0,
             "operation": operation,
             "exit_code": exit_code,
-            "stdout": stdout.getvalue().strip(),
-            "stderr": stderr.getvalue().strip(),
+            "stdout": _bounded_output(stdout.getvalue().strip()),
+            "stderr": _bounded_output(stderr.getvalue().strip()),
             "mutates": mutates,
             "mode": coverage["mode"],
         }
@@ -1144,4 +1154,4 @@ class ProtocolBuilderGateway:
 
 
 def json_text(value: Any) -> str:
-    return json.dumps(value, indent=2, sort_keys=True, default=str)
+    return json.dumps(value, separators=(",", ":"), sort_keys=True, default=str)
