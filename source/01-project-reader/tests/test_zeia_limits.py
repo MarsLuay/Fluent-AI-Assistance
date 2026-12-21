@@ -24,9 +24,12 @@ class ZeiaMemberPathTests(unittest.TestCase):
             ), zipfile.ZipFile(payload) as archive:
                 return zeia_limits.build_zeia_archive_inventory(archive)
 
+        # The ZIP writer normalizes separators on Windows, so the fixture name has
+        # to need NFC normalization to survive to the inventory.
+        decomposed = "cafe" + "\u0301" + ".xscr"
         unchanged = inventory_for("plain.xscr", "0")
-        normalized = inventory_for(r"folder\child.xscr", "0")
-        fallback = inventory_for(r"folder\child.xscr", "1")
+        normalized = inventory_for(decomposed, "0")
+        fallback = inventory_for(decomposed, "1")
 
         self.assertTrue(unchanged.names_unchanged)
         self.assertFalse(normalized.names_unchanged)

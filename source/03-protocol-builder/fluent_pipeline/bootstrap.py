@@ -156,10 +156,12 @@ def build_workspace_wheelhouse(python: Path, wheelhouse: Path, *, cwd: Path = PR
     packages = workspace_packages()
     _validate_workspace_package_order(packages)
     wheelhouse.mkdir(parents=True, exist_ok=True)
+    source_root = TECAN_AI_DIR / "source"
     with tempfile.TemporaryDirectory(prefix="tecan-wheel-sources-") as raw_stage_root:
-        stage_root = Path(raw_stage_root)
-        for index, package in enumerate(packages, start=1):
-            staged_package = _stage_wheel_source(package.path, stage_root, index=index)
+        staged_root = _stage_source_tree(source_root, Path(raw_stage_root))
+        for package in packages:
+            staged_package = staged_root / package.path.relative_to(source_root)
+            _rewrite_staged_setuptools_build_base(staged_package, package_name=staged_package.name)
             _run_setup_command(
                 [
                     str(python),
@@ -177,11 +179,16 @@ def build_workspace_wheelhouse(python: Path, wheelhouse: Path, *, cwd: Path = PR
             )
 
 
-def _stage_wheel_source(source: Path, stage_root: Path, *, index: int) -> Path:
-    """Copy one local package to disposable OS temp space for PEP 517 builds."""
-    destination = stage_root / f"{index:02d}-{source.name}"
+def _stage_source_tree(source_root: Path, stage_root: Path) -> Path:
+    """Copy the whole source tree to disposable OS temp space for PEP 517 builds.
+
+    Packages keep their layout under ``source/`` because Cargo path dependencies
+    are relative to the crate directory: ``tecan-native`` builds
+    ``../../02-worklist-builder/rust``, which a flat per-package copy loses.
+    """
+    destination = stage_root / source_root.name
     shutil.copytree(
-        source,
+        source_root,
         destination,
         ignore=shutil.ignore_patterns(
             "build",
@@ -194,7 +201,6 @@ def _stage_wheel_source(source: Path, stage_root: Path, *, index: int) -> Path:
             "target",
         ),
     )
-    _rewrite_staged_setuptools_build_base(destination, package_name=source.name)
     return destination
 
 

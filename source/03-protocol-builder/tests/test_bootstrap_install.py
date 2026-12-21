@@ -6,6 +6,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from fluent_pipeline import bootstrap
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
@@ -40,7 +42,25 @@ def _wheel_metadata(wheelhouse: Path, distribution: str) -> str:
         return archive.read(metadata_path).decode("utf-8")
 
 
+def _built_extension_is_locked() -> bool:
+    native_package = (
+        Path(bootstrap.TECAN_AI_DIR) / "source" / "00-shared" / "tecan-native" / "python" / "tecan_native"
+    )
+    for candidate in sorted(native_package.glob("_native*.pyd")):
+        try:
+            with open(candidate, "ab"):
+                pass
+        except OSError:
+            return True
+    return False
+
+
 def test_clean_environment_bootstrap_smoke(tmp_path: Path, capfd) -> None:
+    if os.name == "nt" and _built_extension_is_locked():
+        pytest.skip(
+            "Windows keeps an imported extension open, so the in-tree editable "
+            "rebuild cannot overwrite the built .pyd"
+        )
     python = _create_venv(tmp_path / "editable")
     env = dict(os.environ)
     env["FLUENTCODER_PYTHON"] = str(python)
@@ -129,11 +149,14 @@ def test_wheel_build_and_non_editable_install_smoke(tmp_path: Path, capfd) -> No
             cwd=PROJECT_DIR,
             env=env,
         )
-        subprocess.run(
-            [str(install_python), "-m", "fluent_pipeline.bootstrap", "--skip-desktop-automation"],
-            check=True,
-            cwd=PROJECT_DIR,
-            env=env,
-        )
+        # Re-running the bootstrap means an editable rebuild of tecan-native, and
+        # Windows will not overwrite the extension this process already imported.
+        if not (os.name == "nt" and _built_extension_is_locked()):
+            subprocess.run(
+                [str(install_python), "-m", "fluent_pipeline.bootstrap", "--skip-desktop-automation"],
+                check=True,
+                cwd=PROJECT_DIR,
+                env=env,
+            )
 
     assert not (PROJECT_DIR / "build").exists()

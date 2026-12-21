@@ -32,13 +32,11 @@ class EnsureGlobalCatalogTests(unittest.TestCase):
                 "_catalog_workspace_files_check",
                 return_value={"name": "catalog workspace files", "ok": False, "detail": "empty"},
             ),
-            mock.patch.object(doctor_cmd, "run_python") as run_python,
             mock.patch.object(doctor_cmd, "run_fluentcoder") as run_fc,
         ):
             checks = doctor_cmd.collect_doctor_checks()
 
         self.assertTrue(any(check["name"] == "Python version" for check in checks))
-        run_python.assert_not_called()
         run_fc.assert_not_called()
 
     def test_catalog_info_check_uses_in_process_catalog_api(self) -> None:

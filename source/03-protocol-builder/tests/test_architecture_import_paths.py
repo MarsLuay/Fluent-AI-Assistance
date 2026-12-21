@@ -12,6 +12,9 @@ SELF = Path(__file__).resolve()
 APPROVED_SYS_PATH_INSERT_FILES: set[Path] = {
     SELF,
     REPO_ROOT / "source" / "03-protocol-builder" / "tests" / "full_export_e2e" / "harness.py",
+    # The bootstrap entry makes sibling source trees importable before anything
+    # is installed, so it has to extend sys.path itself.
+    REPO_ROOT / "source" / "03-protocol-builder" / "fluent_pipeline" / "bootstrap.py",
 }
 APPROVED_PYTHONPATH_FILES: set[Path] = {SELF}
 SKIP_DIR_NAMES = {

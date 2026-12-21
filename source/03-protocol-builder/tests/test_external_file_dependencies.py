@@ -17,7 +17,7 @@ from tecan_common import native_acceleration
 class ExternalFileDependencyTests(unittest.TestCase):
     def test_windows_drive_path_detection_native_parity(self):
         values = [
-            r"C:\Users\Tester\file.bin",
+            r"C:\Lab\profile\file.bin",
             r"C:\Program Files\Apps\sample.bin",
             r"C:\répertoire\sample.bin",
             r"\\server\share\sample.bin",
@@ -40,7 +40,7 @@ class ExternalFileDependencyTests(unittest.TestCase):
             "os.environ",
             {
                 "TECAN_DISABLE_RUST_ACCELERATION": "1",
-                "USERPROFILE": r"C:\Users\Tester",
+                "USERPROFILE": r"C:\Lab\profile",
             },
         ):
             expected = classify()
@@ -48,7 +48,7 @@ class ExternalFileDependencyTests(unittest.TestCase):
             "os.environ",
             {
                 "TECAN_DISABLE_RUST_ACCELERATION": "0",
-                "USERPROFILE": r"C:\Users\Tester",
+                "USERPROFILE": r"C:\Lab\profile",
             },
         ):
             with patch.object(

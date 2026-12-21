@@ -6,10 +6,8 @@ This file is the only source of truth for what “backward compatible” means i
 this repository. Issues in the #137–#145 migration series must consult it
 instead of guessing which historical behavior has to survive.
 
-The machine-checkable inventory lives beside this file in
-[`compatibility-inventory.json`](compatibility-inventory.json). Tests compare
-that inventory to live installed commands, CLI subcommands, MCP tools, and
-public Python exports.
+Tests compare this policy to live installed commands, CLI subcommands, MCP
+tools, and public Python exports.
 
 ## Meaning
 
