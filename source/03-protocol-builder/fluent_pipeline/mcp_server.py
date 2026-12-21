@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import argparse
-from typing import Literal
+from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 
-from .generation_options import GenerationOptions
+from .generation_options import GenerationOptions, normalize_generation_options
 from .mcp_gateway import ProtocolBuilderGateway, json_text
 
 INSTRUCTIONS = """
@@ -31,8 +31,16 @@ offline CLI bridge, or a server-side opt-in discoverable through
 ``fluent_list_capabilities``.
 """.strip()
 
+
 mcp = FastMCP("Fluent AI-Assistance", instructions=INSTRUCTIONS)
 gateway = ProtocolBuilderGateway()
+
+
+def _generation_options(options: dict[str, Any] | None) -> GenerationOptions | None:
+    """Rebuild the generation-option model from the tool's plain-object input."""
+    if options is None:
+        return None
+    return normalize_generation_options(options)
 
 
 @mcp.tool()
@@ -241,7 +249,7 @@ def fluent_create_request_spec(
     context: str | None = None,
     source_scripts: list[str] | None = None,
     protocol_name: str | None = None,
-    generation_options: GenerationOptions | None = None,
+    generation_options: dict[str, Any] | None = None,
     output_path: str | None = None,
 ) -> dict:
     """Create the reviewable request.spec.yaml contract for a new protocol."""
@@ -250,7 +258,7 @@ def fluent_create_request_spec(
         context=context,
         source_scripts=source_scripts,
         protocol_name=protocol_name,
-        generation_options=generation_options,
+        generation_options=_generation_options(generation_options),
         output_path=output_path,
     )
 
@@ -269,7 +277,7 @@ def fluent_generate_protocol(
     output_directory: str | None = None,
     mode: Literal["scaffold", "final"] = "scaffold",
     confirm_final: bool = False,
-    generation_options: GenerationOptions | None = None,
+    generation_options: dict[str, Any] | None = None,
 ) -> dict:
     """Generate scaffold or final protocol artifacts from a reviewed spec and IR.
 
@@ -283,7 +291,7 @@ def fluent_generate_protocol(
         output_directory=output_directory,
         mode=mode,
         confirm_final=confirm_final,
-        generation_options=generation_options,
+        generation_options=_generation_options(generation_options),
     )
 
 

@@ -278,6 +278,123 @@ class McpGatewayTests(unittest.TestCase):
         self.assertEqual(response["readiness_status"], "load_failed")
         self.assertEqual(response["readiness"], manifest["readiness"])
 
+    def test_mcp_tool_accepts_generation_options_as_plain_dict(self):
+        from fluent_pipeline import mcp_server
+
+        gateway = ProtocolBuilderGateway()
+        captured = []
+
+        def fake_generate_protocol(request):
+            captured.append(request.options)
+            return GenerationResult(
+                request=request,
+                manifest={
+                    "workflow_status": "scaffold_not_validated",
+                    "readiness_status": "scaffold_not_validated",
+                    "readiness": {"script_editor_load": {"status": "not_run"}},
+                },
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            spec = root / "request.spec.yaml"
+            spec.write_text("intent: test\n", encoding="utf-8")
+            profile = root / "profile.json"
+            gateway.write_roots = [(root / "allowed").resolve()]
+            options = {
+                "max_repair_iterations": 2,
+                "approved_unsupported_command_ids": ["cmd_1"],
+                "target_datastore_profile": str(profile),
+            }
+            with (
+                mock.patch.object(mcp_server, "gateway", gateway),
+                mock.patch(
+                    "fluent_pipeline.mcp_gateway.load_request_spec",
+                    return_value={"request": {"intent": "test"}, "source": {}, "generation": {}},
+                ),
+                mock.patch(
+                    "fluent_pipeline.mcp_gateway.generate_protocol",
+                    side_effect=fake_generate_protocol,
+                ),
+            ):
+                dict_response = mcp_server.fluent_generate_protocol(
+                    str(spec),
+                    output_directory=str(root / "allowed" / "build_dict"),
+                    generation_options=options,
+                )
+                model_response = mcp_server.fluent_generate_protocol(
+                    str(spec),
+                    output_directory=str(root / "allowed" / "build_model"),
+                    generation_options=GenerationOptions(
+                        max_repair_iterations=2,
+                        approved_unsupported_command_ids=("cmd_1",),
+                        target_datastore_profile=profile,
+                    ),
+                )
+
+        expected = GenerationOptions(
+            simulate=False,
+            compile_xscr=False,
+            max_repair_iterations=2,
+            approved_unsupported_command_ids=("cmd_1",),
+            target_datastore_profile=profile,
+        )
+        self.assertTrue(dict_response["ok"])
+        self.assertTrue(model_response["ok"])
+        self.assertEqual(captured[0], expected)
+        self.assertEqual(captured[0], captured[1])
+
+    def test_mcp_tool_accepts_request_spec_options_as_plain_dict(self):
+        from fluent_pipeline import mcp_server
+
+        gateway = ProtocolBuilderGateway()
+        captured = []
+
+        def fake_create_request_spec(request):
+            captured.append(request.generation_options)
+            return SimpleNamespace(to_dict=lambda: {"ok": True})
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            profile = root / "profile.json"
+            gateway.write_roots = [(root / "allowed").resolve()]
+            options = {
+                "max_repair_iterations": 2,
+                "approved_unsupported_command_ids": ["cmd_1"],
+                "target_datastore_profile": str(profile),
+            }
+            with (
+                mock.patch.object(mcp_server, "gateway", gateway),
+                mock.patch(
+                    "fluent_pipeline.mcp_gateway.create_request_spec_service",
+                    side_effect=fake_create_request_spec,
+                ),
+            ):
+                dict_response = mcp_server.fluent_create_request_spec(
+                    "Generate a script",
+                    generation_options=options,
+                    output_path=str(root / "allowed" / "dict" / "request.spec.yaml"),
+                )
+                model_response = mcp_server.fluent_create_request_spec(
+                    "Generate a script",
+                    generation_options=GenerationOptions(
+                        max_repair_iterations=2,
+                        approved_unsupported_command_ids=("cmd_1",),
+                        target_datastore_profile=profile,
+                    ),
+                    output_path=str(root / "allowed" / "model" / "request.spec.yaml"),
+                )
+
+        expected = GenerationOptions(
+            max_repair_iterations=2,
+            approved_unsupported_command_ids=("cmd_1",),
+            target_datastore_profile=profile,
+        )
+        self.assertEqual(dict_response, {"ok": True})
+        self.assertEqual(model_response, {"ok": True})
+        self.assertEqual(captured[0], expected)
+        self.assertEqual(captured[0], captured[1])
+
     def test_plan_repair_routes_through_shared_service(self):
         gateway = ProtocolBuilderGateway()
         with tempfile.TemporaryDirectory() as temp:
