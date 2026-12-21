@@ -41,4 +41,6 @@ python_files = ["test_*.py"]
 pythonpath = ["."]
 markers = [
   "fluentcontrol_shell: requires a Windows FluentControl install, native backend, or shell XSCR",
+  # Venv/wheel packaging tests; keep the fast loop fast with -m "not slow_packaging".
+  "slow_packaging: creates throwaway venvs and builds workspace wheels from source",
 ]

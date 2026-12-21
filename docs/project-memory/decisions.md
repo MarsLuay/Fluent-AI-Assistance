@@ -98,9 +98,12 @@
   an unverified 180-degree mirror rule. Physical box orientation remains the
   responsibility of hardware verification (#160).
 - Keep pattern step summaries on the Python per-command path and its
-  identity-keyed cache. A batch kernel that returned ordered summaries from one
-  call was built, tested for parity, and measured: it loses because the prebuilt
-  registry maps are rebuilt on every call. Over 20,000 synthetic commands the
-  Python path with a warm cache is 292 ms, a per-script native batch is 438 ms,
-  and a per-pattern batch at 1,427 patterns of 14 rows is 1,510 ms. A kernel
-  would need a prepared-state API, which the native bridge does not have.
+  identity-keyed cache. Two batch kernels were built, parity-tested and measured
+  over 20,000 synthetic commands. The stateless one, which took the registry view
+  as arguments on every call, cost 438 ms per script against 292 ms for the Python
+  path with a warm cache. Adding a prepared-state API (build the registry view
+  once, then batches carry rows only) cut that to 290 ms, but the bridge call
+  alone, rows in and strings out, costs 282 ms while the Python per-command work
+  it replaces is 250 ms, so the kernel still loses. The crossing cost per row,
+  not the per-call setup, is the limit: a kernel only pays when the work per row
+  is large, and step summaries are not.

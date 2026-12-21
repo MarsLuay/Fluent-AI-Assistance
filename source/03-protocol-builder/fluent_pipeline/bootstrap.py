@@ -56,6 +56,11 @@ DESKTOP_AUTOMATION_CONSTRAINTS = (
     "pyperclip==1.11.0",
 )
 
+# The Rust extension is the only workspace package a PEP 517 backend compiles into
+# its own tree, so it is the one installed from staged sources.
+RUST_EXTENSION_DISTRIBUTION = "tecan-native"
+EDITABLE_SOURCE_STAGING_DIR = SHARED_TEMP_DIR / "editable-source-staging"
+
 SETUP_COMMAND_TIMEOUT_SECONDS = 15 * 60
 SETUP_COMMAND_HEARTBEAT_SECONDS = 30
 
@@ -84,7 +89,7 @@ def workspace_packages() -> tuple[WorkspacePackage, ...]:
             "tecan-native is required; TECAN_RUST_ACCELERATION cannot disable Rust."
         )
     native_package = WorkspacePackage(
-        "tecan-native", TECAN_AI_DIR / "source" / "00-shared" / "tecan-native"
+        RUST_EXTENSION_DISTRIBUTION, TECAN_AI_DIR / "source" / "00-shared" / "tecan-native"
     )
     packages = (
         WorkspacePackage("tecan-common", TECAN_AI_DIR / "source" / "00-shared"),
@@ -137,9 +142,15 @@ def upgrade_pip(python: Path, *, cwd: Path = PROJECT_DIR) -> None:
 def install_editable_workspace(python: Path, *, cwd: Path = PROJECT_DIR) -> None:
     packages = workspace_packages()
     _validate_workspace_package_order(packages)
+    source_root = TECAN_AI_DIR / "source"
+    staged_root = _stage_editable_source_tree(source_root)
     for package in packages:
+        if package.distribution == RUST_EXTENSION_DISTRIBUTION:
+            requirement = _requirement_spec(staged_root / package.path.relative_to(source_root), package.extras)
+        else:
+            requirement = package.editable_requirement()
         _run_setup_command(
-            [str(python), "-m", "pip", "install", "-e", package.editable_requirement()],
+            [str(python), "-m", "pip", "install", "-e", requirement],
             cwd=cwd,
         )
 
@@ -202,6 +213,21 @@ def _stage_source_tree(source_root: Path, stage_root: Path) -> Path:
         ),
     )
     return destination
+
+
+def _stage_editable_source_tree(source_root: Path) -> Path:
+    """Stage a per-run copy of the source tree for the Rust extension's editable install.
+
+    ``pip install -e`` on the maturin package rebuilds the extension and copies the
+    compiled module into the package tree it installs from, and Windows will not
+    overwrite a module the running process has already imported (os error 32).
+    The copy is kept after the run because the editable install resolves through it
+    for the life of the install, so each run stages a fresh copy rather than
+    overwriting the previous run's files.
+    """
+    EDITABLE_SOURCE_STAGING_DIR.mkdir(parents=True, exist_ok=True)
+    stage_root = Path(tempfile.mkdtemp(prefix="tecan-editable-sources-", dir=str(EDITABLE_SOURCE_STAGING_DIR)))
+    return _stage_source_tree(source_root, stage_root)
 
 
 def _rewrite_staged_setuptools_build_base(staged_package: Path, *, package_name: str) -> None:
