@@ -97,13 +97,12 @@
   report non-zero or unavailable transforms as reviewable rather than applying
   an unverified 180-degree mirror rule. Physical box orientation remains the
   responsibility of hardware verification (#160).
-- Keep pattern step summaries on the Python per-command path and its
-  identity-keyed cache. Two batch kernels were built, parity-tested and measured
-  over 20,000 synthetic commands. The stateless one, which took the registry view
-  as arguments on every call, cost 438 ms per script against 292 ms for the Python
-  path with a warm cache. Adding a prepared-state API (build the registry view
-  once, then batches carry rows only) cut that to 290 ms, but the bridge call
-  alone, rows in and strings out, costs 282 ms while the Python per-command work
-  it replaces is 250 ms, so the kernel still loses. The crossing cost per row,
-  not the per-call setup, is the limit: a kernel only pays when the work per row
-  is large, and step summaries are not.
+- Keep the prepared-state batch kernel for mined pattern step summaries, with one
+  bridge call per run. The registry view, the template defaults and the rule-chain
+  field names are converted once and the lookup keys are interned, so a batch
+  carries rows only; a row with a non-ASCII name or a non-string field value comes
+  back unset and the Python path decides it. Measured over 20,000 synthetic
+  commands: one batch 87 ms, per script (100 calls) 231 ms, per pattern (1,427
+  calls) 1,510 ms, against 208-278 ms for the Python per-call path it replaces. The
+  crossing costs per call as well as per row, which is why the whole run goes over
+  at once; an earlier stateless kernel that rebuilt the view per call cost 438 ms.

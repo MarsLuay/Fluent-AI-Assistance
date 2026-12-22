@@ -31,6 +31,9 @@ from tecan_common.native_acceleration import (
 from tecan_common.native_acceleration import (
     pattern_windows as _native_pattern_windows,
 )
+from tecan_common.native_acceleration import (
+    summarize_step_batch as _native_summarize_step_batch,
+)
 from tecan_common.performance import (
     finish_performance_marker,
     performance_marker,
@@ -38,6 +41,7 @@ from tecan_common.performance import (
 )
 
 from .command_registry import (
+    native_step_summary_prepare,
     pattern_type_index,
     registry_manual_step,
     registry_pattern_type,
@@ -134,6 +138,7 @@ def mine_script_patterns(
             classifications = classify_scripts(scripts)
             metrics["script_count"] = len(scripts)
         step_summary_cache: dict[int, str] = {}
+        _prefill_step_summaries(scripts, step_summary_cache)
         mining_stage = start_performance_marker(
             "patterns.window_discovery_and_persistence",
             script_count=len(scripts),
@@ -546,6 +551,60 @@ def _insert_pattern(
     )
 
 
+SUMMARY_RULE_CHAINS: dict[str, list[str]] = {
+    "labware": ["LabwareName", "LabwareLable", "LabwareLabel", "RackLabel", "RackType"],
+    "liquid_class": ["LiquidClassName", "LiquidClassNameBySelection"],
+    "volume": ["Volume"],
+    "worklist": ["WorklistName", "FileName", "Path"],
+    "prompt": ["QueryPrompt", "Comment", "Name"],
+    "device": ["DeviceAlias"],
+    "name": ["Name"],
+}
+
+_STEP_SUMMARY_HANDLE: int | None = None
+_STEP_SUMMARY_HANDLE_READY = False
+
+
+def _step_summary_handle() -> int | None:
+    """Prepare the Rust step-summary view once per process."""
+    global _STEP_SUMMARY_HANDLE, _STEP_SUMMARY_HANDLE_READY
+    if not _STEP_SUMMARY_HANDLE_READY:
+        _STEP_SUMMARY_HANDLE_READY = True
+        _STEP_SUMMARY_HANDLE = native_step_summary_prepare(SUMMARY_RULE_CHAINS)
+    return _STEP_SUMMARY_HANDLE
+
+
+def _prefill_step_summaries(
+    scripts: list[dict[str, Any]], cache: dict[int, str]
+) -> None:
+    """Fill the summary cache from one Rust batch for the whole run, when live.
+
+    The crossing is per call as well as per row, so the rows of every script go
+    over in a single list; a row the kernel hands back stays for the Python path.
+    """
+    handle = _step_summary_handle()
+    if handle is None:
+        return
+    rows = [row for script in scripts for row in script.get("commands") or []]
+    if not rows:
+        return
+    batch = _native_summarize_step_batch(handle, rows)
+    if batch is None or len(batch) != len(rows):
+        return
+    for row, summary in zip(rows, batch):
+        if summary is not None:
+            cache[id(row)] = summary
+
+
+def _chain_field(fields: dict[str, Any], names: list[str]) -> Any:
+    """Return the first truthy exact-key value, matching the `or` chain it replaces."""
+    for name in names:
+        value = fields.get(name)
+        if value:
+            return value
+    return ""
+
+
 def _cached_pattern_step_summary(
     command: dict[str, Any], cache: dict[int, str] | None
 ) -> str:
@@ -567,34 +626,18 @@ def summarize_pattern_step(command: dict[str, Any]) -> str:
     if registry_summary:
         return registry_summary
     lower_type = _lower_text(command_type)
-    labware = (
-        fields.get("LabwareName")
-        or fields.get("LabwareLable")
-        or fields.get("LabwareLabel")
-        or fields.get("RackLabel")
-        or fields.get("RackType")
-        or ""
-    )
-    liquid_class = (
-        fields.get("LiquidClassName") or fields.get("LiquidClassNameBySelection") or ""
-    )
-    volume = fields.get("Volume") or ""
-    worklist = (
-        fields.get("WorklistName") or fields.get("FileName") or fields.get("Path") or ""
-    )
-    prompt = (
-        fields.get("QueryPrompt") or fields.get("Comment") or fields.get("Name") or ""
-    )
-    device = fields.get("DeviceAlias") or ""
+    labware = _chain_field(fields, SUMMARY_RULE_CHAINS["labware"])
+    liquid_class = _chain_field(fields, SUMMARY_RULE_CHAINS["liquid_class"])
+    volume = _chain_field(fields, SUMMARY_RULE_CHAINS["volume"])
+    worklist = _chain_field(fields, SUMMARY_RULE_CHAINS["worklist"])
+    prompt = _chain_field(fields, SUMMARY_RULE_CHAINS["prompt"])
+    device = _chain_field(fields, SUMMARY_RULE_CHAINS["device"])
+    name = _chain_field(fields, SUMMARY_RULE_CHAINS["name"])
 
     if "comment" in lower_type and prompt:
         return f"Comment: {prompt}"
     if "prompt" in lower_type or "queryvariable" in lower_type:
-        return _join_summary(
-            "Prompt user",
-            prompt,
-            f"variable {fields.get('Name')}" if fields.get("Name") else "",
-        )
+        return _join_summary("Prompt user", prompt, f"variable {name}" if name else "")
     if "pickup" in lower_type and "tip" in lower_type:
         return _join_summary("Pick up tips", f"from {labware}" if labware else "")
     if ("drop" in lower_type or "eject" in lower_type) and "tip" in lower_type:

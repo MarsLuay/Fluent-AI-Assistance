@@ -3528,6 +3528,35 @@ def ascii_casefold_equals_required(value: Any, expected: Any) -> bool | None:
     return result
 
 
+def prepare_step_summaries(
+    registry_map: Any, defaults_map: Any, rule_keys_map: Any
+) -> int | None:
+    """Prepare a step-summary view in Rust and return its handle, or request fallback."""
+    if (
+        not enabled()
+        or type(registry_map) is not dict
+        or type(defaults_map) is not dict
+        or type(rule_keys_map) is not dict
+    ):
+        return None
+    try:
+        result = _native.prepare_step_summaries(registry_map, defaults_map, rule_keys_map)
+        return result if type(result) is int else None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
+def summarize_step_batch(handle: Any, rows: Any) -> list[Any] | None:
+    """Summarize a batch of command rows in Rust; entries are None for Python to decide."""
+    if not enabled() or type(handle) is not int or type(rows) is not list:
+        return None
+    try:
+        result = _native.summarize_pattern_steps(handle, rows)
+        return result if type(result) is list else None
+    except (AttributeError, TypeError, ValueError, UnicodeError, OverflowError):
+        return None
+
+
 def ascii_lower(value: Any) -> str | None:
     """Lowercase exact ASCII text without trimming, or request Python fallback."""
     if not enabled() or type(value) is not str or not value.isascii():

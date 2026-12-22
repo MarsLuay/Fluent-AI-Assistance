@@ -17,6 +17,9 @@ from tecan_common.native_acceleration import (
     ascii_lower_alnum_compact as _native_ascii_lower_alnum_compact,
 )
 from tecan_common.native_acceleration import (
+    prepare_step_summaries as _native_prepare_step_summaries,
+)
+from tecan_common.native_acceleration import (
     registry_lookup_keys as _native_registry_lookup_keys,
 )
 from tecan_common.native_acceleration import (
@@ -214,6 +217,44 @@ def _lookup_keys_for_text(text: str) -> tuple[str, ...]:
     return tuple(_normalize_key(candidate) for candidate in candidates if candidate)
 
 
+TEMPLATE_DEFAULTS: dict[str, list[str]] = {
+    "labware": ["LabwareName", "LabwareLable", "RackLabel", "RackType"],
+    "volume_ul": ["Volume"],
+    "liquid_class": ["LiquidClassNameBySelection", "LiquidClassName"],
+    "worklist": ["WorklistName", "FileName", "Path"],
+    "prompt": ["QueryPrompt", "Comment", "Name"],
+    "variable": ["VariableName", "Name"],
+    "value": ["Value", "VariableValue", "DefaultValue"],
+    "minimum": ["MinimumText", "MinValue", "UnresolvedMinValue"],
+    "maximum": ["MaximumText", "MaxValue", "UnresolvedMaxValue"],
+    "timeout": ["Timeout", "TimeOut", "RUPTimeOut"],
+    "device_alias": ["DeviceAlias", "AvailableID", "Name"],
+    "comment": ["Comment", "Name"],
+}
+
+
+def step_summary_registry_view() -> dict[str, dict[str, Any]]:
+    """The lookup index as the Rust batch kernel expects: normalized key -> template."""
+    return {
+        key: {
+            "manual_step": str(entry.get("manual_step") or ""),
+            "field_aliases": {
+                str(canonical): [str(name) for name in names]
+                for canonical, names in (entry.get("field_aliases") or {}).items()
+                if isinstance(names, list)
+            },
+        }
+        for key, entry in _lookup_index().items()
+    }
+
+
+def native_step_summary_prepare(rule_chains: dict[str, list[str]]) -> int | None:
+    """Prepare the registry view, the template defaults and the rule chains once."""
+    return _native_prepare_step_summaries(
+        step_summary_registry_view(), TEMPLATE_DEFAULTS, rule_chains
+    )
+
+
 def _template_values(entry: dict[str, Any], fields: dict[str, Any]) -> dict[str, str]:
     values: dict[str, str] = {}
     aliases = entry.get("field_aliases") or {}
@@ -225,18 +266,8 @@ def _template_values(entry: dict[str, Any], fields: dict[str, Any]) -> dict[str,
         for canonical, names in aliases.items():
             if isinstance(names, list):
                 values[str(canonical)] = _first_field(fields, names)
-    values.setdefault("labware", _first_field(fields, ["LabwareName", "LabwareLable", "RackLabel", "RackType"]))
-    values.setdefault("volume_ul", _first_field(fields, ["Volume"]))
-    values.setdefault("liquid_class", _first_field(fields, ["LiquidClassNameBySelection", "LiquidClassName"]))
-    values.setdefault("worklist", _first_field(fields, ["WorklistName", "FileName", "Path"]))
-    values.setdefault("prompt", _first_field(fields, ["QueryPrompt", "Comment", "Name"]))
-    values.setdefault("variable", _first_field(fields, ["VariableName", "Name"]))
-    values.setdefault("value", _first_field(fields, ["Value", "VariableValue", "DefaultValue"]))
-    values.setdefault("minimum", _first_field(fields, ["MinimumText", "MinValue", "UnresolvedMinValue"]))
-    values.setdefault("maximum", _first_field(fields, ["MaximumText", "MaxValue", "UnresolvedMaxValue"]))
-    values.setdefault("timeout", _first_field(fields, ["Timeout", "TimeOut", "RUPTimeOut"]))
-    values.setdefault("device_alias", _first_field(fields, ["DeviceAlias", "AvailableID", "Name"]))
-    values.setdefault("comment", _first_field(fields, ["Comment", "Name"]))
+    for canonical, names in TEMPLATE_DEFAULTS.items():
+        values.setdefault(canonical, _first_field(fields, names))
     return values
 
 

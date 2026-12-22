@@ -425,5 +425,66 @@ class PatternClassificationBatchTests(unittest.TestCase):
         )
 
 
+class StepSummaryBatchTests(unittest.TestCase):
+    """The prepared Rust batch and the Python per-row path must answer identically."""
+
+    def setUp(self) -> None:
+        if not native_acceleration.available():
+            self.skipTest("the extension is not built")
+        self.handle = pattern_library._step_summary_handle()
+        if self.handle is None:
+            self.skipTest("the bridge does not prepare this view")
+
+    def rows(self) -> list[dict[str, object]]:
+        return [
+            {"command_type": "Aspirate", "raw_type": None, "fields": {"LabwareName": "Rack1", "Volume": "50"}},
+            {"command_type": "Dispense", "raw_type": None, "fields": {"LabwareLabel": "Rack2", "LiquidClassName": "Water"}},
+            {"command_type": "Mix", "raw_type": None, "fields": {"RackType": "Diluent", "Volume": "100"}},
+            {"command_type": "DropTips", "raw_type": None, "fields": {"LabwareName": "Rack2"}},
+            {"command_type": "Mca384PickUpTips", "raw_type": None, "fields": {"RackLabel": "Rack3"}},
+            {"command_type": "QueryVariable", "raw_type": None, "fields": {"QueryPrompt": "Pick a tube", "Name": "Tube"}},
+            {"command_type": "Comment", "raw_type": None, "fields": {"Comment": "Start run"}},
+            {"command_type": "AddLabware", "raw_type": None, "fields": {"LabwareName": "Tipbox"}},
+            {"command_type": "ReadWorklist", "raw_type": None, "fields": {"FileName": "run.csv"}},
+            {"command_type": "Initialize", "raw_type": None, "fields": {"DeviceAlias": "Arm"}},
+            {"command_type": "", "raw_type": None, "fields": {}},
+            {"command_type": "Aspirate", "raw_type": None, "fields": {"Volume": ["10", "20"]}},
+            {"command_type": "Café", "raw_type": None, "fields": {"LabwareName": "Rack1"}},
+        ]
+
+    def test_batch_matches_python_row_by_row(self) -> None:
+        rows = self.rows()
+        batch = native_acceleration.summarize_step_batch(self.handle, rows)
+        self.assertIsNotNone(batch)
+        self.assertEqual(len(batch), len(rows))
+        for row, summary in zip(rows, batch or []):
+            expected = pattern_library.summarize_pattern_step(row)
+            if any(isinstance(value, list) for value in row["fields"].values()) or not str(row["command_type"]).isascii():
+                # A non-ASCII name or a non-string field value is Python's to decide.
+                self.assertIsNone(summary)
+                continue
+            self.assertEqual(summary, expected)
+        self.assertEqual(
+            pattern_library.summarize_pattern_step(rows[-2]), "Aspirate 10 uL from None using None"
+        )
+
+    def test_prefill_answers_a_whole_script_in_one_batch(self) -> None:
+        script = {"commands": self.rows()[:6]}
+        cache: dict[int, int] = {}
+        pattern_library._prefill_step_summaries([script], cache)
+        self.assertTrue(cache)
+        for row in script["commands"]:
+            self.assertEqual(pattern_library._cached_pattern_step_summary(row, cache), pattern_library.summarize_pattern_step(row))
+
+    def test_prepare_requests_python_fallback_when_disabled(self) -> None:
+        with patch.dict(os.environ, {"TECAN_DISABLE_RUST_ACCELERATION": "1"}):
+            self.assertIsNone(native_acceleration.prepare_step_summaries({}, {}, {}))
+        cache: dict[int, int] = {}
+        script = {"commands": self.rows()[:2]}
+        with patch.object(pattern_library, "_step_summary_handle", return_value=None):
+            pattern_library._prefill_step_summaries([script], cache)
+        self.assertEqual(cache, {})
+
+
 if __name__ == "__main__":
     unittest.main()

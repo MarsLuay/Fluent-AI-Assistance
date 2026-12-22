@@ -19,8 +19,10 @@ use std::path::{Component, Path, PathBuf};
 mod catalog;
 mod command_classification;
 mod fluent_naming;
+mod pattern_step_summaries;
 
 use catalog::{catalog_component_index_metadata, infer_component_category};
+use pattern_step_summaries::{prepare_step_summaries, summarize_pattern_steps};
 
 struct ElementFrame {
     node: Py<PyAny>,
@@ -11180,6 +11182,8 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(pattern_specification_groups, module)?)?;
     module.add_function(wrap_pyfunction!(pattern_join_summary, module)?)?;
     module.add_function(wrap_pyfunction!(pattern_liquid_step, module)?)?;
+    module.add_function(wrap_pyfunction!(prepare_step_summaries, module)?)?;
+    module.add_function(wrap_pyfunction!(summarize_pattern_steps, module)?)?;
     module.add_function(wrap_pyfunction!(render_pattern_types_report, module)?)?;
     module.add_function(wrap_pyfunction!(render_script_pattern_search, module)?)?;
     module.add_function(wrap_pyfunction!(render_script_pattern_summary, module)?)?;
